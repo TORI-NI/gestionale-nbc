@@ -1,0 +1,1934 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NB Computers · Gestionale Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#f3f5f8,#0f141b);
+  --card:light-dark(#ffffff,#18202b);
+  --ink:light-dark(#152132,#e6ebf2);
+  --mut:light-dark(#5d6b7e,#9aa7b8);
+  --line:light-dark(#e1e6ee,#2a3442);
+  --soft:light-dark(#f7f9fc,#1d2733);
+  --nav:#14294a;
+  --nav2:#21406a;
+  --pri:#1e3a5f;
+  --acc:#3b82c4;
+  --amb:light-dark(#fff6e3,#3a2d12);
+  --ambk:light-dark(#8a5a0b,#f3c46b);
+  --grn:light-dark(#e5f6ec,#11301f);
+  --grnk:light-dark(#17703d,#7ddc9f);
+  --red:light-dark(#fdecec,#3a1717);
+  --redk:light-dark(#a32020,#ff9b9b);
+  --blu:light-dark(#e8f0fb,#14263d);
+  --bluk:light-dark(#1d4f91,#93c0f5);
+  --vio:light-dark(#f1ecfd,#261d3d);
+  --viok:light-dark(#5b35b5,#c3adff);
+  --shadow:0 1px 2px rgba(16,32,60,.06),0 6px 18px rgba(16,32,60,.05);
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1{font:700 22px/1.2 'Space Grotesk',Inter,sans-serif;margin:0;letter-spacing:-.01em}
+h2{font:600 15px/1.3 Inter,sans-serif;margin:0 0 10px}
+h3{font:600 14px/1.3 Inter,sans-serif;margin:0 0 6px}
+a{color:var(--acc);text-decoration:none}
+a:hover{text-decoration:underline}
+
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+.side{background:linear-gradient(180deg,#14294a 0%,#0f203b 100%);color:#cbd8e8;padding:16px 0;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column}
+.logo{display:flex;gap:10px;align-items:center;padding:0 18px 16px;color:#fff;font-weight:700}
+.logo i{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#3b82c4,#2ec4b6);display:grid;place-items:center;font-style:normal;font-size:13px;box-shadow:0 4px 14px rgba(59,130,196,.45);flex-shrink:0}
+.logo small{display:block;font-weight:500;color:#8aa4c4;font-size:11px}
+.side .sec{font-size:10.5px;color:#7f98b8;padding:14px 18px 6px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.side button{display:flex;width:100%;align-items:center;gap:10px;padding:9px 18px;border:0;background:none;color:#cbd8e8;text-align:left;cursor:pointer;font-size:13.5px;transition:background .12s}
+.side button svg{width:17px;height:17px;flex-shrink:0;opacity:.85}
+.side button:hover{background:#1b3760}
+.side button.on{background:var(--nav2);color:#fff;box-shadow:inset 3px 0 #7fb5ee;font-weight:600}
+.side .cnt{margin-left:auto;background:#f0b44a;color:#3a2600;border-radius:10px;font-size:11px;font-weight:700;padding:1px 7px}
+.side .foot{margin:auto 14px 0;padding:12px;border-radius:12px;background:rgba(255,255,255,.07);font-size:12px;color:#b8c8dc}
+
+.top{display:flex;gap:10px;align-items:center;padding:10px 22px;background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+.search{flex:1;min-width:210px;max-width:440px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--soft);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--mut);cursor:pointer;white-space:nowrap;overflow:hidden}
+.search svg{width:15px;height:15px;flex-shrink:0}
+.search kbd{margin-left:auto;font:11px Inter,sans-serif;border:1px solid var(--line);border-radius:5px;padding:1px 6px;background:var(--card)}
+.sp{flex:1}
+.main{padding:20px 22px 70px;max-width:1320px}
+
+.btn{height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:border-color .15s,transform .12s,background .15s}
+.btn svg{width:15px;height:15px;flex-shrink:0}
+.btn:hover{border-color:var(--acc)}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible,.side button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.pri:hover{background:#284c7a}
+.btn.ok{background:#178a46;border-color:#178a46;color:#fff}
+.btn.ok:hover{background:#13733a}
+.btn.dang{background:var(--red);border-color:#e5a5a5;color:var(--redk)}
+.btn.warn{background:var(--amb);color:var(--ambk);border-color:#e9c26f}
+.btn.sm{height:30px;padding:0 10px;font-size:12px;border-radius:7px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.icn{width:36px;padding:0;justify-content:center}
+
+.who{display:flex;align-items:center;gap:8px}
+.who select{height:36px;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:0 10px;font-weight:600;font-size:12.5px;cursor:pointer}
+.bell{position:relative}
+.bell b{position:absolute;top:-5px;right:-5px;background:#d33;color:#fff;border-radius:10px;font-size:10px;padding:0 5px;line-height:16px}
+
+.hrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.crumb{font-size:12px;color:var(--mut);margin-bottom:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
+.card.p0{padding:0;overflow:hidden}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.side2{grid-template-columns:minmax(0,1fr) 350px}
+
+.kpi{font:700 26px/1.1 'Space Grotesk',sans-serif}
+.lab{font-size:12px;color:var(--mut)}
+.kc2{display:flex;gap:12px;align-items:flex-start}
+.kic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex-shrink:0}
+.kic svg{width:19px;height:19px}
+
+table{width:100%;border-collapse:collapse}
+th{font-size:11.5px;text-align:left;color:var(--mut);font-weight:600;padding:9px 12px;border-bottom:1px solid var(--line);background:var(--soft)}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--soft)}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;border-radius:12px;padding:2px 9px;white-space:nowrap}
+.t-amb{background:var(--amb);color:var(--ambk)}
+.t-grn{background:var(--grn);color:var(--grnk)}
+.t-red{background:var(--red);color:var(--redk)}
+.t-blu{background:var(--blu);color:var(--bluk)}
+.t-vio{background:var(--vio);color:var(--viok)}
+.t-gry{background:var(--soft);color:var(--mut);border:1px solid var(--line)}
+
+.f{display:flex;flex-direction:column;gap:4px}
+.f label{font-size:12px;color:var(--mut);font-weight:600}
+.in{height:38px;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:0 10px;font-size:13.5px;width:100%}
+textarea.in{height:76px;padding:8px 10px;resize:vertical}
+.mut{color:var(--mut)}
+.small{font-size:12px}
+
+.alert{border-radius:11px;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:13px}
+.a-amb{background:var(--amb);color:var(--ambk);border:1px solid #e9c26f}
+.a-red{background:var(--red);color:var(--redk);border:1px solid #e7b1b1}
+.a-blu{background:var(--blu);color:var(--bluk);border:1px solid #a9c8ef}
+.a-grn{background:var(--grn);color:var(--grnk);border:1px solid #9bd8b2}
+.a-vio{background:var(--vio);color:var(--viok);border:1px solid #cdbaf5}
+
+.tl{border-left:2px solid var(--line);margin-left:6px;padding-left:14px}
+.tl>div{position:relative;padding-bottom:10px}
+.tl>div::before{content:"";position:absolute;left:-20px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--card);border:2px solid var(--acc)}
+.tl small{display:block;color:var(--mut);font-size:11.5px}
+
+.kan{display:grid;grid-template-columns:repeat(5,minmax(190px,1fr));gap:10px;overflow-x:auto;padding-bottom:4px}
+.col{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:320px}
+.col.drop{outline:2px dashed var(--acc)}
+.kc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;cursor:grab;box-shadow:var(--shadow)}
+.kc:hover{border-color:var(--acc)}
+
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;flex-wrap:wrap}
+.tabs button{border:0;background:none;padding:9px 14px;font-weight:600;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--pri)}
+.bar{height:8px;background:var(--line);border-radius:5px;overflow:hidden}
+.bar b{display:block;height:100%;background:var(--acc)}
+
+.ov{position:fixed;inset:0;background:rgba(10,20,35,.55);display:grid;place-items:start center;padding:5vh 16px;z-index:50;overflow:auto;animation:fin .15s ease}
+.md{background:var(--card);border-radius:16px;width:min(700px,100%);box-shadow:0 30px 70px rgba(0,0,0,.35);border:1px solid var(--line)}
+.md.wide{width:min(980px,100%)}
+.mdh{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.mdb{padding:16px 18px}
+.mdf{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.x{margin-left:auto;border:0;background:none;font-size:20px;cursor:pointer;color:var(--mut);padding:0 4px}
+
+#toast{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:90}
+#toast div{background:#152132;color:#fff;border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:380px;animation:in .22s ease;display:flex;gap:10px;align-items:center;font-size:13px}
+#toast div::before{content:"✓";color:#7ddc9f;font-weight:700}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+@keyframes fin{from{opacity:0;transform:translateY(4px)}}
+
+.pal input{border:0;border-bottom:1px solid var(--line);width:100%;font-size:16px;padding:14px 16px;background:none;outline:none}
+.pal .it{display:flex;gap:10px;align-items:center;padding:9px 16px;cursor:pointer}
+.pal .it.sel,.pal .it:hover{background:var(--blu)}
+
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.chk{display:flex;gap:8px;align-items:center;padding:5px 0}
+.ok-i{color:var(--grnk);font-weight:700}
+.ko-i{color:var(--redk);font-weight:700}
+.empty{padding:26px;text-align:center;color:var(--mut)}
+.av{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font-size:10.5px;font-weight:700;color:#fff;flex-shrink:0;vertical-align:middle}
+.fade{animation:fin .2s ease}
+
+.hero{position:relative;overflow:hidden;background:linear-gradient(120deg,#14294a 0%,#1e4a7a 55%,#2a8aa6 100%);color:#fff;border-radius:18px;padding:22px 24px;margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;box-shadow:0 14px 40px rgba(20,41,74,.22)}
+.hero h1{color:#fff;font-size:24px}
+.hero p{margin:4px 0 0;color:#cfe0f3}
+.hero .btn{background:#fff;color:#16304f;border-color:#fff}
+.hero .btn.ghost{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.28)}
+.hero .art{position:absolute;right:-16px;top:-24px;width:300px;opacity:.18;pointer-events:none}
+
+.stp{display:flex;gap:0;margin:6px 0 12px;overflow-x:auto}
+.stp div{flex:1;min-width:90px;text-align:center;font-size:11.5px;color:var(--mut);position:relative;padding-top:26px}
+.stp div::before{content:"";position:absolute;top:8px;left:0;right:0;height:3px;background:var(--line)}
+.stp div::after{content:attr(data-n);position:absolute;top:0;left:50%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:var(--card);border:2px solid var(--line);font-size:10px;line-height:16px;font-weight:700}
+.stp div.done{color:var(--ink)}.stp div.done::before{background:#2e9d5b}.stp div.done::after{background:#2e9d5b;border-color:#2e9d5b;color:#fff;content:"✓"}
+.stp div.cur{color:var(--ink);font-weight:700}.stp div.cur::before{background:linear-gradient(90deg,#2e9d5b 50%,var(--line) 50%)}.stp div.cur::after{border-color:var(--acc);background:var(--acc);color:#fff}
+
+#tour{position:fixed;left:266px;bottom:20px;z-index:80;width:min(440px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.3);padding:16px 18px;display:none}
+#tour .tn{font-size:11px;color:var(--acc);font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+#tour h3{margin:4px 0 6px;font:700 17px/1.25 'Space Grotesk',Inter,sans-serif}
+#tour p{margin:0 0 12px;color:var(--mut);font-size:13.5px}
+#tour .pg{height:4px;background:var(--line);border-radius:3px;margin-bottom:12px;overflow:hidden}
+#tour .pg b{display:block;height:100%;background:var(--acc);transition:width .3s}
+
+.login{min-height:100vh;display:grid;grid-template-columns:1.05fr 1fr}
+.login .brand{background:linear-gradient(145deg,#14294a,#1e4a7a 60%,#2a8aa6);color:#fff;padding:44px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.login .brand h1{color:#fff;font-size:32px;max-width:440px}
+.login .brand p{color:#cfe0f3;max-width:420px;font-size:15px}
+.login .form{display:grid;place-items:center;padding:24px}
+.login .box{width:min(450px,100%)}
+.role-card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card);cursor:pointer;display:flex;align-items:center;gap:12px;transition:border-color .15s,transform .12s;text-align:left;width:100%}
+.role-card:hover{border-color:var(--acc);transform:translateY(-1px)}
+
+.ocr{display:grid;grid-template-columns:210px 1fr;gap:14px}
+.docimg{background:#fff;border:1px solid #d6dde7;border-radius:8px;padding:12px;font:10.5px/1.55 monospace;color:#3b4756;position:relative;overflow:hidden}
+.docimg .scan{position:absolute;left:0;right:0;height:3px;background:rgba(59,130,196,.75);box-shadow:0 0 12px #3b82c4;animation:scan 1.2s ease-in-out 2}
+@keyframes scan{from{top:0}to{top:100%}}
+
+.ddt{background:#fff;color:#152132;border:1px solid #d6dde7;border-radius:8px;padding:22px;font-size:12.5px}
+.ddt h2{font:700 18px 'Space Grotesk',Inter,sans-serif;margin:0}
+.ddt table th{background:#f3f6fa;color:#46566b}
+.ddt td,.ddt th{border:1px solid #dfe5ec}
+.ddt .bx{border:1px solid #dfe5ec;border-radius:6px;padding:8px 10px}
+
+.bnav{display:none}
+#print{display:none}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:900px){
+  .app{grid-template-columns:1fr}
+  .side{display:none}
+  .g3,.g4,.side2{grid-template-columns:1fr 1fr}
+  .top{flex-wrap:wrap;padding:10px 12px}
+  .search kbd{display:none}
+  .search{order:5;flex-basis:100%;max-width:none}
+  .main{padding:14px 14px 96px}
+  .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .bnav button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:var(--mut);padding:4px 0;cursor:pointer}
+  .bnav button svg{width:20px;height:20px}
+  .bnav button.on{color:var(--acc);font-weight:700}
+  #tour{left:12px;right:12px;bottom:76px;width:auto}
+  .login{grid-template-columns:1fr}
+  .login .brand{display:none}
+  .ocr{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  .g2,.g3,.side2{grid-template-columns:1fr}
+  .g4{grid-template-columns:1fr 1fr}
+  .kpi{font-size:22px}
+  .hero{padding:18px}
+  .hero h1{font-size:20px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}
+  .stack td{border:0;padding:3px 12px}
+  .stack td.n{text-align:left}
+}
+@media print{
+  body.printing #root,body.printing #modal,body.printing #toast,body.printing #tour,body.printing .bnav{display:none!important}
+  body.printing #print{display:block}
+  body.printing{background:#fff}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="modal"></div>
+<div id="toast"></div>
+<div id="print"></div>
+<div id="tour" role="dialog" aria-label="Demo guidata"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => '€ ' + (Math.round(n * 100) / 100).toLocaleString('it-IT', {minimumFractionDigits:2, maximumFractionDigits:2});
+const pad = (n, l=3) => String(n).padStart(l, '0');
+let clock = new Date(2026, 11, 12, 10, 0);
+const now = () => { clock = new Date(clock.getTime() + 5 * 60000); return new Date(clock); };
+const fmt = d => { d = new Date(d); return pad(d.getDate(),2)+'/'+pad(d.getMonth()+1,2)+' '+pad(d.getHours(),2)+':'+pad(d.getMinutes(),2); };
+const day = d => { d = new Date(d); return pad(d.getDate(),2)+'/'+pad(d.getMonth()+1,2)+'/'+d.getFullYear(); };
+const iso = d => { d = new Date(d); return d.getFullYear()+'-'+pad(d.getMonth()+1,2)+'-'+pad(d.getDate(),2); };
+const addD = (d, n) => new Date(new Date(d).getTime() + n * 864e5);
+const IVA = 0.22;
+
+const ART_SVG = '<svg viewBox="0 0 340 240" fill="none" stroke="#fff" stroke-width="2"><rect x="40" y="60" width="90" height="70" rx="10"/><rect x="150" y="30" width="120" height="90" rx="12"/><rect x="190" y="140" width="110" height="70" rx="10"/><rect x="60" y="150" width="100" height="60" rx="10"/><path d="M130 95h20M210 120v20M160 180h30M85 130v20"/><circle cx="210" cy="75" r="18"/></svg>';
+
+const ICP = {
+  dash:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  approvazioni:'<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',
+  clienti:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  trattative:'<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/>',
+  preventivi:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  calendario:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  ordini:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
+  inventario:'<path d="M3 10l9-6 9 6v10H3z"/><path d="M7 20v-6h10v6M7 17h10"/>',
+  hr:'<path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>',
+  commercialista:'<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/>',
+  spazio:'<path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+  play:'<path d="M7 4l13 8-13 8z"/>',
+  dl:'<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+  print:'<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><rect x="7" y="14" width="10" height="7"/>',
+  scan:'<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M7 12h10"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+  moon:'<path d="M20 14A8 8 0 1110 4a7 7 0 0010 10z"/>',
+  bell:'<path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4"/>',
+  truck:'<path d="M2 6h11v10H2zM13 10h4l4 4v2h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  wrench:'<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  euro:'<path d="M17 6a7 7 0 100 12M4 10h9M4 14h9"/>',
+  check:'<path d="M20 6L9 17l-5-5"/>'
+};
+const ic = (k, s='') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${s} aria-hidden="true">${ICP[k]||''}</svg>`;
+
+/* ---------- Ruoli allineati alla tabella ---------- */
+const ROLES = {
+  ceo: 'CEO · Validatore finale',
+  comm: 'Commerciale',
+  mag: 'Magazziniere',
+  tec: 'Tecnico',
+  amm: 'Amministrazione'
+};
+
+const USERS = [
+  {id:'ceo1', n:'N. Bartoli', r:'ceo', e:'n.bartoli@nbcomputers.it', tel:'335 801 1100', ruolo:'Amministratore Delegato', assunto:'01/03/2018', contratto:'Tempo indeterminato · Dirigente'},
+  {id:'comm1', n:'M. Bianchi', r:'comm', e:'m.bianchi@nbcomputers.it', tel:'347 412 8890', ruolo:'Account Commerciale B2B', assunto:'15/05/2021', contratto:'Tempo indeterminato · 4° liv.'},
+  {id:'mag1', n:'G. Russo', r:'mag', e:'g.russo@nbcomputers.it', tel:'349 221 5531', ruolo:'Responsabile Magazzino & Logistica', assunto:'10/01/2020', contratto:'Tempo indeterminato · 4° liv.'},
+  {id:'tec1', n:'L. Marini', r:'tec', e:'l.marini@nbcomputers.it', tel:'340 778 9912', ruolo:'Tecnico Assemblaggio & Setup Custom', assunto:'01/09/2022', contratto:'Tempo indeterminato · 3° liv.'},
+  {id:'tec2', n:'S. Ferri', r:'tec', e:'s.ferri@nbcomputers.it', tel:'348 334 1020', ruolo:'Tecnico Hardware & Periferiche', assunto:'12/02/2024', contratto:'Tempo indeterminato · 4° liv.'},
+  {id:'amm1', n:'A. Conti', r:'amm', e:'a.conti@nbcomputers.it', tel:'338 990 1244', ruolo:'Amministrazione & Risorse Umane', assunto:'01/06/2019', contratto:'Tempo indeterminato · 3° liv.'}
+];
+
+/* Navigazione snella basata sui ruoli reali */
+const NAV = [
+  ['dash', 'Panoramica', '*'],
+  ['approvazioni', 'Validazioni CEO', 'ceo'],
+  ['§', 'Commerciale'],
+  ['clienti', 'Clienti', 'ceo comm'],
+  ['trattative', 'Trattative', 'ceo comm'],
+  ['preventivi', 'Preventivi', 'ceo comm tec'],
+  ['calendario', 'Calendario condiviso', 'ceo comm amm tec mag'],
+  ['§', 'Operativo & Officina'],
+  ['ordini', 'Ordini & Assemblaggio', 'ceo comm mag tec'],
+  ['inventario', 'Inventario & DDT', 'ceo mag tec'],
+  ['§', 'Amministrazione & HR'],
+  ['hr', 'HR, Buste paga & Permessi', 'ceo amm'],
+  ['commercialista', 'Commercialista esterno', 'ceo amm'],
+  ['§', 'Area Personale'],
+  ['spazio', 'Il mio spazio', '*']
+];
+
+const FASI = [
+  ['contatto', 'Primo contatto'],
+  ['valutazione', 'Analisi setup'],
+  ['preventivo', 'Preventivo inviato'],
+  ['vinta', 'Vinta'],
+  ['persa', 'Persa']
+];
+
+const OSTEP = ['Da preparare', 'Assegnato al tecnico', 'In assemblaggio', 'Test & collaudo', 'Pronto / Spedito'];
+
+const CORRIERI = ['BRT', 'DHL', 'GLS', 'UPS', 'Ritiro in sede'];
+
+const NB = {nome:'NB Computers S.r.l.', ind:'Via Pratese 210, 50145 Firenze', piva:'07231180485'};
+
+function seed() {
+  const catalog = {
+    'CPU-I7-14': {c:'CPU-I7-14', n:'Intel Core i7-14700K', t:'Componente', costo:310, prezzo:399, qty:6, min:3},
+    'CPU-R9-79': {c:'CPU-R9-79', n:'AMD Ryzen 9 7950X', t:'Componente', costo:430, prezzo:549, qty:2, min:2},
+    'RAM-32-D5': {c:'RAM-32-D5', n:'Kit RAM DDR5 32 GB 6000MHz', t:'Componente', costo:95, prezzo:135, qty:8, min:4},
+    'SSD-NV-2T': {c:'SSD-NV-2T', n:'SSD NVMe PCIe 4.0 · 2 TB', t:'Componente', costo:115, prezzo:159, qty:5, min:3},
+    'GPU-4070S': {c:'GPU-4070S', n:'NVIDIA RTX 4070 Super 12 GB', t:'Componente', costo:520, prezzo:659, qty:2, min:2},
+    'PSU-850G':  {c:'PSU-850G',  n:'Alimentatore 850W 80+ Gold Modulare', t:'Componente', costo:98, prezzo:139, qty:4, min:3},
+    'CASE-PRO':  {c:'CASE-PRO',  n:'Case Workstation Airflow Silent', t:'Componente', costo:78, prezzo:119, qty:5, min:2},
+    'MON-27Q':   {c:'MON-27Q',   n:'Monitor Dell 27" QHD IPS', t:'Periferica', costo:185, prezzo:259, qty:7, min:3},
+    'KEY-MECH':  {c:'KEY-MECH',  n:'Kit Tastiera Meccanica + Mouse Pro', t:'Periferica', costo:65, prezzo:99, qty:10, min:4},
+    'LIC-W11P':  {c:'LIC-W11P',  n:'Licenza Windows 11 Pro OEM', t:'Software', costo:110, prezzo:149, qty:12, min:5},
+    'SRV-BUILD': {c:'SRV-BUILD', n:'Assemblaggio Custom, Cable Mgmt & Stress Test', t:'Servizio', costo:60, prezzo:150, qty:99, min:0}
+  };
+
+  return {
+    ver: 2,
+    theme: 'light',
+    me: null,
+    view: 'dash',
+    sel: null,
+    tabS: 'profilo',
+    tabHR: 'permessi',
+    tabInv: 'giacenze',
+    seq: {CL: 105, PV: 28, OC: 412, DDT: 89, MOD: 4, PERM: 15, COM: 3},
+    catalog,
+    clienti: [
+      {id:'C1', cod:'CL-00101', tipo:'Azienda', nome:'Studio Architettura Rossi Srl', piva:'04512780489', sdi:'M5UXCR1', tel:'055 214 8890', email:'acquisti@studiorossi.it', ind:'Via Cavour 42, Firenze', note:[['2026-12-08T10:20','Inviata brochure workstation CAD via email','M. Bianchi']]},
+      {id:'C2', cod:'CL-00102', tipo:'Azienda', nome:'Studio Legale Ferri', piva:'05820010485', sdi:'KRRH6B9', tel:'055 240 1188', email:'segreteria@studioferri.it', ind:'Viale Matteotti 8, Firenze', note:[]},
+      {id:'C3', cod:'CL-00103', tipo:'Privato', nome:'Lorenzo Conti (Creator)', piva:'', sdi:'0000000', tel:'347 889 1204', email:'lorenzo.conti@mail.it', ind:'Via Romana 15, Prato', note:[]},
+      {id:'C4', cod:'CL-00104', tipo:'Azienda', nome:'Officina Meccanica Delta Snc', piva:'06173320489', sdi:'USAL8PV', tel:'055 881 4400', email:'info@officinadelta.it', ind:'Via Pratese 99, Campi Bisenzio', note:[]}
+    ],
+    trattative: [
+      {id:'T1', cli:'C1', titolo:'3 Workstation CAD custom + 6 Monitor 27"', fase:'preventivo', val:5850, resp:'comm1', next:'Attesa conferma preventivo PV-2026-026', quando:'2026-12-14'},
+      {id:'T2', cli:'C3', titolo:'PC Gaming / Editing 4K ad-hoc', fase:'valutazione', val:2450, resp:'comm1', next:'Verificare compatibilità GPU in magazzino', quando:'2026-12-13'},
+      {id:'T3', cli:'C2', titolo:'Upgrade 8 kit periferiche ufficio', fase:'contatto', val:950, resp:'comm1', next:'Chiamare segreteria per appuntamento', quando:'2026-12-15'},
+      {id:'T4', cli:'C4', titolo:'2 PC Ufficio + Stampante etichette', fase:'vinta', val:1980, resp:'comm1', next:'In lavorazione presso officina', quando:'2026-12-10'}
+    ],
+    preventivi: [
+      {
+        id:'PV-2026-026', cli:'C1', resp:'comm1', titolo:'Setup 3 Workstation CAD Custom',
+        stato:'In approvazione CEO', ver:1, scontoExtra:12, motivoCeo:'Sconto commerciale 12% su ordine da 3 postazioni complete (soglia standard 8%).',
+        righe:[
+          {code:'CPU-I7-14', qty:3, sc:12},
+          {code:'RAM-32-D5', qty:6, sc:12},
+          {code:'SSD-NV-2T', qty:3, sc:10},
+          {code:'GPU-4070S', qty:3, sc:12},
+          {code:'PSU-850G', qty:3, sc:10},
+          {code:'CASE-PRO', qty:3, sc:10},
+          {code:'MON-27Q', qty:6, sc:12},
+          {code:'LIC-W11P', qty:3, sc:5},
+          {code:'SRV-BUILD', qty:3, sc:0}
+        ],
+        st:[['2026-12-11T15:30','Creato preventivo da M. Bianchi','M. Bianchi'],['2026-12-11T16:00','Inviato al CEO per autorizzazione sconto 12%','M. Bianchi']]
+      },
+      {
+        id:'PV-2026-025', cli:'C4', resp:'comm1', titolo:'2 PC Ufficio + Periferiche',
+        stato:'Accettato', ver:1, scontoExtra:0,
+        righe:[
+          {code:'CPU-I7-14', qty:2, sc:5},
+          {code:'RAM-32-D5', qty:2, sc:5},
+          {code:'SSD-NV-2T', qty:2, sc:5},
+          {code:'CASE-PRO', qty:2, sc:0},
+          {code:'PSU-850G', qty:2, sc:0},
+          {code:'KEY-MECH', qty:2, sc:5},
+          {code:'LIC-W11P', qty:2, sc:0},
+          {code:'SRV-BUILD', qty:2, sc:0}
+        ],
+        st:[['2026-12-09T11:00','Approvato e inviato al cliente via email','M. Bianchi'],['2026-12-10T09:15','Accettato dal cliente · Generato ordine OC-411','M. Bianchi']]
+      }
+    ],
+    ordini: [
+      {
+        id:'OC-411', pv:'PV-2026-025', cli:'C4', titolo:'2 PC Ufficio + Periferiche (Setup Custom)',
+        stato:'In assemblaggio', tec:'tec1', ddt:null, corr:'', track:'',
+        righe:[
+          {code:'CPU-I7-14', qty:2, ok:true, ser:'SN-CPU-8841, SN-CPU-8842'},
+          {code:'RAM-32-D5', qty:2, ok:true, ser:'LOT-DDR5-221'},
+          {code:'SSD-NV-2T', qty:2, ok:true, ser:'SN-SSD-9901, SN-SSD-9902'},
+          {code:'PSU-850G', qty:2, ok:false, ser:''},
+          {code:'CASE-PRO', qty:2, ok:true, ser:'CH-019, CH-020'},
+          {code:'KEY-MECH', qty:2, ok:true, ser:''}
+        ],
+        noteTec:'Case e CPU già montati. In attesa verifica alimentatori e test termico.',
+        st:[['2026-12-10T09:30','Ordine generato da preventivo PV-2026-025','Sistema'],['2026-12-10T14:15','Pezzi prelevati e ordine assegnato a L. Marini','G. Russo'],['2026-12-11T09:00','Avviato assemblaggio in laboratorio','L. Marini']]
+      },
+      {
+        id:'OC-410', pv:'', cli:'C3', titolo:'Upgrade GPU + Alimentatore su PC esistente',
+        stato:'Da preparare', tec:'', ddt:null, corr:'', track:'',
+        righe:[
+          {code:'GPU-4070S', qty:1, ok:false, ser:''},
+          {code:'PSU-850G', qty:1, ok:false, ser:''},
+          {code:'SRV-BUILD', qty:1, ok:false, ser:''}
+        ],
+        noteTec:'',
+        st:[['2026-12-12T08:45','Ordine confermato dal cliente, in attesa preparazione magazzino','M. Bianchi']]
+      }
+    ],
+    modRichieste: [
+      {
+        id:'MOD-003', ord:'OC-411', pv:'PV-2026-025', da:'tec1',
+        oggetto:'Sostituzione PSU da 850W a 1000W per futura espansione richiesta dal cliente',
+        impatto:'€ +45,00 (cambio componente su entrambi i PC: +90 € totali)',
+        stato:'In attesa CEO',
+        q:'2026-12-11T17:10'
+      }
+    ],
+    ddt: [
+      {
+        num:'DDT-2026-0088', data:'2026-12-08', ord:'OC-408', cli:'Studio Legale Ferri', ind:'Viale Matteotti 8, Firenze',
+        corr:'BRT', track:'058012349910', causale:'Vendita', colli:2, peso:14.5,
+        righe:[{desc:'Monitor Dell 27" QHD IPS', qty:4}, {desc:'Kit Tastiera Meccanica + Mouse Pro', qty:4}]
+      }
+    ],
+    calendario: [
+      {id:'E1', data:'2026-12-12', ora:'11:00', titolo:'Call chiusura preventivo Studio Rossi', tipo:'Appuntamento', chi:'comm1', cli:'Studio Architettura Rossi Srl'},
+      {id:'E2', data:'2026-12-12', ora:'15:30', titolo:'Consegna parziale periferiche', tipo:'Consegna', chi:'mag1', cli:'Studio Legale Ferri'},
+      {id:'E3', data:'2026-12-14', ora:'09:30', titolo:'Installazione 2 PC in sede', tipo:'Installazione', chi:'tec1', cli:'Officina Meccanica Delta Snc'},
+      {id:'E4', data:'2026-12-16', ora:'09:00', titolo:'Scadenza invio cedolini al commercialista', tipo:'Amministrazione', chi:'amm1', cli:''}
+    ],
+    permessi: [
+      {id:'PM-014', uid:'tec1', tipo:'Permesso (4 ore)', dal:'2026-12-18', al:'2026-12-18', motivo:'Visita medica specialistica', stato:'In attesa'},
+      {id:'PM-013', uid:'comm1', tipo:'Ferie (2 giorni)', dal:'2026-12-23', al:'2026-12-24', motivo:'Ferie natalizie', stato:'Approvato'},
+      {id:'PM-012', uid:'mag1', tipo:'Permesso (2 ore)', dal:'2026-12-05', al:'2026-12-05', motivo:'Commissioni personali', stato:'Approvato'}
+    ],
+    bustePaga: [
+      {id:'BP-1', uid:'tec1', mese:'Novembre 2026', netto:'€ 1.840,00', file:'Cedolino_Nov2026_Marini.pdf', data:'2026-12-05', letto:false},
+      {id:'BP-2', uid:'comm1', mese:'Novembre 2026', netto:'€ 2.120,00', file:'Cedolino_Nov2026_Bianchi.pdf', data:'2026-12-05', letto:true},
+      {id:'BP-3', uid:'mag1', mese:'Novembre 2026', netto:'€ 1.710,00', file:'Cedolino_Nov2026_Russo.pdf', data:'2026-12-05', letto:true},
+      {id:'BP-4', uid:'amm1', mese:'Novembre 2026', netto:'€ 1.890,00', file:'Cedolino_Nov2026_Conti.pdf', data:'2026-12-05', letto:true},
+      {id:'BP-5', uid:'tec2', mese:'Novembre 2026', netto:'€ 1.680,00', file:'Cedolino_Nov2026_Ferri.pdf', data:'2026-12-05', letto:false}
+    ],
+    docsPersonali: [
+      {titolo:'Regolamento Aziendale e Sicurezza Laboratorio 2026', tipo:'Comune', data:'2026-01-15'},
+      {titolo:'Modello CU 2025 (Certificazione Unica)', tipo:'Personale', data:'2026-03-10'},
+      {titolo:'Manuale Procedure Assemblaggio & Test', tipo:'Tecnico', data:'2026-06-01'}
+    ],
+    comunicazioni: [
+      {id:'CM-1', titolo:'Chiusura inventario di fine anno: 29-30 Dicembre', testo:'Si ricorda a tutto il team che il 29 e 30 dicembre effettueremo il conteggio fisico di fine anno in magazzino.', autore:'A. Conti (Amministrazione)', data:'2026-12-10', lette:['ceo1','amm1','mag1']},
+      {id:'CM-2', titolo:'Nuove soglie sconti per setup workstation B2B', testo:'Gli sconti superiori all\'8% su configurazioni complete richiedono l\'approvazione del CEO direttamente da gestionale.', autore:'N. Bartoli (CEO)', data:'2026-12-04', lette:['ceo1','comm1']}
+    ],
+    commercialistaLog: [
+      {data:'2026-12-05', dir:'Ricevuto', ogg:'Pacchetto Cedolini Novembre 2026 (6 PDF caricati nei profili)'},
+      {data:'2026-12-01', dir:'Inviato', ogg:'Report presenze, permessi e straordinari Novembre 2026 (.xlsx)'}
+    ],
+    avvisi: [
+      {id:'A1', to:'ceo1', t:'Preventivo PV-2026-026 richiede autorizzazione (sconto 12%)', go:['approvazioni']},
+      {id:'A2', to:'ceo1', t:'Tecnico L. Marini ha richiesto modifica su OC-411', go:['approvazioni']},
+      {id:'A3', to:'amm1', t:'Nuova richiesta permesso da L. Marini (18/12)', go:['hr']},
+      {id:'A4', to:'mag1', t:'Ordine OC-410 da preparare e assegnare a un tecnico', go:['ordini','OC-410']}
+    ]
+  };
+}
+
+let S = seed();
+const save = () => { try { localStorage.setItem('nbc_v2', JSON.stringify(S)); } catch(e) {} };
+try {
+  const saved = localStorage.getItem('nbc_v2');
+  if (saved) {
+    const parsed = JSON.parse(saved);
+    if (parsed && parsed.ver === 2) S = Object.assign(seed(), parsed);
+  }
+} catch(e) {}
+
+const U = id => USERS.find(u => u.id === id) || {id, n:id, r:'tec'};
+const ME = () => U(S.me);
+const R = () => ME().r;
+const CL = id => S.clienti.find(c => c.id === id) || {nome:'—'};
+const IT = c => S.catalog[c] || {c, n:c, costo:0, prezzo:0, qty:0};
+const can = v => {
+  const item = NAV.find(n => n[0] === v);
+  return item && (item[2] === '*' || item[2].split(' ').includes(R()));
+};
+const toast = msg => {
+  const box = $('#toast');
+  while (box.children.length > 1) box.firstChild.remove();
+  const d = document.createElement('div');
+  d.textContent = msg;
+  box.append(d);
+  setTimeout(() => d.remove(), 3800);
+};
+const notify = (to, t, go) => S.avvisi.unshift({id:'A'+Math.random().toString(36).slice(2,7), to, t, go, letto:false});
+const av = id => {
+  const u = U(id);
+  const cols = {ceo:'#1e3a5f', comm:'#2e809d', mag:'#c2702e', tec:'#7a4cc2', amm:'#2e9d5b'};
+  const ini = u.n.split(/[ .]+/).filter(Boolean).map(w => w[0]).join('').slice(0,2).toUpperCase();
+  return `<span class="av" style="background:${cols[u.r]||'#555'}" title="${esc(u.n)}">${esc(ini)}</span>`;
+};
+const tag = (t, c='gry') => `<span class="tag t-${c}">${esc(t)}</span>`;
+const stColor = s => ({
+  'Bozza':'gry', 'In approvazione CEO':'amb', 'Approvato':'blu', 'Inviato':'vio', 'Accettato':'grn', 'Rifiutato':'red',
+  'Da preparare':'amb', 'Assegnato al tecnico':'blu', 'In assemblaggio':'vio', 'Test & collaudo':'vio', 'Pronto / Spedito':'grn',
+  'In attesa':'amb', 'In attesa CEO':'amb', 'Approvata':'grn', 'Approvato':'grn', 'Rifiutato':'red', 'Completata':'grn'
+}[s] || 'gry');
+
+function pvTotals(p) {
+  let lordo = 0, netto = 0, costo = 0;
+  p.righe.forEach(r => {
+    const it = IT(r.code);
+    lordo += it.prezzo * r.qty;
+    netto += it.prezzo * r.qty * (1 - (r.sc || 0) / 100);
+    costo += it.costo * r.qty;
+  });
+  const marg = netto > 0 ? ((netto - costo) / netto * 100) : 0;
+  return {lordo, netto, iva: netto * IVA, tot: netto * (1 + IVA), costo, marg};
+}
+
+/* ---------- Render & Layout ---------- */
+let lastView = '';
+function render() {
+  document.documentElement.dataset.theme = S.theme || 'light';
+  if (!S.me) { $('#root').innerHTML = loginView(); save(); return; }
+  if (!can(S.view)) S.view = 'dash';
+
+  const r = R();
+  const unread = S.avvisi.filter(a => a.to === S.me && !a.letto).length;
+  const ceoPend = S.preventivi.filter(p => p.stato === 'In approvazione CEO').length + S.modRichieste.filter(m => m.stato === 'In attesa CEO').length;
+  const magPend = S.ordini.filter(o => o.stato === 'Da preparare').length;
+  const tecPend = S.ordini.filter(o => o.tec === S.me && o.stato !== 'Pronto / Spedito').length;
+  const hrPend = S.permessi.filter(p => p.stato === 'In attesa').length;
+  const myUnread = S.bustePaga.filter(b => b.uid === S.me && !b.letto).length + S.comunicazioni.filter(c => !c.lette.includes(S.me)).length;
+
+  const badge = {
+    approvazioni: ceoPend,
+    ordini: r === 'mag' ? magPend : r === 'tec' ? tecPend : 0,
+    hr: hrPend,
+    spazio: myUnread
+  };
+
+  const navItems = NAV.filter(n => n[0] === '§' ? false : can(n[0]));
+
+  $('#root').innerHTML = `
+  <div class="app">
+    <nav class="side" aria-label="Menu principale">
+      <div class="logo">
+        <i>NB</i>
+        <div>NB Computers<small>Gestionale Setup &amp; Hardware</small></div>
+      </div>
+      ${renderNav()}
+      <div class="foot">
+        <div class="row" style="gap:8px;flex-wrap:nowrap">
+          ${av(S.me)}
+          <div style="overflow:hidden">
+            <div style="font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ME().n)}</div>
+            <div style="font-size:11px;color:#9ab3d1">${esc(ROLES[r])}</div>
+          </div>
+        </div>
+        <div style="margin-top:8px"><a href="#" data-a="logout" style="color:#9cc6f2">Cambia schermata di accesso</a></div>
+      </div>
+    </nav>
+    <div>
+      <header class="top">
+        <div class="search" data-a="pal" id="searchbox" role="button" tabindex="0">
+          ${ic('search')} Cerca cliente, preventivo, ordine, articolo… <kbd>⌘K</kbd>
+        </div>
+        <div class="sp"></div>
+        <button class="btn" data-a="tour">${ic('play')} Demo guidata</button>
+        <button class="btn icn" data-a="theme" title="Tema chiaro/scuro">${(S.theme||'light')==='light'?ic('moon'):ic('sun')}</button>
+        <button class="btn bell icn" data-a="avvisi" title="Notifiche">${ic('bell')}${unread?`<b>${unread}</b>`:''}</button>
+        <div class="who" title="Cambia ruolo istantaneamente per testare tutte le viste">
+          <select data-ch="me" aria-label="Simula ruolo">
+            ${USERS.filter(u => u.id !== 'tec2').map(u => `<option value="${u.id}" ${u.id===S.me?'selected':''}>${esc(u.n)} · ${esc(ROLES[u.r])}</option>`).join('')}
+          </select>
+        </div>
+      </header>
+      <main class="main ${lastView !== S.view + S.sel ? 'fade' : ''}">${(V[S.view] || V.dash)()}</main>
+    </div>
+  </div>
+  <nav class="bnav" aria-label="Menu rapido">
+    ${navItems.slice(0,4).map(n => `<button data-a="go" data-v="${n[0]}" class="${S.view===n[0]?'on':''}">${ic(n[0])}<span>${esc(n[1].split(' ')[0])}</span></button>`).join('')}
+    <button data-a="menu">${ic('menu')}<span>Altro</span></button>
+  </nav>`;
+
+  function renderNav() {
+    let html = '';
+    for (let i = 0; i < NAV.length; i++) {
+      const n = NAV[i];
+      if (n[0] === '§') {
+        let hasChild = false;
+        for (let j = i + 1; j < NAV.length && NAV[j][0] !== '§'; j++) {
+          if (can(NAV[j][0])) { hasChild = true; break; }
+        }
+        if (hasChild) html += `<div class="sec">${esc(n[1])}</div>`;
+      } else if (can(n[0])) {
+        const b = badge[n[0]];
+        html += `<button data-a="go" data-v="${n[0]}" class="${S.view===n[0]?'on':''}">${ic(n[0])}<span>${esc(n[1])}</span>${b?`<span class="cnt">${b}</span>`:''}</button>`;
+      }
+    }
+    return html;
+  }
+
+  lastView = S.view + S.sel;
+  save();
+}
+
+const go = (v, sel=null) => { S.view = v; S.sel = sel; render(); window.scrollTo(0, 0); };
+const modal = (title, body, foot='', wide=false) => {
+  $('#modal').innerHTML = `<div class="ov" data-a="ovclose"><div class="md ${wide?'wide':''}" role="dialog" aria-label="${esc(title)}">
+    <div class="mdh"><h2 style="margin:0">${title}</h2><button class="x" data-a="close" aria-label="Chiudi">×</button></div>
+    <div class="mdb">${body}</div>${foot?`<div class="mdf">${foot}</div>`:''}
+  </div></div>`;
+};
+const closeM = () => $('#modal').innerHTML = '';
+
+/* ---------- Login Demo ---------- */
+function loginView() {
+  const cards = [
+    ['ceo1', 'CEO · Validatore Finale', 'Visione totale, approva sconti extra e modifiche preventivi'],
+    ['comm1', 'Commerciale', 'Anagrafiche clienti, trattative, preventivi setup custom e calendario'],
+    ['mag1', 'Magazziniere', 'Inventario, OCR bolle, preparazione ordini, assegna ai tecnici, DDT & corrieri'],
+    ['tec1', 'Tecnico', 'Ordini assegnati, checklist assemblaggio e richiesta modifica preventivi'],
+    ['amm1', 'Amministrazione', 'HR, approvazione permessi/ferie, buste paga e export commercialista']
+  ];
+  return `<div class="login">
+    <div class="brand">
+      <div class="logo" style="padding:0"><i>NB</i><div>NB Computers<small>Demo Gestionale Web</small></div></div>
+      <div>
+        <h1>Semplice per chi lavora, completo per chi decide.</h1>
+        <p>Dai setup custom alle periferiche: preventivi, officina, magazzino, HR e documenti aziendali in un’unica web app accessibile ovunque.</p>
+      </div>
+      <div style="width:min(380px,90%);opacity:.9">${ART_SVG}</div>
+      <div class="small" style="color:#a8c3e0">Versione dimostrativa interattiva · Dati salvati nel browser</div>
+    </div>
+    <div class="form">
+      <div class="box">
+        <h1 style="margin-bottom:6px">Accedi alla Demo</h1>
+        <p class="mut small" style="margin:0 0 16px">Scegli una figura aziendale per provare subito l’interfaccia dedicata (potrai cambiare ruolo in qualsiasi momento dal menu in alto).</p>
+        <div class="grid" style="gap:10px">
+          ${cards.map(([id, tit, desc]) => `
+            <button class="role-card" data-a="quickLogin" data-u="${id}">
+              ${av(id)}
+              <div style="flex:1">
+                <div style="font-weight:700;font-size:14px">${esc(U(id).n)} · <span style="color:var(--acc)">${esc(tit)}</span></div>
+                <div class="small mut">${esc(desc)}</div>
+              </div>
+              <span class="mut">→</span>
+            </button>`).join('')}
+        </div>
+        <div class="alert a-blu" style="margin-top:16px">
+          <span><b>In comune per tutti:</b> ogni ruolo ha accesso alla sezione <b>«Il mio spazio»</b> per profilo, comunicazioni interne, buste paga e richiesta permessi.</span>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------- Viste ---------- */
+const V = {};
+const kpi = (lab, val, sub, icon, col) => `<div class="card"><div class="kc2"><div class="kic" style="background:var(--${col});color:var(--${col}k)">${ic(icon)}</div><div><div class="lab">${esc(lab)}</div><div class="kpi">${val}</div>${sub?`<div class="small mut">${esc(sub)}</div>`:''}</div></div></div>`;
+
+V.dash = () => {
+  const r = R();
+  const pvAppr = S.preventivi.filter(p => p.stato === 'In approvazione CEO');
+  const modAppr = S.modRichieste.filter(m => m.stato === 'In attesa CEO');
+  const ordAp = S.ordini.filter(o => o.stato !== 'Pronto / Spedito');
+  const lowStock = Object.values(S.catalog).filter(i => i.t !== 'Servizio' && i.qty <= i.min);
+  const permWait = S.permessi.filter(p => p.stato === 'In attesa');
+  const myBP = S.bustePaga.filter(b => b.uid === S.me && !b.letto).length;
+
+  const actions = [];
+  if (r === 'ceo') {
+    pvAppr.forEach(p => actions.push(['amb', `Preventivo ${p.id} (${CL(p.cli).nome}) in attesa di autorizzazione sconto`, 'approvazioni']));
+    modAppr.forEach(m => actions.push(['vio', `Richiesta modifica preventivo da ${U(m.da).n} su ${m.ord}`, 'approvazioni']));
+  }
+  if (r === 'comm' || r === 'ceo') {
+    S.trattative.filter(t => t.fase === 'preventivo').forEach(t => actions.push(['blu', `Trattativa aperta: ${CL(t.cli).nome} (${t.titolo})`, 'trattative']));
+  }
+  if (r === 'mag' || r === 'ceo') {
+    S.ordini.filter(o => o.stato === 'Da preparare').forEach(o => actions.push(['amb', `Ordine ${o.id} (${CL(o.cli).nome}) da preparare e assegnare a un tecnico`, 'ordini', o.id]));
+    lowStock.forEach(i => actions.push(['red', `Scorta bassa in magazzino: ${i.n} (${i.qty} pz)`, 'inventario']));
+  }
+  if (r === 'tec') {
+    S.ordini.filter(o => o.tec === S.me && o.stato !== 'Pronto / Spedito').forEach(o => actions.push(['vio', `Ordine assegnato a te: ${o.id} · ${o.titolo} (${o.stato})`, 'ordini', o.id]));
+  }
+  if (r === 'amm' || r === 'ceo') {
+    permWait.forEach(p => actions.push(['amb', `Richiesta permesso da approvare: ${U(p.uid).n} (${p.tipo} il ${day(p.dal)})`, 'hr']));
+  }
+  if (myBP > 0) actions.push(['grn', `Hai ${myBP} nuova busta paga da visualizzare nel tuo spazio`, 'spazio']);
+
+  const todayEv = S.calendario.filter(e => e.data === '2026-12-12');
+
+  return `
+  <div class="hero">
+    <div class="art">${ART_SVG}</div>
+    <div style="flex:1;min-width:220px;position:relative">
+      <h1>Buongiorno, ${esc(ME().n)}</h1>
+      <p>${esc(ROLES[r])} · ${day(clock)} · ${actions.length ? actions.length + ' attività in evidenza' : 'tutto aggiornato'}</p>
+    </div>
+    <button class="btn" data-a="tour">${ic('play')} Avvia Demo guidata</button>
+    <button class="btn ghost" data-a="reset">Ripristina dati demo</button>
+  </div>
+
+  <div class="grid g4" style="margin-bottom:14px">
+    ${kpi('Preventivi attivi', S.preventivi.length, pvAppr.length + ' in attesa CEO', 'preventivi', 'amb')}
+    ${kpi('Ordini in officina', ordAp.length, S.ordini.filter(o=>o.stato==='Da preparare').length + ' da assegnare', 'ordini', 'blu')}
+    ${kpi('Articoli sotto scorta', lowStock.length, 'Controllo soglia minima', 'inventario', lowStock.length?'red':'grn')}
+    ${kpi('Richieste permessi', permWait.length, 'In attesa Amministrazione', 'hr', 'vio')}
+  </div>
+
+  <div class="grid side2">
+    <div class="card">
+      <h2>Cosa richiede la tua attenzione</h2>
+      ${actions.length ? actions.map(a => `
+        <div class="alert a-${a[0]}" style="margin-bottom:8px">
+          <span style="flex:1">${esc(a[1])}</span>
+          ${can(a[2]) ? `<button class="btn sm" data-a="go" data-v="${a[2]}" ${a[3]?`data-s="${a[3]}"`:''}>Apri</button>` : ''}
+        </div>`).join('') : '<div class="empty">Nessuna attività urgente per il tuo ruolo.</div>'}
+    </div>
+
+    <div class="grid" style="align-content:start">
+      <div class="card">
+        <h2>Oggi in calendario</h2>
+        ${todayEv.length ? todayEv.map(e => `
+          <div class="chk small">
+            <b>${esc(e.ora)}</b>
+            <span style="flex:1">${esc(e.titolo)}</span>
+            ${tag(e.tipo, e.tipo==='Consegna'?'amb':'blu')}
+          </div>`).join('') : '<div class="small mut">Nessun evento oggi.</div>'}
+        <div style="margin-top:8px"><button class="btn sm" data-a="go" data-v="calendario">Apri calendario condiviso</button></div>
+      </div>
+
+      <div class="card">
+        <h2>Accesso rapido dipendente</h2>
+        <p class="small mut" style="margin-top:0">Profilo, comunicazioni aziendali, buste paga e richiesta ferie/permessi.</p>
+        <button class="btn sm pri" data-a="go" data-v="spazio">Vai a Il mio spazio</button>
+      </div>
+    </div>
+  </div>`;
+};
+
+/* ----- CEO: Validazioni finali ----- */
+V.approvazioni = () => {
+  const pv = S.preventivi.filter(p => p.stato === 'In approvazione CEO');
+  const mods = S.modRichieste.filter(m => m.stato === 'In attesa CEO');
+  const perms = S.permessi.filter(p => p.stato === 'In attesa');
+
+  return `<div class="crumb">Validazioni CEO</div>
+  <div class="hrow">
+    <h1>Centro Approvazioni CEO</h1>
+    <span class="small mut">Tutte le richieste che richiedono autorizzazione alta in un’unica schermata</span>
+  </div>
+
+  <div class="grid" style="gap:14px">
+    <div class="card">
+      <h2>1. Preventivi fuori soglia / sconto extra (${pv.length})</h2>
+      ${pv.length ? pv.map(p => {
+        const t = pvTotals(p);
+        return `<div class="alert a-amb" style="justify-content:space-between">
+          <div>
+            <b>${p.id} · ${esc(CL(p.cli).nome)}</b> — ${esc(p.titolo)}<br>
+            <span class="small">Totale imponibile: <b>${eur(t.netto)}</b> · Margine reale: <b>${t.marg.toFixed(1)}%</b> · Motivo: ${esc(p.motivoCeo||'Sconto extra')}</span>
+          </div>
+          <div class="row">
+            <button class="btn sm" data-a="go" data-v="preventivi" data-s="${p.id}">Dettaglio</button>
+            <button class="btn sm ok" data-a="ceoPvOk" data-p="${p.id}">Approva</button>
+            <button class="btn sm dang" data-a="ceoPvNo" data-p="${p.id}">Rifiuta</button>
+          </div>
+        </div>`;
+      }).join('') : '<div class="small mut">Nessun preventivo in attesa di approvazione.</div>'}
+    </div>
+
+    <div class="card">
+      <h2>2. Richieste modifica preventivo dai Tecnici (${mods.length})</h2>
+      ${mods.length ? mods.map(m => `
+        <div class="alert a-vio" style="justify-content:space-between">
+          <div>
+            <b>${m.id} · Ordine ${m.ord}</b> (da ${esc(U(m.da).n)})<br>
+            <span>${esc(m.oggetto)}</span><br>
+            <span class="small">Impatto economico: <b>${esc(m.impatto)}</b></span>
+          </div>
+          <div class="row">
+            <button class="btn sm ok" data-a="ceoModDec" data-id="${m.id}" data-k="Approvata">Autorizza modifica</button>
+            <button class="btn sm dang" data-a="ceoModDec" data-id="${m.id}" data-k="Rifiutata">Respingi</button>
+          </div>
+        </div>`).join('') : '<div class="small mut">Nessuna richiesta di modifica tecnica in attesa.</div>'}
+    </div>
+
+    <div class="card">
+      <h2>3. Richieste permessi dipendenti (visibilità / supervisione)</h2>
+      ${perms.length ? perms.map(p => `
+        <div class="chk">
+          ${av(p.uid)} <b>${esc(U(p.uid).n)}</b> · ${esc(p.tipo)} (${day(p.dal)}) — <span class="mut">${esc(p.motivo)}</span>
+          <span class="sp"></span>
+          <button class="btn sm ok" data-a="permDec" data-id="${p.id}" data-k="Approvato">Approva</button>
+          <button class="btn sm dang" data-a="permDec" data-id="${p.id}" data-k="Rifiutato">Rifiuta</button>
+        </div>`).join('') : '<div class="small mut">Nessuna richiesta permesso aperta.</div>'}
+    </div>
+  </div>`;
+};
+
+/* ----- Commerciale: Clienti ----- */
+V.clienti = () => {
+  if (S.sel) {
+    const c = CL(S.sel);
+    const pv = S.preventivi.filter(p => p.cli === c.id);
+    const od = S.ordini.filter(o => o.cli === c.id);
+    return `<div class="crumb">Clienti › ${esc(c.nome)}</div>
+    <div class="hrow">
+      <button class="btn sm" data-a="go" data-v="clienti">←</button>
+      <h1>${esc(c.nome)}</h1>
+      ${tag(c.tipo, c.tipo==='Azienda'?'vio':'blu')}
+      <span class="sp"></span>
+      <button class="btn pri" data-a="nuovoPv" data-c="${c.id}">+ Nuovo preventivo</button>
+    </div>
+    <div class="grid side2">
+      <div class="card">
+        <h2>Anagrafica cliente</h2>
+        <div class="grid g2">
+          <div class="f"><label>Ragione sociale / Nome</label><input class="in" value="${esc(c.nome)}" data-ch="cli.nome"></div>
+          <div class="f"><label>Telefono</label><input class="in" value="${esc(c.tel)}" data-ch="cli.tel"></div>
+          <div class="f"><label>Email (usata per invio preventivi)</label><input class="in" value="${esc(c.email)}" data-ch="cli.email"></div>
+          <div class="f"><label>Partita IVA / CF</label><input class="in" value="${esc(c.piva)}" data-ch="cli.piva"></div>
+          <div class="f"><label>Codice SDI / PEC</label><input class="in" value="${esc(c.sdi)}" data-ch="cli.sdi"></div>
+          <div class="f"><label>Indirizzo consegna</label><input class="in" value="${esc(c.ind)}" data-ch="cli.ind"></div>
+        </div>
+        <h2 style="margin-top:16px">Storico contatti &amp; note commerciali</h2>
+        <div class="row" style="margin-bottom:10px">
+          <input class="in" id="cli-nota" placeholder="Es. Sentito via email, chiede preventivo con RTX 4070..." style="flex:1">
+          <button class="btn pri" data-a="addCliNota">Salva nota</button>
+        </div>
+        <div class="tl small">
+          ${[...(c.note||[])].reverse().map(n => `<div>${esc(n[1])}<small>${fmt(n[0])} · ${esc(n[2])}</small></div>`).join('') || '<div class="mut">Nessuna nota registrata.</div>'}
+        </div>
+      </div>
+      <div class="grid" style="align-content:start">
+        <div class="card">
+          <h2>Preventivi (${pv.length})</h2>
+          ${pv.map(p => `<div class="chk"><a href="#" data-a="go" data-v="preventivi" data-s="${p.id}"><b>${p.id}</b></a><span class="sp"></span>${tag(p.stato, stColor(p.stato))}</div>`).join('') || '<div class="small mut">Nessun preventivo</div>'}
+          <h2 style="margin-top:14px">Ordini (${od.length})</h2>
+          ${od.map(o => `<div class="chk"><a href="#" data-a="go" data-v="ordini" data-s="${o.id}"><b>${o.id}</b></a><span class="sp"></span>${tag(o.stato, stColor(o.stato))}</div>`).join('') || '<div class="small mut">Nessun ordine</div>'}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  return `<div class="crumb">Clienti</div>
+  <div class="hrow">
+    <h1>Anagrafica Clienti</h1>
+    ${tag(S.clienti.length + ' clienti', 'gry')}
+    <span class="sp"></span>
+    <button class="btn pri" data-a="nuovoCli">+ Nuovo cliente</button>
+  </div>
+  <div class="card p0">
+    <table class="stack">
+      <thead><tr><th>Cliente</th><th>Tipo</th><th>Telefono</th><th>Email</th><th>P.IVA / SDI</th></tr></thead>
+      <tbody>
+        ${S.clienti.map(c => `<tr class="click" data-a="go" data-v="clienti" data-s="${c.id}">
+          <td><b>${esc(c.nome)}</b><div class="small mut">${esc(c.cod)} · ${esc(c.ind||'—')}</div></td>
+          <td>${tag(c.tipo, c.tipo==='Azienda'?'vio':'blu')}</td>
+          <td>${esc(c.tel)}</td>
+          <td>${esc(c.email)}</td>
+          <td class="small">${esc(c.piva||'—')} · ${esc(c.sdi||'—')}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+};
+
+/* ----- Commerciale: Trattative Kanban ----- */
+V.trattative = () => {
+  const tot = S.trattative.filter(t => !['vinta','persa'].includes(t.fase)).reduce((a, t) => a + t.val, 0);
+  return `<div class="crumb">Trattative</div>
+  <div class="hrow">
+    <h1>Trattative</h1>
+    ${tag('Pipeline attiva: ' + eur(tot), 'blu')}
+    <span class="small mut">Trascina le schede tra le fasi o cambia dal menu</span>
+    <span class="sp"></span>
+    <button class="btn pri" data-a="nuovaTratt">+ Nuova trattativa</button>
+  </div>
+  <div class="kan">
+    ${FASI.map(f => `
+      <div class="col" data-drop="${f[0]}">
+        <div class="row" style="margin-bottom:8px">
+          <b>${esc(f[1])}</b>
+          <span class="sp"></span>
+          <span class="small mut">${S.trattative.filter(t => t.fase === f[0]).length}</span>
+        </div>
+        ${S.trattative.filter(t => t.fase === f[0]).map(t => `
+          <div class="kc" draggable="true" data-drag="${t.id}">
+            <b>${esc(CL(t.cli).nome)}</b>
+            <div class="small mut">${esc(t.titolo)}</div>
+            <div class="row" style="margin-top:6px">
+              <b class="small">${eur(t.val)}</b>
+              <span class="sp"></span>
+              ${av(t.resp)}
+            </div>
+            ${t.next ? `<div class="small mut" style="margin-top:6px">⏭ ${esc(t.next)}</div>` : ''}
+            <select class="in" style="height:28px;margin-top:8px;font-size:11.5px" data-ch="fase" data-t="${t.id}">
+              ${FASI.map(x => `<option value="${x[0]}" ${x[0]===t.fase?'selected':''}>${esc(x[1])}</option>`).join('')}
+            </select>
+          </div>`).join('')}
+      </div>`).join('')}
+  </div>`;
+};
+
+/* ----- Preventivi ----- */
+V.preventivi = () => {
+  if (S.sel) {
+    const p = S.preventivi.find(x => x.id === S.sel);
+    if (!p) return '<div class="empty">Preventivo non trovato.</div>';
+    const c = CL(p.cli);
+    const t = pvTotals(p);
+    const edit = ['Bozza', 'Rifiutato'].includes(p.stato) && ['ceo','comm'].includes(R());
+    const maxSc = Math.max(0, ...p.righe.map(r => r.sc || 0));
+
+    return `<div class="crumb">Preventivi › ${p.id}</div>
+    <div class="hrow">
+      <button class="btn sm" data-a="go" data-v="preventivi">←</button>
+      <h1>${p.id} · ${esc(c.nome)}</h1>
+      ${tag(p.stato, stColor(p.stato))}
+      ${tag('v' + p.ver, 'gry')}
+      <span class="sp"></span>
+      ${edit ? `<button class="btn pri" data-a="inviaPv" data-p="${p.id}">Conferma preventivo</button>` : ''}
+      ${p.stato==='In approvazione CEO' && R()==='ceo' ? `<button class="btn ok" data-a="ceoPvOk" data-p="${p.id}">Approva</button><button class="btn dang" data-a="ceoPvNo" data-p="${p.id}">Rifiuta</button>` : ''}
+      ${p.stato==='Approvato' && ['ceo','comm'].includes(R()) ? `<button class="btn pri" data-a="emailPv" data-p="${p.id}">${ic('mail')} Segna inviato via Email</button>` : ''}
+      ${p.stato==='Inviato' && ['ceo','comm'].includes(R()) ? `<button class="btn ok" data-a="accettaPv" data-p="${p.id}">${ic('check')} Cliente ha accettato → Crea Ordine</button>` : ''}
+      <button class="btn" data-a="pdfPv" data-p="${p.id}">${ic('print')} Stampa / PDF</button>
+    </div>
+
+    ${p.stato==='In approvazione CEO' ? `<div class="alert a-amb"><b>In attesa del CEO:</b> sconto massimo applicato ${maxSc}% (oltre la soglia dell'8%).</div>` : ''}
+    ${edit && maxSc > 8 ? `<div class="alert a-amb">Con sconto oltre l'8% il preventivo passerà prima al CEO per l'autorizzazione finale.</div>` : ''}
+
+    <div class="card p0" style="margin-bottom:14px">
+      <table>
+        <thead><tr><th>Componente / Periferica / Servizio</th><th class="n">Q.tà</th><th class="n">Prezzo unit.</th><th class="n">Sconto %</th><th class="n">Subtotale</th><th></th></tr></thead>
+        <tbody>
+          ${p.righe.map((r, k) => {
+            const it = IT(r.code);
+            const sub = it.prezzo * r.qty * (1 - (r.sc||0)/100);
+            return `<tr>
+              <td><b>${esc(it.n)}</b><div class="small mut">${it.c} · ${esc(it.t)}</div></td>
+              <td class="n">${edit ? `<input class="in" style="width:68px;text-align:right" type="number" min="1" value="${r.qty}" data-ch="pvr.qty" data-k="${k}">` : r.qty}</td>
+              <td class="n">${eur(it.prezzo)}</td>
+              <td class="n">${edit ? `<input class="in" style="width:68px;text-align:right" type="number" min="0" max="50" value="${r.sc||0}" data-ch="pvr.sc" data-k="${k}">` : (r.sc||0)+'%'}</td>
+              <td class="n"><b>${eur(sub)}</b></td>
+              <td class="n">${edit ? `<button class="btn sm" data-a="delPvRiga" data-k="${k}">×</button>` : ''}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+      ${edit ? `<div class="row" style="padding:12px">
+        <select class="in" id="add-pv-code" style="max-width:420px">
+          ${Object.values(S.catalog).map(i => `<option value="${i.c}">${esc(i.n)} (${eur(i.prezzo)})</option>`).join('')}
+        </select>
+        <button class="btn" data-a="addPvRiga">+ Aggiungi voce</button>
+      </div>` : ''}
+    </div>
+
+    <div class="grid side2">
+      <div class="card">
+        <h2>Storico &amp; richieste modifica</h2>
+        <div class="tl small">
+          ${[...p.st].reverse().map(s => `<div>${esc(s[1])}<small>${fmt(s[0])} · ${esc(s[2])}</small></div>`).join('')}
+        </div>
+      </div>
+      <div class="card">
+        <h2>Riepilogo economico</h2>
+        <table>
+          <tbody>
+            <tr><td>Imponibile netto</td><td class="n"><b>${eur(t.netto)}</b></td></tr>
+            <tr><td>IVA 22%</td><td class="n">${eur(t.iva)}</td></tr>
+            <tr><td><b>Totale preventivo</b></td><td class="n"><b>${eur(t.tot)}</b></td></tr>
+            <tr><td class="mut">Margine stimato</td><td class="n ${t.marg < 15 ? 'ko-i' : 'ok-i'}">${t.marg.toFixed(1)}%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  return `<div class="crumb">Preventivi</div>
+  <div class="hrow">
+    <h1>Preventivi (Setup &amp; Periferiche)</h1>
+    <span class="sp"></span>
+    ${['ceo','comm'].includes(R()) ? `<button class="btn pri" data-a="nuovoPv">+ Nuovo preventivo</button>` : ''}
+  </div>
+  <div class="card p0">
+    <table class="stack">
+      <thead><tr><th>Preventivo</th><th>Cliente</th><th>Oggetto</th><th>Stato</th><th class="n">Totale (IVA incl.)</th></tr></thead>
+      <tbody>
+        ${S.preventivi.map(p => `<tr class="click" data-a="go" data-v="preventivi" data-s="${p.id}">
+          <td><b>${p.id}</b> <span class="small mut">v${p.ver}</span></td>
+          <td>${esc(CL(p.cli).nome)}</td>
+          <td>${esc(p.titolo)}</td>
+          <td>${tag(p.stato, stColor(p.stato))}</td>
+          <td class="n"><b>${eur(pvTotals(p).tot)}</b></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+};
+
+/* ----- Calendario Condiviso (Commerciale + Amministrazione + Operativo) ----- */
+V.calendario = () => {
+  const days = ['2026-12-12','2026-12-13','2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18'];
+  const permAppr = S.permessi.filter(p => p.stato === 'Approvato');
+  return `<div class="crumb">Calendario condiviso</div>
+  <div class="hrow">
+    <h1>Calendario condiviso</h1>
+    <span class="small mut">Appuntamenti commerciali, installazioni tecniche e ferie/permessi approvati dall'Amministrazione</span>
+    <span class="sp"></span>
+    <button class="btn pri" data-a="nuovoEv">+ Nuovo evento</button>
+  </div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">
+    ${days.map(d => {
+      const evs = S.calendario.filter(e => e.data === d);
+      const ass = permAppr.filter(p => d >= p.dal && d <= p.al);
+      return `<div class="card" style="min-height:170px;${d==='2026-12-12'?'border-color:var(--acc);box-shadow:inset 0 3px var(--acc)':''}">
+        <div class="row" style="margin-bottom:8px"><b>${day(d)}</b>${d==='2026-12-12'?tag('Oggi','blu'):''}</div>
+        ${ass.map(a => `<div class="alert a-amb" style="padding:5px 8px;margin-bottom:6px;font-size:11.5px">Assente: <b>${esc(U(a.uid).n)}</b> (${esc(a.tipo)})</div>`).join('')}
+        ${evs.map(e => `<div style="border-left:3px solid var(--acc);padding:4px 8px;margin-bottom:6px;background:var(--soft);border-radius:0 6px 6px 0">
+          <div class="small"><b>${esc(e.ora)}</b> ${esc(e.titolo)}</div>
+          <div class="small mut">${esc(U(e.chi).n)}${e.cli?' · '+esc(e.cli):''}</div>
+        </div>`).join('')}
+        ${!evs.length && !ass.length ? '<div class="small mut">Nessun impegno</div>' : ''}
+      </div>`;
+    }).join('')}
+  </div>`;
+};
+
+/* ----- Ordini & Assemblaggio (Magazziniere + Tecnico + CEO) ----- */
+V.ordini = () => {
+  if (S.sel) {
+    const o = S.ordini.find(x => x.id === S.sel);
+    if (!o) return '<div class="empty">Ordine non trovato.</div>';
+    const c = CL(o.cli);
+    const curIdx = OSTEP.indexOf(o.stato);
+    const canMag = ['ceo', 'mag'].includes(R());
+    const canTec = ['ceo', 'tec'].includes(R());
+
+    return `<div class="crumb">Ordini &amp; Assemblaggio › ${o.id}</div>
+    <div class="hrow">
+      <button class="btn sm" data-a="go" data-v="ordini">←</button>
+      <h1>${o.id} · ${esc(c.nome)}</h1>
+      ${tag(o.stato, stColor(o.stato))}
+      <span class="sp"></span>
+      ${canMag && !o.ddt ? `<button class="btn" data-a="genDDT" data-o="${o.id}">${ic('print')} Genera DDT</button>` : ''}
+      ${o.ddt ? `<button class="btn" data-a="vediDDT" data-d="${o.ddt}">${ic('dl')} Apri ${o.ddt}</button>` : ''}
+      ${canMag ? `<button class="btn" data-a="spedOrd" data-o="${o.id}">${ic('truck')} Corriere / Tracking</button>` : ''}
+      ${canTec ? `<button class="btn warn" data-a="reqModPv" data-o="${o.id}">${ic('wrench')} Richiedi modifica preventivo</button>` : ''}
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="row">
+        <div><b>${esc(o.titolo)}</b><div class="small mut">Preventivo collegato: ${o.pv || 'Ordine diretto'} · Tecnico assegnato: <b>${o.tec ? esc(U(o.tec).n) : 'Non ancora assegnato'}</b></div></div>
+        <span class="sp"></span>
+        ${canMag ? `
+          <div class="row">
+            <select class="in" id="assign-tec" style="width:200px">
+              <option value="">-- Assegna a Tecnico --</option>
+              ${USERS.filter(u => u.r === 'tec').map(u => `<option value="${u.id}" ${o.tec===u.id?'selected':''}>${esc(u.n)}</option>`).join('')}
+            </select>
+            <button class="btn pri" data-a="assegnaTec" data-o="${o.id}">Assegna</button>
+          </div>` : ''}
+        ${canTec ? `
+          <div class="row">
+            <select class="in" id="ord-stato" style="width:210px">
+              ${OSTEP.map(s => `<option ${o.stato===s?'selected':''}>${esc(s)}</option>`).join('')}
+            </select>
+            <button class="btn ok" data-a="aggStatoOrd" data-o="${o.id}">Aggiorna stato</button>
+          </div>` : ''}
+      </div>
+      <div class="stp">${OSTEP.map((s, k) => `<div data-n="${k+1}" class="${k<curIdx || o.stato==='Pronto / Spedito'?'done':k===curIdx?'cur':''}">${esc(s)}</div>`).join('')}</div>
+      ${o.corr ? `<div class="alert a-blu" style="margin:0">Spedizione: <b>${esc(o.corr)}</b> · Tracking: <b>${esc(o.track||'Da generare')}</b></div>` : ''}
+    </div>
+
+    <div class="grid side2">
+      <div class="card p0">
+        <div style="padding:14px 14px 6px"><h2>Distinta componenti &amp; checklist tecnica</h2></div>
+        <table>
+          <thead><tr><th>Articolo</th><th class="n">Q.tà</th><th>Seriali / Lotto</th><th>Stato</th></tr></thead>
+          <tbody>
+            ${o.righe.map((r, k) => `<tr>
+              <td><b>${esc(IT(r.code).n)}</b><div class="small mut">${r.code}</div></td>
+              <td class="n">${r.qty}</td>
+              <td>${canTec || canMag ? `<input class="in" style="height:30px;font-size:12px" placeholder="Scansiona S/N..." value="${esc(r.ser||'')}" data-ch="ord.ser" data-k="${k}">` : esc(r.ser||'—')}</td>
+              <td><button class="btn sm ${r.ok?'ok':''}" data-a="toggleOk" data-o="${o.id}" data-k="${k}">${r.ok?'✓ Pronto':'Segna pronto'}</button></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="grid" style="align-content:start">
+        <div class="card">
+          <h2>Note di lavorazione</h2>
+          <textarea class="in" id="tec-note" placeholder="Appunti tecnici, stress test, configurazione BIOS...">${esc(o.noteTec||'')}</textarea>
+          <button class="btn sm pri" style="margin-top:8px" data-a="salvaNoteTec" data-o="${o.id}">Salva note</button>
+        </div>
+        <div class="card">
+          <h2>Cronologia ordine</h2>
+          <div class="tl small">${[...o.st].reverse().map(s => `<div>${esc(s[1])}<small>${fmt(s[0])} · ${esc(s[2])}</small></div>`).join('')}</div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  const list = R() === 'tec'
+    ? S.ordini.filter(o => o.tec === S.me || !o.tec)
+    : S.ordini;
+
+  return `<div class="crumb">Ordini &amp; Assemblaggio</div>
+  <div class="hrow">
+    <h1>Ordini di Lavorazione</h1>
+    <span class="small mut">${R()==='tec'?'Ordini assegnati a te per assemblaggio e test':'Il magazziniere prepara i componenti e assegna gli ordini ai tecnici'}</span>
+  </div>
+  <div class="card p0">
+    <table class="stack">
+      <thead><tr><th>Ordine</th><th>Cliente</th><th>Setup / Configurazione</th><th>Tecnico</th><th>Stato</th><th>DDT / Corriere</th></tr></thead>
+      <tbody>
+        ${list.map(o => `<tr class="click" data-a="go" data-v="ordini" data-s="${o.id}">
+          <td><b>${o.id}</b></td>
+          <td>${esc(CL(o.cli).nome)}</td>
+          <td>${esc(o.titolo)}</td>
+          <td>${o.tec ? av(o.tec)+' '+esc(U(o.tec).n) : tag('Da assegnare','amb')}</td>
+          <td>${tag(o.stato, stColor(o.stato))}</td>
+          <td class="small">${o.ddt ? tag(o.ddt,'blu') : '—'} ${o.corr ? tag(o.corr,'gry') : ''}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+};
+
+/* ----- Magazziniere: Inventario, OCR e DDT ----- */
+V.inventario = () => {
+  const tb = S.tabInv || 'giacenze';
+  const items = Object.values(S.catalog).filter(i => i.t !== 'Servizio');
+
+  return `<div class="crumb">Inventario &amp; DDT</div>
+  <div class="hrow">
+    <h1>Inventario, OCR &amp; DDT</h1>
+    <span class="sp"></span>
+    <button class="btn" data-a="ocrModal">${ic('scan')} Carica bolla con OCR</button>
+    <button class="btn pri" data-a="nuovoArt">+ Nuovo articolo</button>
+  </div>
+  <div class="tabs">
+    <button data-a="tabInv" data-t="giacenze" class="${tb==='giacenze'?'on':''}">Giacenze magazzino</button>
+    <button data-a="tabInv" data-t="ddt" class="${tb==='ddt'?'on':''}">Documenti di Trasporto (DDT)</button>
+  </div>
+  ${tb === 'giacenze' ? `
+    <div class="card p0">
+      <table class="stack">
+        <thead><tr><th>Codice</th><th>Articolo</th><th>Categoria</th><th class="n">Prezzo</th><th class="n">Disponibili</th><th class="n">Movimenti rapidi</th></tr></thead>
+        <tbody>
+          ${items.map(i => `<tr>
+            <td class="small mut">${esc(i.c)}</td>
+            <td><b>${esc(i.n)}</b></td>
+            <td>${tag(i.t, 'gry')}</td>
+            <td class="n">${eur(i.prezzo)}</td>
+            <td class="n">${i.qty <= i.min ? tag(i.qty + ' pz (Sotto scorta)', 'red') : tag(i.qty + ' pz', 'grn')}</td>
+            <td class="n">
+              <button class="btn sm" data-a="adjStock" data-c="${i.c}" data-d="-1">−1</button>
+              <button class="btn sm" data-a="adjStock" data-c="${i.c}" data-d="1">+1</button>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : `
+    <div class="card p0">
+      <table class="stack">
+        <thead><tr><th>N. DDT</th><th>Data</th><th>Cliente / Destinazione</th><th>Corriere &amp; Tracking</th><th></th></tr></thead>
+        <tbody>
+          ${S.ddt.map(d => `<tr>
+            <td><b>${d.num}</b></td>
+            <td>${day(d.data)}</td>
+            <td><b>${esc(d.cli)}</b><div class="small mut">${esc(d.ind)}</div></td>
+            <td class="small">${esc(d.corr)} · ${esc(d.track||'—')}</td>
+            <td class="n"><button class="btn sm" data-a="vediDDT" data-d="${d.num}">Apri / Stampa PDF</button></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`}`;
+};
+
+/* ----- Amministrazione: HR, Buste paga & Permessi ----- */
+V.hr = () => {
+  const tb = S.tabHR || 'permessi';
+  return `<div class="crumb">Amministrazione &amp; HR</div>
+  <div class="hrow">
+    <h1>Risorse Umane, Permessi &amp; Buste Paga</h1>
+    <span class="sp"></span>
+    <button class="btn" data-a="nuovaCom">+ Nuova comunicazione interna</button>
+    <button class="btn pri" data-a="caricaBP">+ Carica busta paga</button>
+  </div>
+  <div class="tabs">
+    <button data-a="tabHR" data-t="permessi" class="${tb==='permessi'?'on':''}">Richieste Permessi &amp; Ferie</button>
+    <button data-a="tabHR" data-t="buste" class="${tb==='buste'?'on':''}">Buste Paga emesse</button>
+    <button data-a="tabHR" data-t="dipendenti" class="${tb==='dipendenti'?'on':''}">Elenco Dipendenti</button>
+  </div>
+  ${tb === 'permessi' ? `
+    <div class="card p0">
+      <table class="stack">
+        <thead><tr><th>Dipendente</th><th>Tipo</th><th>Periodo</th><th>Motivo</th><th>Stato</th><th></th></tr></thead>
+        <tbody>
+          ${S.permessi.map(p => `<tr>
+            <td>${av(p.uid)} <b>${esc(U(p.uid).n)}</b></td>
+            <td>${esc(p.tipo)}</td>
+            <td>${day(p.dal)}${p.al!==p.dal?' → '+day(p.al):''}</td>
+            <td class="small mut">${esc(p.motivo)}</td>
+            <td>${tag(p.stato, stColor(p.stato))}</td>
+            <td class="n">${p.stato==='In attesa' ? `<button class="btn sm ok" data-a="permDec" data-id="${p.id}" data-k="Approvato">Approva</button> <button class="btn sm dang" data-a="permDec" data-id="${p.id}" data-k="Rifiutato">Rifiuta</button>` : '—'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : tb === 'buste' ? `
+    <div class="card p0">
+      <table class="stack">
+        <thead><tr><th>Dipendente</th><th>Mensilità</th><th>Netto</th><th>File PDF</th><th>Stato lettura</th></tr></thead>
+        <tbody>
+          ${S.bustePaga.map(b => `<tr>
+            <td>${av(b.uid)} <b>${esc(U(b.uid).n)}</b></td>
+            <td>${esc(b.mese)}</td>
+            <td><b>${esc(b.netto)}</b></td>
+            <td class="small">${esc(b.file)}</td>
+            <td>${b.letto ? tag('Visualizzato dal dipendente','grn') : tag('Non ancora aperto','amb')}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : `
+    <div class="card p0">
+      <table class="stack">
+        <thead><tr><th>Dipendente</th><th>Ruolo</th><th>Contratto</th><th>Contatti</th></tr></thead>
+        <tbody>
+          ${USERS.map(u => `<tr>
+            <td>${av(u.id)} <b>${esc(u.n)}</b></td>
+            <td>${esc(u.ruolo)}</td>
+            <td class="small">${esc(u.contratto)} · dal ${esc(u.assunto)}</td>
+            <td class="small">${esc(u.e)}<br>${esc(u.tel)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`}`;
+};
+
+/* ----- Amministrazione: Commercialista esterno ----- */
+V.commercialista = () => `
+  <div class="crumb">Amministrazione › Commercialista esterno</div>
+  <div class="hrow">
+    <h1>Area Commercialista Esterno</h1>
+    <span class="sp"></span>
+    <button class="btn pri" data-a="expComm">${ic('dl')} Genera pacchetto mensile (.JSON / CSV)</button>
+  </div>
+  <div class="alert a-blu">
+    <span><b>Come funziona nella pratica:</b> invece di costose API verso software esterni (TeamSystem/Zucchetti/Profis), l'Amministrazione esporta in 1 click presenze e permessi del mese e carica i cedolini PDF ricevuti, che vengono smistati automaticamente nei profili dei singoli dipendenti.</span>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h2>Dati pronti per il mese corrente (Dicembre 2026)</h2>
+      <div class="chk"><span>Dipendenti attivi in anagrafica:</span><span class="sp"></span><b>${USERS.length}</b></div>
+      <div class="chk"><span>Permessi / Ferie approvati nel periodo:</span><span class="sp"></span><b>${S.permessi.filter(p=>p.stato==='Approvato').length}</b></div>
+      <div class="chk"><span>Ordini conclusi / DDT emessi:</span><span class="sp"></span><b>${S.ddt.length}</b></div>
+      <div style="margin-top:12px" class="row">
+        <button class="btn ok" data-a="simulaInvioComm">Registra invio al Commercialista</button>
+        <button class="btn" data-a="caricaBP">Importa cedolini ricevuti</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Registro scambi con lo Studio Commercialista</h2>
+      <div class="tl small">
+        ${S.commercialistaLog.map(l => `<div>${tag(l.dir, l.dir==='Inviato'?'blu':'grn')} ${esc(l.ogg)}<small>${day(l.data)}</small></div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+
+/* ----- Area Comune per TUTTI i dipendenti: Il mio spazio ----- */
+V.spazio = () => {
+  const tb = S.tabS || 'profilo';
+  const me = ME();
+  const myBP = S.bustePaga.filter(b => b.uid === S.me);
+  const myPerm = S.permessi.filter(p => p.uid === S.me);
+
+  return `<div class="crumb">Area Personale</div>
+  <div class="hrow">
+    <h1>Il mio spazio · ${esc(me.n)}</h1>
+    ${tag(ROLES[R()], 'blu')}
+    <span class="sp"></span>
+    <button class="btn pri" data-a="nuovoPerm">+ Richiedi permesso / ferie</button>
+  </div>
+  <div class="tabs">
+    <button data-a="tabS" data-t="profilo" class="${tb==='profilo'?'on':''}">Il mio profilo</button>
+    <button data-a="tabS" data-t="buste" class="${tb==='buste'?'on':''}">Buste paga &amp; Documenti (${myBP.filter(b=>!b.letto).length})</button>
+    <button data-a="tabS" data-t="permessi" class="${tb==='permessi'?'on':''}">Le mie richieste permessi</button>
+    <button data-a="tabS" data-t="com" class="${tb==='com'?'on':''}">Comunicazioni aziendali (${S.comunicazioni.filter(c=>!c.lette.includes(S.me)).length})</button>
+  </div>
+
+  ${tb === 'profilo' ? `
+    <div class="grid g2">
+      <div class="card">
+        <h2>Profilo interno all'azienda</h2>
+        <div class="grid g2">
+          <div class="f"><label>Nome e Cognome</label><input class="in" value="${esc(me.n)}" readonly></div>
+          <div class="f"><label>Qualifica</label><input class="in" value="${esc(me.ruolo)}" readonly></div>
+          <div class="f"><label>Email aziendale</label><input class="in" value="${esc(me.e)}" readonly></div>
+          <div class="f"><label>Telefono aziendale</label><input class="in" value="${esc(me.tel)}" data-ch="me.tel"></div>
+          <div class="f"><label>Contratto</label><input class="in" value="${esc(me.contratto)}" readonly></div>
+          <div class="f"><label>Data assunzione</label><input class="in" value="${esc(me.assunto)}" readonly></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Riepilogo personale</h2>
+        <div class="chk"><span>Ferie residue stimate:</span><span class="sp"></span><b>14 giorni</b></div>
+        <div class="chk"><span>Buste paga disponibili:</span><span class="sp"></span><b>${myBP.length}</b></div>
+        <div class="chk"><span>Comunicazioni non lette:</span><span class="sp"></span><b>${S.comunicazioni.filter(c=>!c.lette.includes(S.me)).length}</b></div>
+      </div>
+    </div>` : tb === 'buste' ? `
+    <div class="grid g2">
+      <div class="card">
+        <h2>Le mie Buste Paga (area privata)</h2>
+        ${myBP.length ? myBP.map(b => `<div class="chk">
+          <div><b>${esc(b.mese)}</b><div class="small mut">${esc(b.file)} · ${esc(b.netto)}</div></div>
+          <span class="sp"></span>
+          ${b.letto ? tag('Letto','gry') : tag('Nuovo','grn')}
+          <button class="btn sm pri" data-a="apriBP" data-id="${b.id}">${ic('dl')} Apri PDF</button>
+        </div>`).join('') : '<div class="empty">Nessuna busta paga caricata al momento.</div>'}
+      </div>
+      <div class="card">
+        <h2>Documenti aziendali condivisi</h2>
+        ${S.docsPersonali.map(d => `<div class="chk">
+          <div><b>${esc(d.titolo)}</b><div class="small mut">${esc(d.tipo)} · ${day(d.data)}</div></div>
+          <span class="sp"></span>
+          <button class="btn sm" data-a="toastDoc">${ic('dl')} Scarica</button>
+        </div>`).join('')}
+      </div>
+    </div>` : tb === 'permessi' ? `
+    <div class="card p0">
+      <table class="stack">
+        <thead><tr><th>Tipo</th><th>Periodo</th><th>Motivo</th><th>Stato</th></tr></thead>
+        <tbody>
+          ${myPerm.length ? myPerm.map(p => `<tr>
+            <td><b>${esc(p.tipo)}</b></td>
+            <td>${day(p.dal)}${p.al!==p.dal?' → '+day(p.al):''}</td>
+            <td>${esc(p.motivo)}</td>
+            <td>${tag(p.stato, stColor(p.stato))}</td>
+          </tr>`).join('') : '<tr><td colspan="4" class="empty">Non hai ancora inviato richieste.</td></tr>'}
+        </tbody>
+      </table>
+    </div>` : `
+    <div class="grid" style="gap:10px">
+      ${S.comunicazioni.map(c => {
+        const read = c.lette.includes(S.me);
+        return `<div class="card">
+          <div class="row">
+            <b>${esc(c.titolo)}</b>
+            ${read ? tag('Letta','gry') : tag('Da leggere','amb')}
+            <span class="sp"></span>
+            <span class="small mut">${day(c.data)} · ${esc(c.autore)}</span>
+          </div>
+          <p style="margin:8px 0">${esc(c.testo)}</p>
+          ${!read ? `<button class="btn sm ok" data-a="segnaLetta" data-id="${c.id}">Conferma lettura</button>` : ''}
+        </div>`;
+      }).join('')}
+    </div>`}`;
+};
+
+/* ---------- Template stampa Preventivo e DDT ---------- */
+function printHTML(html) {
+  $('#print').innerHTML = html;
+  document.body.classList.add('printing');
+  setTimeout(() => window.print(), 80);
+}
+window.addEventListener('afterprint', () => document.body.classList.remove('printing'));
+
+function ddtHTML(d) {
+  return `<div class="ddt">
+    <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:14px">
+      <div><h2>DOCUMENTO DI TRASPORTO (D.P.R. 472/96)</h2><div class="small mut">N. <b>${esc(d.num)}</b> del <b>${day(d.data)}</b></div></div>
+      <div style="text-align:right"><b>${esc(NB.nome)}</b><div class="small mut">${esc(NB.ind)} · P.IVA ${esc(NB.piva)}</div></div>
+    </div>
+    <div class="grid g2" style="margin-bottom:12px">
+      <div class="bx"><div class="lab">Destinatario</div><b>${esc(d.cli)}</b><br>${esc(d.ind)}</div>
+      <div class="bx"><div class="lab">Trasporto &amp; Vettore</div>Causale: <b>${esc(d.causale)}</b><br>Corriere: <b>${esc(d.corr)}</b> · Tracking: ${esc(d.track||'—')}<br>Colli: ${d.colli} · Peso: ${d.peso} kg</div>
+    </div>
+    <table><thead><tr><th>Descrizione beni</th><th class="n">Quantità</th></tr></thead>
+    <tbody>${d.righe.map(r => `<tr><td>${esc(r.desc)}</td><td class="n">${r.qty}</td></tr>`).join('')}</tbody></table>
+    <div class="grid g2" style="margin-top:20px"><div class="bx">Firma conducente<br><br>______________________</div><div class="bx">Firma destinatario<br><br>______________________</div></div>
+  </div>`;
+}
+
+function pvPrintHTML(p) {
+  const c = CL(p.cli), t = pvTotals(p);
+  return `<div class="ddt">
+    <div class="row" style="justify-content:space-between;margin-bottom:14px">
+      <div><h2>PREVENTIVO ${esc(p.id)} (v${p.ver})</h2><div class="small mut">${esc(p.titolo)}</div></div>
+      <div style="text-align:right"><b>${esc(NB.nome)}</b><div class="small mut">${esc(NB.ind)} · P.IVA ${esc(NB.piva)}</div></div>
+    </div>
+    <div class="bx" style="margin-bottom:12px"><div class="lab">Spett.le Cliente</div><b>${esc(c.nome)}</b> · ${esc(c.ind)} · ${esc(c.email)}</div>
+    <table><thead><tr><th>Articolo / Servizio</th><th class="n">Q.tà</th><th class="n">Unit.</th><th class="n">Sc.%</th><th class="n">Importo</th></tr></thead>
+    <tbody>${p.righe.map(r => {const i = IT(r.code); return `<tr><td>${esc(i.n)}</td><td class="n">${r.qty}</td><td class="n">${eur(i.prezzo)}</td><td class="n">${r.sc||0}%</td><td class="n">${eur(i.prezzo*r.qty*(1-(r.sc||0)/100))}</td></tr>`;}).join('')}</tbody></table>
+    <div style="text-align:right;margin-top:14px;font-size:14px">
+      Imponibile: <b>${eur(t.netto)}</b> · IVA 22%: <b>${eur(t.iva)}</b><br>
+      <span style="font-size:18px">Totale: <b>${eur(t.tot)}</b></span>
+    </div>
+  </div>`;
+}
+
+/* ---------- Azioni ---------- */
+const A = {};
+A.quickLogin = d => { S.me = d.u; S.view = 'dash'; S.sel = null; render(); toast('Accesso effettuato come ' + ME().n); };
+A.logout = () => { S.me = null; render(); };
+A.go = d => go(d.v, d.s || null);
+A.goM = d => { closeM(); go(d.v, d.s || null); };
+A.close = () => closeM();
+A.ovclose = (d, el, e) => { if (e.target === el) closeM(); };
+A.theme = () => { S.theme = (S.theme || 'light') === 'light' ? 'dark' : 'light'; render(); };
+A.reset = () => { S = seed(); S.me = 'ceo1'; render(); toast('Dati demo ripristinati'); };
+A.menu = () => modal('Menu', `<div class="grid g2">${NAV.filter(n => n[0] !== '§' && can(n[0])).map(n => `<button class="btn" style="justify-content:flex-start;height:42px" data-a="goM" data-v="${n[0]}">${ic(n[0])} ${esc(n[1])}</button>`).join('')}</div>`);
+A.avvisi = () => {
+  const L = S.avvisi.filter(a => a.to === S.me);
+  L.forEach(a => a.letto = true);
+  modal('Notifiche', L.length ? L.map(a => `<div class="chk"><span style="flex:1">${esc(a.t)}</span>${a.go && can(a.go[0]) ? `<button class="btn sm" data-a="goM" data-v="${a.go[0]}" data-s="${a.go[1]||''}">Apri</button>` : ''}</div>`).join('') : '<div class="empty">Nessuna notifica.</div>');
+  render();
+};
+
+['tabS','tabHR','tabInv'].forEach(k => { A[k] = d => { S[k] = d.t; render(); }; });
+
+/* CEO */
+A.ceoPvOk = d => {
+  const p = S.preventivi.find(x => x.id === d.p);
+  p.stato = 'Approvato';
+  p.st.push([now(), 'Approvato dal CEO N. Bartoli', ME().n]);
+  notify('comm1', `Preventivo ${p.id} approvato dal CEO: pronto per l'invio`, ['preventivi', p.id]);
+  toast(`Preventivo ${p.id} approvato`);
+  render();
+};
+A.ceoPvNo = d => {
+  const p = S.preventivi.find(x => x.id === d.p);
+  p.stato = 'Rifiutato';
+  p.st.push([now(), 'Rifiutato dal CEO: margine o sconto non autorizzato', ME().n]);
+  notify('comm1', `Preventivo ${p.id} respinto dal CEO`, ['preventivi', p.id]);
+  toast(`Preventivo ${p.id} respinto`);
+  render();
+};
+A.ceoModDec = d => {
+  const m = S.modRichieste.find(x => x.id === d.id);
+  m.stato = d.k;
+  const pv = S.preventivi.find(p => p.id === m.pv);
+  if (pv) pv.st.push([now(), `Modifica tecnica ${m.id} ${d.k.toLowerCase()} dal CEO: ${m.oggetto}`, ME().n]);
+  notify(m.da, `La tua richiesta ${m.id} su ${m.ord} è stata ${d.k.toLowerCase()}`, ['ordini', m.ord]);
+  notify('comm1', `Richiesta tecnica ${m.id} (${m.ord}) ${d.k.toLowerCase()} dal CEO`, ['preventivi', m.pv]);
+  toast(`Richiesta ${m.id} ${d.k.toLowerCase()}`);
+  render();
+};
+
+/* Commerciale */
+A.nuovoCli = () => modal('Nuovo Cliente', `
+  <div class="grid g2">
+    <div class="f"><label>Tipo</label><select class="in" id="nc-t"><option>Azienda</option><option>Privato</option></select></div>
+    <div class="f"><label>Ragione sociale / Nome *</label><input class="in" id="nc-n" placeholder="Es. TechDesign Srl"></div>
+    <div class="f"><label>Telefono *</label><input class="in" id="nc-tel" placeholder="055 ..."></div>
+    <div class="f"><label>Email *</label><input class="in" id="nc-e" placeholder="info@..."></div>
+    <div class="f"><label>Partita IVA / CF</label><input class="in" id="nc-p"></div>
+    <div class="f"><label>Indirizzo</label><input class="in" id="nc-i"></div>
+  </div>`, `<button class="btn" data-a="close">Annulla</button><button class="btn pri" data-a="salvaCli">Salva cliente</button>`);
+
+A.salvaCli = () => {
+  const v = id => ($('#'+id)?.value || '').trim();
+  if (!v('nc-n') || !v('nc-e')) return toast('Nome ed email sono obbligatori');
+  const id = 'C' + (S.clienti.length + 1);
+  S.clienti.unshift({id, cod:'CL-00'+(++S.seq.CL), tipo:v('nc-t'), nome:v('nc-n'), piva:v('nc-p'), sdi:'', tel:v('nc-tel'), email:v('nc-e'), ind:v('nc-i'), note:[]});
+  closeM(); toast('Cliente aggiunto'); go('clienti', id);
+};
+
+A.addCliNota = () => {
+  const txt = ($('#cli-nota')?.value || '').trim();
+  if (!txt) return;
+  CL(S.sel).note.push([now(), txt, ME().n]);
+  toast('Nota salvata'); render();
+};
+
+A.nuovaTratt = () => modal('Nuova Trattativa', `
+  <div class="grid g2">
+    <div class="f"><label>Cliente</label><select class="in" id="nt-c">${S.clienti.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
+    <div class="f"><label>Oggetto *</label><input class="in" id="nt-t" placeholder="Es. 2 Workstation + Monitor"></div>
+    <div class="f"><label>Valore stimato €</label><input class="in" type="number" id="nt-v" value="2500"></div>
+    <div class="f"><label>Prossima azione</label><input class="in" id="nt-n" value="Preparare preventivo"></div>
+  </div>`, `<button class="btn" data-a="close">Annulla</button><button class="btn pri" data-a="salvaTratt">Crea trattativa</button>`);
+
+A.salvaTratt = () => {
+  const t = ($('#nt-t').value || '').trim();
+  if (!t) return toast('Inserisci un oggetto');
+  S.trattative.unshift({id:'T'+(Date.now()%9999), cli:$('#nt-c').value, titolo:t, fase:'contatto', val:+$('#nt-v').value||0, resp:S.me, next:$('#nt-n').value, quando:'2026-12-16'});
+  closeM(); toast('Trattativa creata'); render();
+};
+
+A.nuovoPv = d => modal('Nuovo Preventivo', `
+  <div class="grid g2">
+    <div class="f"><label>Cliente</label><select class="in" id="np-c">${S.clienti.map(c=>`<option value="${c.id}" ${c.id===d.c?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></div>
+    <div class="f"><label>Modello base</label><select class="in" id="np-m"><option value="custom">Setup PC Workstation Custom completo</option><option value="peri">Kit Periferiche + Monitor</option><option value="vuoto">Preventivo vuoto</option></select></div>
+  </div>
+  <div class="f" style="margin-top:10px"><label>Titolo proposta</label><input class="in" id="np-t" value="Fornitura Setup Hardware Custom"></div>`,
+  `<button class="btn" data-a="close">Annulla</button><button class="btn pri" data-a="creaPv">Crea preventivo</button>`);
+
+A.creaPv = () => {
+  const m = $('#np-m').value, cli = $('#np-c').value;
+  const id = 'PV-2026-' + pad(++S.seq.PV, 3);
+  const righe = m === 'custom'
+    ? [{code:'CPU-I7-14',qty:1,sc:0},{code:'RAM-32-D5',qty:1,sc:0},{code:'SSD-NV-2T',qty:1,sc:0},{code:'GPU-4070S',qty:1,sc:0},{code:'PSU-850G',qty:1,sc:0},{code:'CASE-PRO',qty:1,sc:0},{code:'LIC-W11P',qty:1,sc:0},{code:'SRV-BUILD',qty:1,sc:0}]
+    : m === 'peri' ? [{code:'MON-27Q',qty:2,sc:0},{code:'KEY-MECH',qty:2,sc:0}] : [];
+  S.preventivi.unshift({id, cli, resp:S.me, titolo:$('#np-t').value||'Preventivo', stato:'Bozza', ver:1, righe, st:[[now(),'Preventivo creato',ME().n]]});
+  closeM(); toast(`Preventivo ${id} creato`); go('preventivi', id);
+};
+
+A.addPvRiga = () => {
+  const p = S.preventivi.find(x => x.id === S.sel), code = $('#add-pv-code').value;
+  const ex = p.righe.find(r => r.code === code);
+  ex ? ex.qty++ : p.righe.push({code, qty:1, sc:0});
+  render();
+};
+A.delPvRiga = d => { S.preventivi.find(x => x.id === S.sel).righe.splice(+d.k, 1); render(); };
+A.inviaPv = d => {
+  const p = S.preventivi.find(x => x.id === d.p);
+  if (!p.righe.length) return toast('Aggiungi almeno una voce');
+  const maxSc = Math.max(0, ...p.righe.map(r => r.sc || 0));
+  if (maxSc > 8) {
+    p.stato = 'In approvazione CEO';
+    p.motivoCeo = `Sconto applicato fino al ${maxSc}% (supera soglia standard 8%).`;
+    p.st.push([now(), 'Inviato al CEO per autorizzazione sconto', ME().n]);
+    notify('ceo1', `Preventivo ${p.id} attende autorizzazione CEO`, ['approvazioni']);
+    toast('Sconto oltre soglia: inviato al CEO');
+  } else {
+    p.stato = 'Approvato';
+    p.st.push([now(), 'Preventivo confermato e pronto per invio email', ME().n]);
+    toast('Preventivo pronto da inviare via email');
+  }
+  render();
+};
+A.emailPv = d => {
+  const p = S.preventivi.find(x => x.id === d.p), c = CL(p.cli);
+  p.stato = 'Inviato';
+  p.st.push([now(), `PDF inviato via email a ${c.email}`, ME().n]);
+  c.note.push([now(), `Inviato preventivo ${p.id} via email`, ME().n]);
+  toast(`Stato aggiornato: inviato a ${c.email}`);
+  render();
+};
+A.accettaPv = d => {
+  const p = S.preventivi.find(x => x.id === d.p);
+  p.stato = 'Accettato';
+  const oid = 'OC-' + (++S.seq.OC);
+  const righeOrd = p.righe.map(r => ({code:r.code, qty:r.qty, ok:false, ser:''}));
+  S.ordini.unshift({id:oid, pv:p.id, cli:p.cli, titolo:p.titolo, stato:'Da preparare', tec:'', ddt:null, corr:'', track:'', righe:righeOrd, noteTec:'', st:[[now(), `Ordine creato da preventivo accettato ${p.id}`, ME().n]]});
+  p.st.push([now(), `Cliente ha accettato · Generato ordine ${oid}`, ME().n]);
+  notify('mag1', `Nuovo ordine ${oid} da preparare e assegnare`, ['ordini', oid]);
+  toast(`Ordine ${oid} inviato al Magazziniere`);
+  render();
+};
+A.pdfPv = d => printHTML(pvPrintHTML(S.preventivi.find(x => x.id === d.p)));
+
+A.nuovoEv = () => modal('Nuovo Evento Calendario', `
+  <div class="grid g2">
+    <div class="f"><label>Titolo *</label><input class="in" id="ev-t" placeholder="Es. Consegna setup"></div>
+    <div class="f"><label>Tipo</label><select class="in" id="ev-k"><option>Appuntamento</option><option>Installazione</option><option>Consegna</option><option>Amministrazione</option></select></div>
+    <div class="f"><label>Data</label><input class="in" type="date" id="ev-d" value="2026-12-12"></div>
+    <div class="f"><label>Ora</label><input class="in" type="time" id="ev-o" value="14:30"></div>
+  </div>`, `<button class="btn" data-a="close">Annulla</button><button class="btn pri" data-a="salvaEv">Salva</button>`);
+
+A.salvaEv = () => {
+  const t = ($('#ev-t').value || '').trim();
+  if (!t) return toast('Inserisci un titolo');
+  S.calendario.push({id:'E'+Date.now(), data:$('#ev-d').value, ora:$('#ev-o').value, titolo:t, tipo:$('#ev-k').value, chi:S.me, cli:''});
+  closeM(); toast('Evento aggiunto al calendario condiviso'); render();
+};
+
+/* Magazziniere & Tecnico: Ordini, OCR, DDT */
+A.assegnaTec = d => {
+  const o = S.ordini.find(x => x.id === d.o), tec = $('#assign-tec').value;
+  if (!tec) return toast('Seleziona un tecnico');
+  o.tec = tec;
+  if (o.stato === 'Da preparare') o.stato = 'Assegnato al tecnico';
+  o.st.push([now(), `Ordine assegnato al tecnico ${U(tec).n}`, ME().n]);
+  notify(tec, `Ti è stato assegnato l'ordine ${o.id}`, ['ordini', o.id]);
+  toast(`Assegnato a ${U(tec).n}`);
+  render();
+};
+A.aggStatoOrd = d => {
+  const o = S.ordini.find(x => x.id === d.o), st = $('#ord-stato').value;
+  o.stato = st;
+  o.st.push([now(), `Stato aggiornato a «${st}»`, ME().n]);
+  if (st === 'Pronto / Spedito') notify('mag1', `${o.id} completato dal tecnico, pronto per DDT/spedizione`, ['ordini', o.id]);
+  toast(`Ordine ${o.id}: ${st}`);
+  render();
+};
+A.toggleOk = d => {
+  const o = S.ordini.find(x => x.id === d.o);
+  o.righe[+d.k].ok = !o.righe[+d.k].ok;
+  render();
+};
+A.salvaNoteTec = d => {
+  const o = S.ordini.find(x => x.id === d.o);
+  o.noteTec = $('#tec-note').value;
+  toast('Note tecniche salvate');
+  render();
+};
+
+A.reqModPv = d => {
+  const o = S.ordini.find(x => x.id === d.o);
+  modal('Richiedi modifica preventivo · ' + o.id, `
+    <p class="small mut" style="margin-top:0">Usa questo modulo se in fase di assemblaggio serve cambiare un componente, aggiornare un prezzo o segnalare una variante tecnica.</p>
+    <div class="f"><label>Descrizione modifica richiesta *</label><textarea class="in" id="rm-o" placeholder="Es. La scheda video scelta non entra nel case standard: serve upgrade a Case XL (+35 €)."></textarea></div>
+    <div class="f" style="margin-top:10px"><label>Impatto economico stimato</label><input class="in" id="rm-i" placeholder="Es. +35,00 € oppure Nessun sovrapprezzo"></div>`,
+    `<button class="btn" data-a="close">Annulla</button><button class="btn warn" data-a="inviaModPv" data-o="${o.id}">Invia richiesta a CEO e Commerciale</button>`);
+};
+A.inviaModPv = d => {
+  const o = S.ordini.find(x => x.id === d.o), ogg = ($('#rm-o').value||'').trim();
+  if (!ogg) return toast('Descrivi la modifica richiesta');
+  const id = 'MOD-' + pad(++S.seq.MOD, 3);
+  S.modRichieste.unshift({id, ord:o.id, pv:o.pv||'', da:S.me, oggetto:ogg, impatto:$('#rm-i').value||'Da valutare', stato:'In attesa CEO', q:now()});
+  o.st.push([now(), `Richiesta modifica preventivo ${id}: ${ogg}`, ME().n]);
+  notify('ceo1', `Tecnico ${ME().n} chiede modifica su ${o.id}`, ['approvazioni']);
+  notify('comm1', `Richiesta modifica tecnica su ${o.id} (${id})`, ['ordini', o.id]);
+  closeM(); toast('Richiesta inviata a CEO e Commerciale'); render();
+};
+
+A.genDDT = d => {
+  const o = S.ordini.find(x => x.id === d.o), c = CL(o.cli);
+  const num = 'DDT-2026-' + pad(++S.seq.DDT, 4);
+  S.ddt.unshift({
+    num, data:iso(clock), ord:o.id, cli:c.nome, ind:c.ind||'Firenze',
+    corr:o.corr||'BRT', track:o.track||'In assegnazione', causale:'Vendita', colli:1, peso:12,
+    righe:o.righe.map(r => ({desc:IT(r.code).n + (r.ser?` (S/N: ${r.ser})`:''), qty:r.qty}))
+  });
+  o.ddt = num;
+  o.st.push([now(), `Generato ${num}`, ME().n]);
+  toast(`${num} generato`); render();
+};
+A.vediDDT = d => {
+  const doc = S.ddt.find(x => x.num === d.d);
+  if (!doc) return toast('DDT non trovato');
+  modal('Anteprima ' + doc.num, ddtHTML(doc), `<button class="btn" data-a="close">Chiudi</button><button class="btn pri" data-a="printDDT" data-d="${doc.num}">${ic('print')} Stampa / Salva PDF</button>`, true);
+};
+A.printDDT = d => printHTML(ddtHTML(S.ddt.find(x => x.num === d.d)));
+
+A.spedOrd = d => {
+  const o = S.ordini.find(x => x.id === d.o);
+  modal('Corriere & Tracking · ' + o.id, `
+    <div class="grid g2">
+      <div class="f"><label>Corriere esterno</label><select class="in" id="sp-c">${CORRIERI.map(c=>`<option ${o.corr===c?'selected':''}>${c}</option>`).join('')}</select></div>
+      <div class="f"><label>Codice Tracking</label><input class="in" id="sp-t" value="${esc(o.track||'')}" placeholder="Lascia vuoto per generare etichetta"></div>
+    </div>`, `<button class="btn" data-a="close">Annulla</button><button class="btn pri" data-a="salvaSped" data-o="${o.id}">Conferma spedizione</button>`);
+};
+A.salvaSped = d => {
+  const o = S.ordini.find(x => x.id === d.o);
+  o.corr = $('#sp-c').value;
+  o.track = ($('#sp-t').value || '').trim() || (o.corr.slice(0,3).toUpperCase() + Math.floor(10000000 + Math.random()*89999999));
+  o.stato = 'Pronto / Spedito';
+  o.st.push([now(), `Affidato a ${o.corr} · Tracking ${o.track}`, ME().n]);
+  closeM(); toast(`Etichetta ${o.corr} registrata`); render();
+};
+
+A.adjStock = d => {
+  const it = S.catalog[d.c];
+  it.qty = Math.max(0, it.qty + (+d.d));
+  render();
+};
+A.nuovoArt = () => modal('Nuovo Articolo Magazzino', `
+  <div class="grid g2">
+    <div class="f"><label>Codice *</label><input class="in" id="ar-c" placeholder="Es. MON-32U"></div>
+    <div class="f"><label>Nome *</label><input class="in" id="ar-n" placeholder="Es. Monitor 32&quot; 4K"></div>
+    <div class="f"><label>Categoria</label><select class="in" id="ar-t"><option>Componente</option><option>Periferica</option><option>Software</option></select></div>
+    <div class="f"><label>Prezzo vendita €</label><input class="in" type="number" id="ar-p" value="399"></div>
+    <div class="f"><label>Quantità iniziale</label><input class="in" type="number" id="ar-q" value="4"></div>
+    <div class="f"><label>Soglia minima avviso</label><input class="in" type="number" id="ar-m" value="2"></div>
+  </div>`, `<button class="btn" data-a="close">Annulla</button><button class="btn pri" data-a="salvaArt">Salva</button>`);
+A.salvaArt = () => {
+  const c = ($('#ar-c').value||'').trim().toUpperCase(), n = ($('#ar-n').value||'').trim();
+  if (!c || !n) return toast('Codice e nome obbligatori');
+  S.catalog[c] = {c, n, t:$('#ar-t').value, costo:Math.round((+$('#ar-p').value||0)*0.72), prezzo:+$('#ar-p').value||0, qty:+$('#ar-q').value||0, min:+$('#ar-m').value||1};
+  closeM(); toast('Articolo aggiunto'); render();
+};
+
+A.ocrModal = () => modal('Carica DDT Fornitore con OCR (Demo)', `
+  <div class="ocr">
+    <div class="docimg" id="ocr-doc">
+      <b>ALFA DISTRIBUZIONE SRL</b><br>DDT N. F-9042 del 12/12/2026<br>Dest: NB Computers Srl<br>----------------<br>
+      2x GPU-4070S (RTX 4070S)<br>4x PSU-850G (850W Gold)<br>3x SSD-NV-2T (NVMe 2TB)
+    </div>
+    <div>
+      <p class="small mut" style="margin-top:0">Premi «Scansiona documento» per estrarre automaticamente articoli e quantità dalla bolla del fornitore e caricarli in inventario.</p>
+      <div id="ocr-res" class="small"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn" data-a="runOCR" id="btn-run-ocr">${ic('scan')} Scansiona con OCR</button>
+        <button class="btn pri" data-a="applyOCR" id="btn-apply-ocr" disabled>Carica pezzi in inventario</button>
+      </div>
+    </div>
+  </div>`, '', true);
+A.runOCR = () => {
+  $('#ocr-doc').insertAdjacentHTML('beforeend', '<div class="scan"></div>');
+  setTimeout(() => {
+    $('#ocr-res').innerHTML = '<div class="alert a-grn" style="margin:0">✓ Riconosciuti 3 articoli: +2 RTX 4070 Super, +4 PSU 850W Gold, +3 SSD NVMe 2TB</div>';
+    $('#btn-apply-ocr').disabled = false;
+  }, 900);
+};
+A.applyOCR = () => {
+  S.catalog['GPU-4070S'].qty += 2;
+  S.catalog['PSU-850G'].qty += 4;
+  S.catalog['SSD-NV-2T'].qty += 3;
+  closeM(); toast('Inventario aggiornato da scansione OCR (+9 pezzi)'); render();
+};
+
+/* Amministrazione, HR, Commercialista & Il mio spazio */
+A.permDec = d => {
+  const p = S.permessi.find(x => x.id === d.id);
+  p.stato = d.k;
+  notify(p.uid, `La tua richiesta (${p.tipo} del ${day(p.dal)}) è stata ${d.k.toLowerCase()}`, ['spazio']);
+  toast(`Richiesta ${d.k.toLowerCase()}` + (d.k==='Approvato'?' e aggiunta al calendario condiviso':''));
+  render();
+};
+
+A.caricaBP = () => modal('Carica Busta Paga (HR)', `
+  <div class="grid g2">
+    <div class="f"><label>Dipendente</label><select class="in" id="bp-u">${USERS.map(u=>`<option value="${u.id}">${esc(u.n)} (${esc(ROLES[u.r])})</option>`).join('')}</select></div>
+    <div class="f"><label>Mensilità</label><input class="in" id="bp-m" value="Dicembre 2026"></div>
+    <div class="f"><label>Netto in busta</label><input class="in" id="bp-n" value="€ 1.890,00"></div>
+    <div class="f"><label>Nome file PDF</label><input class="in" id="bp-f" value="Cedolino_Dic2026.pdf"></div>
+  </div>`, `<button class="btn" data-a="close">Annulla</button><button class="btn pri" data-a="salvaBP">Pubblica nel profilo dipendente</button>`);
+A.salvaBP = () => {
+  const uid = $('#bp-u').value;
+  S.bustePaga.unshift({id:'BP-'+Date.now(), uid, mese:$('#bp-m').value, netto:$('#bp-n').value, file:$('#bp-f').value, data:iso(clock), letto:false});
+  notify(uid, `Nuova busta paga disponibile: ${$('#bp-m').value}`, ['spazio']);
+  closeM(); toast(`Cedolino pubblicato nel profilo privato di ${U(uid).n}`); render();
+};
+
+A.nuovaCom = () => modal('Nuova Comunicazione Aziendale', `
+  <div class="f"><label>Oggetto *</label><input class="in" id="cm-t" placeholder="Es. Orari festività natalizie"></div>
+  <div class="f" style="margin-top:10px"><label>Messaggio *</label><textarea class="in" id="cm-b"></textarea></div>`,
+  `<button class="btn" data-a="close">Annulla</button><button class="btn pri" data-a="salvaCom">Invia a tutti i dipendenti</button>`);
+A.salvaCom = () => {
+  const t = ($('#cm-t').value||'').trim(), b = ($('#cm-b').value||'').trim();
+  if (!t || !b) return toast('Compila oggetto e messaggio');
+  S.comunicazioni.unshift({id:'CM-'+(++S.seq.COM), titolo:t, testo:b, autore:ME().n, data:iso(clock), lette:[S.me]});
+  USERS.filter(u => u.id !== S.me).forEach(u => notify(u.id, `Nuova comunicazione: ${t}`, ['spazio']));
+  closeM(); toast('Comunicazione inviata a tutto il personale'); render();
+};
+
+A.nuovoPerm = () => modal('Richiedi Permesso o Ferie', `
+  <div class="grid g2">
+    <div class="f"><label>Tipo richiesta</label><select class="in" id="pm-t"><option>Permesso (2 ore)</option><option>Permesso (4 ore)</option><option>Ferie (1 giorno)</option><option>Ferie (più giorni)</option></select></div>
+    <div class="f"><label>Dal *</label><input class="in" type="date" id="pm-d" value="2026-12-19"></div>
+    <div class="f"><label>Al *</label><input class="in" type="date" id="pm-a" value="2026-12-19"></div>
+    <div class="f"><label>Motivo</label><input class="in" id="pm-m" placeholder="Facoltativo"></div>
+  </div>`, `<button class="btn" data-a="close">Annulla</button><button class="btn pri" data-a="salvaPerm">Invia ad Amministrazione</button>`);
+A.salvaPerm = () => {
+  const id = 'PM-' + pad(++S.seq.PERM, 3);
+  S.permessi.unshift({id, uid:S.me, tipo:$('#pm-t').value, dal:$('#pm-d').value, al:$('#pm-a').value, motivo:$('#pm-m').value||'Personale', stato:'In attesa'});
+  notify('amm1', `Nuova richiesta permesso da ${ME().n}`, ['hr']);
+  closeM(); toast('Richiesta inviata ad Amministrazione'); render();
+};
+
+A.apriBP = d => {
+  const b = S.bustePaga.find(x => x.id === d.id);
+  b.letto = true;
+  modal('Cedolino · ' + b.mese, `<div class="ddt"><h2>NB Computers S.r.l. — Prospetto Paga</h2><p>Dipendente: <b>${esc(U(b.uid).n)}</b><br>Periodo: <b>${esc(b.mese)}</b><br>Netto corrisposto: <b>${esc(b.netto)}</b></p><p class="small mut">Documento riservato visualizzato nell'area personale.</p></div>`, `<button class="btn pri" data-a="close">Chiudi</button>`);
+  render();
+};
+A.segnaLetta = d => {
+  const c = S.comunicazioni.find(x => x.id === d.id);
+  if (!c.lette.includes(S.me)) c.lette.push(S.me);
+  toast('Lettura confermata'); render();
+};
+A.toastDoc = () => toast('Download documento PDF simulato');
+
+A.expComm = () => {
+  const pkg = {
+    periodo: 'Dicembre 2026',
+    azienda: NB.nome,
+    permessi_e_ferie_approvati: S.permessi.filter(p => p.stato === 'Approvato').map(p => ({dipendente:U(p.uid).n, tipo:p.tipo, dal:p.dal, al:p.al})),
+    ddt_emessi: S.ddt.map(d => ({numero:d.num, data:d.data, cliente:d.cli}))
+  };
+  const json = JSON.stringify(pkg, null, 2);
+  modal('Pacchetto Commercialista Esterno', `<pre style="background:var(--soft);padding:12px;border-radius:8px;overflow:auto;max-height:50vh;font-size:12px">${esc(json)}</pre>`, `<button class="btn pri" data-a="close">Chiudi</button>`, true);
+};
+A.simulaInvioComm = () => {
+  S.commercialistaLog.unshift({data:iso(clock), dir:'Inviato', ogg:'Pacchetto presenze e permessi Dicembre 2026 inviato allo Studio'});
+  toast('Invio al commercialista registrato'); render();
+};
+
+/* Ricerca rapida ⌘K */
+let palSel = 0;
+A.pal = () => {
+  modal('Ricerca rapida', `<div class="pal"><input id="pal-in" placeholder="Cerca cliente, preventivo, ordine, articolo..." autocomplete="off"><div id="pal-r"></div></div>`);
+  $('#pal-in').focus();
+  palRun();
+};
+function palItems(q) {
+  q = (q || '').toLowerCase();
+  const out = [];
+  S.clienti.forEach(c => (c.nome+c.email).toLowerCase().includes(q) && out.push(['Cliente', c.nome, ['clienti', c.id]]));
+  S.preventivi.forEach(p => (p.id+p.titolo).toLowerCase().includes(q) && out.push(['Preventivo', p.id + ' · ' + p.titolo, ['preventivi', p.id]]));
+  S.ordini.forEach(o => (o.id+o.titolo).toLowerCase().includes(q) && out.push(['Ordine', o.id + ' · ' + o.stato, ['ordini', o.id]]));
+  return out.filter(x => can(x[2][0])).slice(0, 8);
+}
+function palRun() {
+  const L = palItems($('#pal-in').value);
+  palSel = Math.min(palSel, Math.max(0, L.length - 1));
+  $('#pal-r').innerHTML = L.map((x, k) => `<div class="it ${k===palSel?'sel':''}" data-a="palGo" data-k="${k}">${tag(x[0],'blu')}<b>${esc(x[1])}</b></div>`).join('') || '<div class="empty">Nessun risultato</div>';
+  window.__pal = L;
+}
+A.palGo = d => { const x = (window.__pal||[])[+d.k]; if (!x) return; closeM(); go(x[2][0], x[2][1]); };
+
+/* ---------- Demo Guidata (per NB Computers) ---------- */
+const TOUR = [
+  ['1. Commerciale · Preventivo Setup Custom', 'M. Bianchi apre un preventivo con sconto del 12%. Superando la soglia dell\'8%, il gestionale chiede automaticamente l\'ok del CEO.', () => { S.me = 'comm1'; go('preventivi', 'PV-2026-026'); }],
+  ['2. CEO · Validatore Finale', 'N. Bartoli (CEO) vede in un solo posto preventivi fuori soglia, richieste tecniche e permessi. Con un click approva.', () => { S.me = 'ceo1'; go('approvazioni'); }],
+  ['3. Magazziniere · OCR & Assegnazione ai Tecnici', 'G. Russo controlla le giacenze (può caricare bolle con OCR), prepara l\'ordine e lo assegna al tecnico specifico.', () => { S.me = 'mag1'; go('ordini', 'OC-410'); }],
+  ['4. Tecnico · Lavorazione & Modifica Preventivo', 'L. Marini vede solo i suoi ordini, spunta i seriali e può inviare una richiesta di modifica preventivo se serve cambiare un pezzo.', () => { S.me = 'tec1'; go('ordini', 'OC-411'); }],
+  ['5. Amministrazione · HR, Buste Paga & Commercialista', 'A. Conti approva i permessi (che vanno subito nel calendario condiviso), carica i cedolini ed esporta i dati mensili al commercialista.', () => { S.me = 'amm1'; go('hr'); }],
+  ['6. Per tutti · Il mio spazio personale', 'Ogni dipendente ha una sezione privata per profilo, comunicazioni interne, buste paga e richieste ferie/permessi.', () => { S.me = 'tec1'; S.tabS = 'buste'; go('spazio'); }]
+];
+let tourI = -1;
+function tourShow() {
+  const el = $('#tour');
+  if (tourI < 0) { el.style.display = 'none'; return; }
+  const x = TOUR[tourI];
+  el.style.display = 'block';
+  el.innerHTML = `<div class="pg"><b style="width:${(tourI+1)/TOUR.length*100}%"></b></div>
+    <div class="tn">Tour NB Computers · Passo ${tourI+1} di ${TOUR.length}</div>
+    <h3>${esc(x[0])}</h3><p>${esc(x[1])}</p>
+    <div class="row"><button class="btn sm" data-a="tourEsci">Chiudi</button><span class="sp"></span>${tourI<TOUR.length-1?'<button class="btn pri sm" data-a="tourNext">Avanti →</button>':'<button class="btn ok sm" data-a="tourEsci">Fine ✓</button>'}</div>`;
+}
+A.tour = () => { closeM(); tourI = 0; TOUR[0][2](); tourShow(); };
+A.tourNext = () => { tourI++; TOUR[tourI][2](); tourShow(); };
+A.tourEsci = () => { tourI = -1; tourShow(); };
+
+/* ---------- Eventi ---------- */
+document.addEventListener('click', e => {
+  if (e.target.closest('select,input,textarea') && !e.target.matches('[data-a]')) return;
+  const el = e.target.closest('[data-a]');
+  if (!el) return;
+  if (el.tagName === 'A') e.preventDefault();
+  const fn = A[el.dataset.a];
+  if (fn) { if (el.dataset.a !== 'ovclose') e.stopPropagation(); fn(el.dataset, el, e); }
+});
+
+document.addEventListener('change', e => {
+  const el = e.target, k = el.dataset.ch;
+  if (!k) return;
+  if (k === 'me') { S.me = el.value; S.view = 'dash'; S.sel = null; render(); toast('Stai usando il ruolo: ' + ROLES[R()]); return; }
+  if (k === 'fase') { const t = S.trattative.find(x => x.id === el.dataset.t); t.fase = el.value; toast('Fase aggiornata'); render(); return; }
+  if (k.startsWith('cli.')) { CL(S.sel)[k.slice(4)] = el.value.trim(); save(); return; }
+  if (k === 'me.tel') { ME().tel = el.value.trim(); save(); return; }
+  if (k.startsWith('pvr.')) {
+    const p = S.preventivi.find(x => x.id === S.sel), r = p.righe[+el.dataset.k];
+    r[k.slice(4)] = Math.max(0, +el.value || 0);
+    if (k === 'pvr.qty' && r.qty < 1) r.qty = 1;
+    render(); return;
+  }
+  if (k === 'ord.ser') {
+    const o = S.ordini.find(x => x.id === S.sel);
+    o.righe[+el.dataset.k].ser = el.value.trim();
+    save();
+  }
+});
+
+document.addEventListener('input', e => { if (e.target.id === 'pal-in') { palSel = 0; palRun(); } });
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && S.me) { e.preventDefault(); A.pal(); }
+  if (e.key === 'Escape') closeM();
+  if ($('#pal-in') && ['ArrowDown','ArrowUp','Enter'].includes(e.key)) {
+    e.preventDefault();
+    if (e.key === 'Enter') return A.palGo({k:palSel});
+    palSel = Math.max(0, palSel + (e.key === 'ArrowDown' ? 1 : -1));
+    palRun();
+  }
+});
+
+document.addEventListener('dragstart', e => { const c = e.target.closest('[data-drag]'); if (c) e.dataTransfer.setData('text/plain', c.dataset.drag); });
+document.addEventListener('dragover', e => { const c = e.target.closest('[data-drop]'); if (c) { e.preventDefault(); c.classList.add('drop'); } });
+document.addEventListener('dragleave', e => { const c = e.target.closest('[data-drop]'); if (c) c.classList.remove('drop'); });
+document.addEventListener('drop', e => {
+  const c = e.target.closest('[data-drop]');
+  if (!c) return;
+  e.preventDefault();
+  c.classList.remove('drop');
+  const t = S.trattative.find(x => x.id === e.dataTransfer.getData('text/plain'));
+  if (t) { t.fase = c.dataset.drop; toast('Trattativa spostata'); render(); }
+});
+
+render();
+}
+</script>
+</body>
+</html>
