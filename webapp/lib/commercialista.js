@@ -14,6 +14,8 @@ const mem = globalThis.__nbgComm || (globalThis.__nbgComm = { log: [] });
 
 /* ---------- CSV per Excel: separatore ;  decimali con la virgola  UTF-8 con BOM ---------- */
 const num = n => (Math.round(Number(n || 0) * 100) / 100).toFixed(2).replace('.', ',');
+/* testo libero: se inizia con = + - @ TAB o a capo, Excel lo eseguirebbe come formula (CSV injection) → apostrofo davanti */
+const testo = v => { const s = String(v ?? ''); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
 const cella = v => { const s = String(v ?? ''); return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const COLONNE = ['Numero preventivo', 'Data accettazione', 'Accettato da', 'Ordine', 'Codice cliente', 'Cliente', 'Tipo cliente', 'Partita IVA', 'Codice fiscale', 'Codice SDI', 'PEC', 'Indirizzo', 'Email cliente',
   'Codice articolo', 'Descrizione', 'Tipo voce', 'Quantità', 'Prezzo unitario', 'Sconto %', 'Imponibile', 'Aliquota IVA %', 'IVA', 'Totale', 'Canone mensile'];
@@ -22,8 +24,8 @@ const dataIt = q => q ? new Date(q).toLocaleDateString('it-IT', { day: '2-digit'
 export function creaCsv(pvs) {
   const righe = [COLONNE.join(';')];
   pvs.forEach(p => p.righe.forEach(r => righe.push([
-    p.id, dataIt(p.data), p.accettatoDa, p.ordine, p.cliente.cod, p.cliente.nome, p.cliente.tipo, p.cliente.piva, p.cliente.cf, p.cliente.sdi, p.cliente.pec, p.cliente.ind, p.cliente.email,
-    r.codice, r.descr, r.tipo, r.qty, num(r.prezzo), num(r.sconto), num(r.imponibile), num(r.ivaPct), num(r.iva), num(r.totale), r.ricorrente ? 'Sì' : 'No',
+    ...[p.id, dataIt(p.data), p.accettatoDa, p.ordine, p.cliente.cod, p.cliente.nome, p.cliente.tipo, p.cliente.piva, p.cliente.cf, p.cliente.sdi, p.cliente.pec, p.cliente.ind, p.cliente.email,
+      r.codice, r.descr, r.tipo].map(testo), r.qty, num(r.prezzo), num(r.sconto), num(r.imponibile), num(r.ivaPct), num(r.iva), num(r.totale), r.ricorrente ? 'Sì' : 'No',
   ].map(cella).join(';'))));
   return '﻿' + righe.join('\r\n') + '\r\n';
 }
