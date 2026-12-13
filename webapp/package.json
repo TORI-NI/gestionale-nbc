@@ -10,7 +10,8 @@
     "build:host": "next build && node scripts/prepara-host.mjs",
     "start:host": "node .next/standalone/server.js",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
@@ -24,6 +25,7 @@
     "node": ">=24 <25"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "vitest": "^4.1.12"
   }
 }

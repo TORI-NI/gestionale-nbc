@@ -39,3 +39,7 @@ npm-debug.log*
 
 # generato automaticamente da next dev
 AGENTS.md
+
+# test end-to-end
+webapp/test-results/
+webapp/playwright-report/
