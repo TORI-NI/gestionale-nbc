@@ -2,7 +2,7 @@
 /* Azioni del gestionale: ogni funzione modifica i dati (S) o la schermata (UI) e poi chiama commit().
    Le finestre (modali) sono componenti React che raccolgono i dati e richiamano queste azioni. */
 import { useEffect, useRef, useState } from 'react';
-import { S, UI, commit, setS, resetData, saveNow } from '@/lib/store';
+import { S, UI, commit, setS, resetData, saveNow, riprendiDopoLogin } from '@/lib/store';
 import { setUsers } from '@/lib/users';
 import {
   seed, U, ME, R, CL, IT, can, log, notify, nextId, pad, eur, fmt, day, iso, addD, now, clk, hhmm, rid,
@@ -75,7 +75,7 @@ A.login = async (email, pwd) => {
   const e = String(email || '').trim().toLowerCase();
   UI.auth.lastEmail = e;
   try {
-    const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: e, password: pwd, sic: S.sicurezza }) });
+    const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: e, password: pwd }) });
     const j = await r.json();
     if (!j.ok) {
       UI.auth.msg = j.msg; UI.auth.msgK = 'a-red';
@@ -83,6 +83,7 @@ A.login = async (email, pwd) => {
       return render();
     }
     setUsers(j.users);
+    await riprendiDopoLogin(seed);
     UI.me = j.user; UI.auth.msg = ''; UI.view = 'dash'; UI.sel = null; UI.sessLast = Date.now(); UI.warned = false; UI.sito = false;
     const dopo = UI.dopoLogin; UI.dopoLogin = null;
     if (dopo === 'nuovo-int' || dopo === 'interventi') {
@@ -760,7 +761,12 @@ A.salvaArt = v => {
   S.stock[c] = {}; SEDI.forEach(s => (S.stock[c][s] = 0)); log('Nuovo articolo ' + c); UI.modal = null; toast('Articolo aggiunto al catalogo'); go('catalogo', c);
 };
 A.setSconto = (l, c, v) => { S.scontiListino[l][c] = Math.max(0, +v || 0); log(`Listino di scontistica ${l} · ${c}: ${v}%`); render(); };
-A.setSic = (k, v) => { S.sicurezza[k] = Math.max(1, +v || 1); log('Sicurezza: ' + k + ' = ' + v); render(); };
+A.setSic = (k, v) => {
+  S.sicurezza[k] = Math.max(1, +v || 1); log('Sicurezza: ' + k + ' = ' + v); render();
+  /* il server applica le regole solo se arrivano dall'amministratore (e le riporta nei limiti consentiti) */
+  fetch('/api/accessi', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sicurezza: S.sicurezza }) })
+    .then(r => r.ok ? r.json() : null).then(j => { if (j?.sicurezza) { S.sicurezza = { ...S.sicurezza, ...j.sicurezza }; render(); } }).catch(() => {});
+};
 A.setMargine = v => { S.regole.margine = +v; log('Margine minimo = ' + v); render(); };
 
 /* ---------- ⌘K: cerca o fai ---------- */

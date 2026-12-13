@@ -1,6 +1,7 @@
 /* Assistenza tecnica: richieste aperte dal sito (o dallo staff) che diventano interventi nel gestionale.
    Il cliente non accede al gestionale: riceve il codice pratica e gli aggiornamenti via email o telefono. Solo lato server.
    Con il database usa la tabella interventi; senza, la memoria del server con richieste di esempio (dati fittizi). */
+import { superaLimite } from './limite';
 import { sql } from './db';
 
 export const TIPI_AT = ['Riparazione PC o portatile', 'Installazione software', 'Montaggio o upgrade componenti', 'PC desktop su misura', 'Rete, stampanti e periferiche', 'Supporto interno (PC o rete dell\'azienda)', 'Altro'];
@@ -14,18 +15,13 @@ const ESEMPI = () => [
   { codice: 'AT-2026-0002', q: ora() - G * 2, origine: 'Email', nome: 'Paolo Prova (DEMO)', email: 'paolo.prova@esempio.it', tel: '000 000 0012', azienda: 'Studio Demo', tipo: 'Montaggio o upgrade componenti', disp: 'PC desktop ufficio (demo)', seriale: 'SN-DEMO-0002', luogo: 'Porto il dispositivo in laboratorio', sede: 'Sede 2', descr: 'Aggiungere 16 GB di RAM e un SSD da 1 TB.', stato: 'In corso', tec: 'lm', data: new Date(ora() + G).toISOString().slice(0, 10), notaCli: 'Ricambi arrivati, montaggio in corso.', noteInt: '', ore: [[ora() - G, 'lm', 1.5, 'Diagnosi e preventivo ricambi']], ev: [[ora() - G * 2, 'Richiesto', 'Richiesta arrivata via email'], [ora() - G * 1.5, 'Pianificato', 'Assegnato a L. Marini'], [ora() - G, 'In corso', 'Ricambi arrivati, montaggio in corso.']] },
   { codice: 'AT-2026-0001', q: ora() - G * 6, origine: 'Telefono', nome: 'Anna Campione (DEMO)', email: 'anna.campione@esempio.it', tel: '000 000 0013', azienda: 'Alfa Impianti Demo Srl', tipo: 'Installazione software', disp: '5 postazioni ufficio (demo)', seriale: '', luogo: 'Intervento presso la mia sede', sede: 'Centrale', descr: 'Installazione Microsoft 365 e configurazione posta su 5 PC.', stato: 'Completato', tec: 'lm', data: new Date(ora() - G * 3).toISOString().slice(0, 10), notaCli: 'Installazione completata su tutte le postazioni.', noteInt: 'Da trasmettere al commercialista con l\'ordine OC-401', ore: [[ora() - G * 3, 'lm', 3, 'Installazione e configurazione in sede']], ev: [[ora() - G * 6, 'Richiesto', 'Richiesta registrata al telefono'], [ora() - G * 5, 'Pianificato', 'Assegnato a L. Marini'], [ora() - G * 3, 'Completato', 'Installazione completata su tutte le postazioni.']] },
 ];
-const mem = globalThis.__nbgAssist || (globalThis.__nbgAssist = { list: ESEMPI(), seq: 3, ip: {} });
+const mem = globalThis.__nbgAssist || (globalThis.__nbgAssist = { list: ESEMPI(), seq: 3, ip: new Map() });
 
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const txt = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max);
 
 /* limite contro invii e tentativi ripetuti: 8 ogni 10 minuti per indirizzo */
-export function troppe(ip, k = 'x') {
-  const t = Date.now(), key = k + ip, l = (mem.ip[key] || []).filter(x => t - x < 600000);
-  mem.ip[key] = l;
-  if (l.length >= 8) return true;
-  l.push(t); return false;
-}
+export function troppe(ip, k = 'x') { return superaLimite(mem.ip, k + ip, 8, 600000); }
 
 const fromRow = x => ({
   codice: x.codice, q: new Date(x.creato_il).getTime(), origine: x.origine, nome: x.nome_richiedente, email: x.email_richiedente, tel: x.telefono_richiedente, azienda: x.azienda_richiedente,

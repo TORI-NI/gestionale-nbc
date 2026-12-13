@@ -42,6 +42,7 @@ export async function saveNow() {
   if (!S || !persist.dirty) return;
   persist.dirty = false;
   if (persist.mode === 'local') { try { localStorage.setItem(LS_DATA, JSON.stringify(S)); } catch (e) {} return; }
+  if (persist.mode === 'attesa') { persist.dirty = false; return; } // database presente ma accesso non ancora fatto: niente salvataggi
   if (persist.saving) { persist.dirty = true; clearTimeout(persist.timer); persist.timer = setTimeout(saveNow, 400); return; }
   persist.saving = true;
   try {
@@ -56,6 +57,8 @@ export async function saveNow() {
 export async function loadData(seed) {
   try {
     const r = await fetch('/api/state', { cache: 'no-store' });
+    /* database presente ma serve l'accesso: dati provvisori in sola lettura, si ricaricano dopo il login (vedi riprendiDopoLogin) */
+    if (r.status === 401) { persist.mode = 'attesa'; S = seed(); return; }
     if (r.ok) {
       const j = await r.json();
       if (j.mode === 'db') {
@@ -68,6 +71,12 @@ export async function loadData(seed) {
   persist.mode = 'local';
   try { const x = localStorage.getItem(LS_DATA); if (x) { S = Object.assign(seed(), JSON.parse(x)); return; } } catch (e) {}
   S = seed();
+}
+/* dopo l'accesso: se i dati aspettavano il login, si caricano ora dal database */
+export async function riprendiDopoLogin(seed) {
+  if (persist.mode !== 'attesa') return;
+  await loadData(seed);
+  commit({ save: false });
 }
 export async function resetData(seed) {
   S = seed(); persist.dirty = true; await saveNow(); commit({ save: false });

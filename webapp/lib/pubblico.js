@@ -30,4 +30,12 @@ export function ammesso(req) {
 }
 export const json = (req, body, status = 200) => Response.json(body, { status, headers: corsHeaders(req) });
 export const opzioni = req => new Response(null, { status: 204, headers: corsHeaders(req) });
-export const ipDi = req => (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || req.headers.get('x-real-ip') || 'locale';
+/* Indirizzo del visitatore per il limite di invii. Dietro un proxy (es. Cloudflare) impostare NBG_IP_HEADER
+   (es. cf-connecting-ip). Altrimenti si usa l'ULTIMO indirizzo di x-forwarded-for, aggiunto dal proxy più vicino:
+   il primo lo sceglie il visitatore e cambiandolo a ogni invio si aggirerebbe il limite. */
+export const ipDi = req => {
+  const h = process.env.NBG_IP_HEADER;
+  if (h) return (req.headers.get(h) || '').trim() || 'sconosciuto';
+  const xff = (req.headers.get('x-forwarded-for') || '').split(',').map(s => s.trim()).filter(Boolean);
+  return xff.at(-1) || req.headers.get('x-real-ip') || 'locale';
+};

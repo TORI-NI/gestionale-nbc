@@ -16,11 +16,22 @@ export const hasDb = () => !!process.env.DATABASE_URL;
 const mem = globalThis.__nbgMem || (globalThis.__nbgMem = { fails: {}, lock: {}, accessi: [] });
 
 const DEF_SIC = { tentativi: 4, blocco: 15, sessione: 20 };
+/* limiti fissi: nemmeno l'amministratore può disattivare il blocco o allungare troppo la sessione */
+const LIMITI_SIC = { tentativi: [1, 20], blocco: [1, 1440], sessione: [5, 480] };
+export function normalizzaSicurezza(sic) {
+  const out = { ...DEF_SIC };
+  for (const [k, [min, max]] of Object.entries(LIMITI_SIC)) {
+    const v = Math.round(Number(sic?.[k]));
+    if (Number.isFinite(v)) out[k] = Math.min(max, Math.max(min, v));
+  }
+  return out;
+}
 export async function sicurezza() {
   const q = sql(); if (!q) return mem.sic || DEF_SIC;
-  try { const r = await q`select valore from impostazioni where chiave = 'sicurezza'`; return { ...DEF_SIC, ...(r[0]?.valore || {}) }; } catch { return DEF_SIC; }
+  try { const r = await q`select valore from impostazioni where chiave = 'sicurezza'`; return normalizzaSicurezza(r[0]?.valore); } catch { return DEF_SIC; }
 }
-export function setMemSicurezza(sic) { if (sic) mem.sic = { ...DEF_SIC, ...sic }; }
+/* solo per la modalità locale, e solo dall'API riservata all'amministratore */
+export function setMemSicurezza(sic) { if (sic) mem.sic = normalizzaSicurezza(sic); }
 
 export async function listUsers() {
   const q = sql(); if (!q) return DEMO_USERS;
@@ -37,7 +48,8 @@ export async function findUserByEmail(email) {
 }
 
 export async function checkPassword(u, pwd) {
-  if (!u.hash) return pwd === 'demo';
+  /* la password "demo" vale solo per gli utenti dimostrativi senza database: mai per un utente del database senza hash */
+  if (!u.hash) return !hasDb() && process.env.NEXT_PUBLIC_DEMO_MODE !== '0' && pwd === 'demo';
   return bcrypt.compare(pwd, u.hash);
 }
 
@@ -50,6 +62,14 @@ export async function setFails(email, n, lockUntil = 0) {
   const q = sql();
   if (!q) { mem.fails[email] = n; if (lockUntil) mem.lock[email] = lockUntil; return; }
   await q`update utenti set tentativi_falliti = ${n}, bloccato_fino = ${lockUntil ? new Date(lockUntil) : null} where lower(email) = ${email}`;
+}
+/* Conta il tentativo PRIMA di verificare la password, in modo atomico: richieste in parallelo
+   non possono superare il limite. Restituisce il numero di tentativi consecutivi (questo incluso). */
+export async function registraTentativo(email) {
+  const q = sql();
+  if (!q) { mem.fails[email] = (mem.fails[email] || 0) + 1; return mem.fails[email]; }
+  const r = await q`update utenti set tentativi_falliti = tentativi_falliti + 1 where lower(email) = ${email} and attivo returning tentativi_falliti`;
+  return r[0]?.tentativi_falliti || 0;
 }
 export async function unlock(email) {
   const q = sql(); if (!q) { delete mem.lock[email]; mem.fails[email] = 0; return; }

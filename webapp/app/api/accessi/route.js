@@ -1,6 +1,6 @@
 /* Registro accessi e account bloccati: solo amministratore */
 import { readSession } from '@/lib/session';
-import { listAccessi, lockedAccounts, unlock, listUsers } from '@/lib/db';
+import { listAccessi, lockedAccounts, unlock, listUsers, hasDb, setMemSicurezza, normalizzaSicurezza } from '@/lib/db';
 
 async function admin() {
   const s = await readSession(); if (!s) return null;
@@ -16,4 +16,13 @@ export async function POST(req) {
   const { email } = await req.json().catch(() => ({}));
   if (email) await unlock(String(email).toLowerCase());
   return Response.json({ ok: true });
+}
+/* Regole di sicurezza (tentativi, blocco, durata sessione): solo l'amministratore.
+   Senza database restano nella memoria del server; con il database si salvano con i dati (impostazione "sicurezza"). */
+export async function PUT(req) {
+  if (!(await admin())) return Response.json({ error: 'Non autorizzato' }, { status: 403 });
+  const { sicurezza } = await req.json().catch(() => ({}));
+  const sic = normalizzaSicurezza(sicurezza);
+  if (!hasDb()) setMemSicurezza(sic);
+  return Response.json({ ok: true, sicurezza: sic });
 }

@@ -1,5 +1,6 @@
 /* "Lavora con noi": posizioni aperte (pubbliche) e candidature ricevute (solo staff). Solo lato server.
    Con il database usa le tabelle posizioni_lavoro e candidature; senza, la memoria del server con dati di esempio. */
+import { superaLimite } from './limite';
 import { sql } from './db';
 
 const POS_ESEMPIO = [
@@ -12,7 +13,7 @@ const CAND_ESEMPIO = [
   { id: 'CV-0002', q: Date.now() - 864e5 * 2, pos: 'tec-hw', posT: 'Tecnico hardware e assemblaggio', nome: 'Luca Esempio (DEMO)', email: 'luca.esempio@esempio.it', tel: '000 000 0001', citta: 'Città Demo', link: '', msg: 'Candidatura dimostrativa: profilo inventato per mostrare il funzionamento.', stato: 'Nuova', note: '' },
   { id: 'CV-0001', q: Date.now() - 864e5 * 6, pos: 'comm-b2b', posT: 'Commerciale B2B', nome: 'Giulia Prova (DEMO)', email: 'giulia.prova@esempio.it', tel: '', citta: 'Città Demo', link: 'https://www.esempio.it/cv-demo', msg: 'Candidatura dimostrativa: profilo inventato per mostrare il funzionamento.', stato: 'Colloquio', note: 'Colloquio fissato con M. Bianchi' },
 ];
-const mem = globalThis.__nbgLavoro || (globalThis.__nbgLavoro = { pos: POS_ESEMPIO.map(p => ({ ...p })), cand: CAND_ESEMPIO.map(c => ({ ...c })), seq: 2, ip: {} });
+const mem = globalThis.__nbgLavoro || (globalThis.__nbgLavoro = { pos: POS_ESEMPIO.map(p => ({ ...p })), cand: CAND_ESEMPIO.map(c => ({ ...c })), seq: 2, ip: new Map() });
 
 export const STATI_CAND = ['Nuova', 'In valutazione', 'Colloquio', 'Assunta', 'Scartata'];
 
@@ -44,12 +45,7 @@ const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 function txt(v, max) { return String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max); }
 
 /* limite semplice contro l'invio ripetuto: 5 candidature ogni 10 minuti per indirizzo */
-export function troppe(ip) {
-  const t = Date.now(), l = (mem.ip[ip] || []).filter(x => t - x < 600000);
-  mem.ip[ip] = l;
-  if (l.length >= 5) return true;
-  l.push(t); return false;
-}
+export function troppe(ip) { return superaLimite(mem.ip, ip, 5, 600000); }
 
 export async function nuovaCandidatura(b) {
   const c = {
