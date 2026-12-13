@@ -40,6 +40,14 @@ describe('/api/state with a database', () => {
     expect(store.data.clienti).toEqual([{ id: 'C1' }]);
   });
 
+  test('a technician saving a fresh database with the default rules is not blocked', async () => {
+    const r = await route();
+    store.data = { clienti: [] };
+    await loginAs('lm');
+    const data = { clienti: [], sicurezza: { sessione: 20, blocco: 15, tentativi: 4 } };
+    expect((await r.PUT(put('/api/state', { ver: 1, data }))).status).toBe(200);
+  });
+
   test('only the administrator can change the security rules', async () => {
     const r = await route();
     await loginAs('lm');

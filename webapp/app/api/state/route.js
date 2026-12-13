@@ -40,7 +40,8 @@ export async function PUT(req) {
   const data = { ...b.data };
   if (data.sicurezza !== undefined) {
     if (u.r === 'admin') data.sicurezza = normalizzaSicurezza(data.sicurezza);
-    else if (!stessa((await loadState()).data?.sicurezza, data.sicurezza)) return vietato('Solo l\'amministratore può cambiare le regole di sicurezza');
+    /* confronto sui valori effettivi (ordine delle chiavi e regole mancanti non contano) */
+    else if (!stessa(normalizzaSicurezza((await loadState()).data?.sicurezza), normalizzaSicurezza(data.sicurezza))) return vietato('Solo l\'amministratore può cambiare le regole di sicurezza');
   }
   const r = await saveState(b.ver, data);
   await touchSession(s);

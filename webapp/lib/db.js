@@ -68,7 +68,7 @@ export async function setFails(email, n, lockUntil = 0) {
 export async function registraTentativo(email) {
   const q = sql();
   if (!q) { mem.fails[email] = (mem.fails[email] || 0) + 1; return mem.fails[email]; }
-  const r = await q`update utenti set tentativi_falliti = tentativi_falliti + 1 where lower(email) = ${email} and attivo returning tentativi_falliti`;
+  const r = await q`update utenti set tentativi_falliti = coalesce(tentativi_falliti, 0) + 1 where lower(email) = ${email} and attivo returning tentativi_falliti`;
   return r[0]?.tentativi_falliti || 0;
 }
 export async function unlock(email) {
