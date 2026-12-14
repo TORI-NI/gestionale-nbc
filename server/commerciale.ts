@@ -1,0 +1,209 @@
+"use server";
+import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+import type { Tx } from "@/db";
+import { articoli, clienti, ordineRighe, ordini, preventivi, preventivoRighe, trattative } from "@/db/schema";
+import { FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, totali } from "@/lib/dominio";
+import { oggi } from "@/lib/formato";
+import type { Persona } from "@/lib/sessione";
+import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
+
+const VENDITE = ["ceo", "comm"] as const;
+
+/* ---------- Clienti ---------- */
+
+const anagrafica = {
+  nome: testo("Ragione sociale / Nome"),
+  telefono: facoltativo(40),
+  email,
+  piva: facoltativo(20),
+  sdi: facoltativo(80),
+  indirizzo: facoltativo(300),
+};
+
+export async function creaCliente(dati: FormData) {
+  return esegui(VENDITE, z.object({ ...anagrafica, tipo: z.enum(TIPI_CLIENTE) }), dati, async ({ tx, dati }) => {
+    const codice = "CL-" + cifre(await prossimo(tx, "CL"), 5);
+    await tx.insert(clienti).values({ ...dati, codice });
+    return { messaggio: "Cliente aggiunto", vai: `/clienti/${codice}` };
+  });
+}
+
+export async function salvaCliente(dati: FormData) {
+  return esegui(VENDITE, z.object({ ...anagrafica, id: idRiga }), dati, async ({ tx, dati: { id, ...campi } }) => {
+    await tx.update(clienti).set(campi).where(eq(clienti.id, id));
+    return "Anagrafica salvata";
+  });
+}
+
+export async function aggiungiNota(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga, nota: testo("Nota", 1000) }), dati, async ({ tx, io, dati }) => {
+    await annota(tx, io, { clienteId: dati.id }, dati.nota);
+    return "Nota salvata";
+  });
+}
+
+/* ---------- Trattative ---------- */
+
+const fase = z.enum(FASI.map((f) => f.id));
+
+export async function creaTrattativa(dati: FormData) {
+  const schema = z.object({
+    clienteId: idRiga,
+    titolo: testo("Oggetto"),
+    valore: importo("Valore stimato"),
+    prossimaAzione: facoltativo(),
+    entro: data("Scadenza").or(z.literal("").transform(() => null)),
+  });
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
+    await tx.insert(trattative).values({ ...dati, responsabileId: io.id });
+    return "Trattativa creata";
+  });
+}
+
+export async function spostaTrattativa(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga, fase }), dati, async ({ tx, dati }) => {
+    await tx.update(trattative).set({ fase: dati.fase }).where(eq(trattative.id, dati.id));
+    return "Trattativa spostata";
+  });
+}
+
+/* ---------- Preventivi ---------- */
+
+const MODELLI = {
+  custom: ["CPU-I7-14", "RAM-32-D5", "SSD-NV-2T", "GPU-4070S", "PSU-850G", "CASE-PRO", "LIC-W11P", "SRV-BUILD"].map((c) => [c, 1] as const),
+  peri: [["MON-27Q", 2], ["KEY-MECH", 2]] as const,
+  vuoto: [] as const,
+};
+
+const MODIFICABILI: StatoPreventivo[] = ["Bozza", "Rifiutato"];
+
+async function preventivo(tx: Tx, id: number, stati: StatoPreventivo[]) {
+  // for update: due persone non possono cambiare stato allo stesso preventivo insieme
+  const [p] = await tx.select().from(preventivi).where(eq(preventivi.id, id)).for("update");
+  if (!p) throw new Avviso("Preventivo non trovato.");
+  if (!stati.includes(p.stato)) throw new Avviso(`Il preventivo ${p.codice} ora è «${p.stato}»: ricarica la pagina.`);
+  return p;
+}
+
+const cambiaStato = async (tx: Tx, io: Persona, id: number, campi: Partial<typeof preventivi.$inferInsert>, nota: string) => {
+  await tx.update(preventivi).set(campi).where(eq(preventivi.id, id));
+  await annota(tx, io, { preventivoId: id }, nota);
+};
+
+export async function creaPreventivo(dati: FormData) {
+  const schema = z.object({ clienteId: idRiga, modello: z.enum(["custom", "peri", "vuoto"]), titolo: testo("Titolo proposta") });
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
+    const anno = oggi().slice(0, 4);
+    const codice = `PV-${anno}-${cifre(await prossimo(tx, `PV-${anno}`), 3)}`;
+    const [p] = await tx.insert(preventivi).values({ codice, clienteId: dati.clienteId, responsabileId: io.id, titolo: dati.titolo }).returning();
+    const voci = MODELLI[dati.modello];
+    if (voci.length) {
+      const trovati = await tx.select().from(articoli).where(inArray(articoli.codice, voci.map(([c]) => c)));
+      const righe = voci.flatMap(([c, qty]) => {
+        const a = trovati.find((x) => x.codice === c);
+        return a ? [{ preventivoId: p.id, articoloCodice: c, descrizione: a.nome, prezzo: a.prezzo, costo: a.costo, qty }] : [];
+      });
+      if (righe.length) await tx.insert(preventivoRighe).values(righe);
+    }
+    await annota(tx, io, { preventivoId: p.id }, "Preventivo creato");
+    return { messaggio: `Preventivo ${codice} creato`, vai: `/preventivi/${codice}` };
+  });
+}
+
+export async function aggiungiVoce(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga, codice: testo("Articolo", 60) }), dati, async ({ tx, dati }) => {
+    await preventivo(tx, dati.id, MODIFICABILI);
+    const [a] = await tx.select().from(articoli).where(eq(articoli.codice, dati.codice));
+    if (!a) throw new Avviso("Articolo non trovato.");
+    const [esistente] = await tx
+      .select()
+      .from(preventivoRighe)
+      .where(and(eq(preventivoRighe.preventivoId, dati.id), eq(preventivoRighe.articoloCodice, a.codice)));
+    if (esistente) await tx.update(preventivoRighe).set({ qty: esistente.qty + 1 }).where(eq(preventivoRighe.id, esistente.id));
+    else await tx.insert(preventivoRighe).values({ preventivoId: dati.id, articoloCodice: a.codice, descrizione: a.nome, prezzo: a.prezzo, costo: a.costo, qty: 1 });
+    return "Voce aggiunta";
+  });
+}
+
+export async function salvaVoce(dati: FormData) {
+  // i due campi si salvano separatamente: si aggiorna solo quello ricevuto
+  const schema = z.object({
+    id: idRiga,
+    rigaId: idRiga,
+    qty: intero("Quantità", 1, 9999).optional(),
+    sconto: z.coerce.number({ error: "Sconto: numero non valido" }).min(0, "Sconto: minimo 0%").max(50, "Sconto: massimo 50%").optional(),
+  });
+  return esegui(VENDITE, schema, dati, async ({ tx, dati }) => {
+    await preventivo(tx, dati.id, MODIFICABILI);
+    if (dati.qty === undefined && dati.sconto === undefined) throw new Avviso("Nessuna modifica da salvare.");
+    await tx
+      .update(preventivoRighe)
+      .set({ qty: dati.qty, sconto: dati.sconto })
+      .where(and(eq(preventivoRighe.id, dati.rigaId), eq(preventivoRighe.preventivoId, dati.id)));
+    return "Voce aggiornata";
+  });
+}
+
+export async function rimuoviVoce(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga, rigaId: idRiga }), dati, async ({ tx, dati }) => {
+    await preventivo(tx, dati.id, MODIFICABILI);
+    await tx.delete(preventivoRighe).where(and(eq(preventivoRighe.id, dati.rigaId), eq(preventivoRighe.preventivoId, dati.id)));
+    return "Voce rimossa";
+  });
+}
+
+export async function confermaPreventivo(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
+    const p = await preventivo(tx, dati.id, MODIFICABILI);
+    const righe = await tx.select().from(preventivoRighe).where(eq(preventivoRighe.preventivoId, p.id));
+    if (!righe.length) throw new Avviso("Aggiungi almeno una voce.");
+    const versione = p.stato === "Rifiutato" ? p.versione + 1 : p.versione;
+    const { scontoMassimo } = totali(righe);
+
+    // Il CEO è il validatore finale: i suoi sconti non hanno bisogno di un'altra approvazione.
+    if (scontoMassimo > SOGLIA_SCONTO && io.ruolo !== "ceo") {
+      const motivoCeo = `Sconto applicato fino al ${scontoMassimo}% (supera soglia standard ${SOGLIA_SCONTO}%).`;
+      await cambiaStato(tx, io, p.id, { stato: "In approvazione CEO", motivoCeo, versione }, "Inviato al CEO per autorizzazione sconto");
+      await avvisa(tx, io, { ruoli: ["ceo"] }, `Preventivo ${p.codice} attende autorizzazione CEO`, "/approvazioni");
+      return "Sconto oltre soglia: inviato al CEO";
+    }
+    await cambiaStato(tx, io, p.id, { stato: "Approvato", versione }, "Preventivo confermato e pronto per invio email");
+    return "Preventivo pronto da inviare";
+  });
+}
+
+export async function decidiPreventivo(dati: FormData) {
+  return esegui(["ceo"], z.object({ id: idRiga, esito: z.enum(["Approvato", "Rifiutato"]) }), dati, async ({ tx, io, dati }) => {
+    const p = await preventivo(tx, dati.id, ["In approvazione CEO"]);
+    const si = dati.esito === "Approvato";
+    await cambiaStato(tx, io, p.id, { stato: dati.esito }, si ? `Approvato dal CEO ${io.nome}` : "Rifiutato dal CEO: margine o sconto non autorizzato");
+    await avvisa(tx, io, { persone: [p.responsabileId] }, si ? `Preventivo ${p.codice} approvato dal CEO: pronto per l'invio` : `Preventivo ${p.codice} respinto dal CEO`, `/preventivi/${p.codice}`);
+    return `Preventivo ${p.codice} ${si ? "approvato" : "respinto"}`;
+  });
+}
+
+// Registra l'invio fatto a mano: l'app non spedisce email ai clienti.
+export async function segnaInviato(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
+    const p = await preventivo(tx, dati.id, ["Approvato"]);
+    const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
+    await cambiaStato(tx, io, p.id, { stato: "Inviato" }, `PDF inviato via email a ${c.email}`);
+    await annota(tx, io, { clienteId: c.id }, `Inviato preventivo ${p.codice} via email`);
+    return "Segnato come inviato";
+  });
+}
+
+export async function accettaPreventivo(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
+    const p = await preventivo(tx, dati.id, ["Inviato"]);
+    const righe = await tx.select().from(preventivoRighe).where(eq(preventivoRighe.preventivoId, p.id)).orderBy(preventivoRighe.id);
+    const codice = `OC-${await prossimo(tx, "OC")}`;
+    const [o] = await tx.insert(ordini).values({ codice, preventivoId: p.id, clienteId: p.clienteId, titolo: p.titolo }).returning();
+    await tx.insert(ordineRighe).values(righe.map((r) => ({ ordineId: o.id, articoloCodice: r.articoloCodice, descrizione: r.descrizione, qty: r.qty })));
+    await annota(tx, io, { ordineId: o.id }, `Ordine creato da preventivo accettato ${p.codice}`);
+    await cambiaStato(tx, io, p.id, { stato: "Accettato" }, `Cliente ha accettato · Generato ordine ${codice}`);
+    await avvisa(tx, io, { ruoli: ["mag"] }, `Nuovo ordine ${codice} da preparare e assegnare`, `/ordini/${codice}`);
+    return { messaggio: `Ordine ${codice} inviato al Magazziniere`, vai: `/ordini/${codice}` };
+  });
+}

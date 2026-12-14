@@ -1,0 +1,20 @@
+# dipendenze e build
+node_modules/
+dist/
+.next/
+.vinext/
+.open-next/
+.wrangler/
+*.tsbuildinfo
+next-env.d.ts
+
+# segreti e stato locale (il repository è pubblico)
+.env
+.env.*
+!.env.example
+.dev.vars
+.neon
+.credenziali-demo.txt
+
+.DS_Store
+.cloudflare/

@@ -1,0 +1,48 @@
+import { asc, desc } from "drizzle-orm";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { NuovoPreventivo } from "@/components/nuovo-preventivo";
+import { Stato, Tabella, Testata } from "@/components/ui";
+import { db } from "@/db";
+import { clienti, preventivi } from "@/db/schema";
+import { puoVedere, totali } from "@/lib/dominio";
+import { euro } from "@/lib/formato";
+import { richiediPersona } from "@/lib/sessione";
+
+export const metadata: Metadata = { title: "Preventivi" };
+
+export default async function Preventivi() {
+  const io = await richiediPersona("/preventivi");
+  const vende = puoVedere(io.ruolo, "/clienti");
+  const [elenco, anagrafiche] = await Promise.all([
+    db().query.preventivi.findMany({ with: { cliente: true, righe: true }, orderBy: desc(preventivi.id) }),
+    vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).orderBy(asc(clienti.nome)) : [],
+  ]);
+  return (
+    <>
+      <Testata briciole="Preventivi" titolo="Preventivi (Setup & Periferiche)">
+        {vende && <NuovoPreventivo clienti={anagrafiche} />}
+      </Testata>
+      <Tabella colonne={["Preventivo", "Cliente", "Oggetto", "Stato", { testo: "Totale (IVA incl.)", n: true }]}>
+        {elenco.map((p) => (
+          <tr key={p.id} className="click">
+            <td>
+              <Link href={`/preventivi/${p.codice}`}>
+                <b>{p.codice}</b>
+              </Link>{" "}
+              <span className="small mut">v{p.versione}</span>
+            </td>
+            <td>{p.cliente.nome}</td>
+            <td>{p.titolo}</td>
+            <td>
+              <Stato valore={p.stato} />
+            </td>
+            <td className="n">
+              <b>{euro(totali(p.righe).totale)}</b>
+            </td>
+          </tr>
+        ))}
+      </Tabella>
+    </>
+  );
+}

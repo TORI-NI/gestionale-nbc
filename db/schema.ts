@@ -1,0 +1,409 @@
+import { relations, sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  time,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import {
+  CORRIERI,
+  DECISIONI_MODIFICA,
+  DIREZIONI_COMMERCIALISTA,
+  FASI,
+  RUOLI,
+  STATI_ORDINE,
+  STATI_PERMESSO,
+  STATI_PREVENTIVO,
+  TIPI_ARTICOLO,
+  TIPI_CLIENTE,
+  TIPI_EVENTO,
+} from "../lib/dominio";
+
+const id = () => integer("id").primaryKey().generatedAlwaysAsIdentity();
+const euro = (nome: string) => numeric(nome, { precision: 12, scale: 2, mode: "number" });
+const istante = (nome: string) => timestamp(nome, { withTimezone: true });
+const creatoIl = () => istante("creato_il").notNull().defaultNow();
+
+export const ruolo = pgEnum("ruolo", RUOLI);
+export const tipoArticolo = pgEnum("tipo_articolo", TIPI_ARTICOLO);
+export const tipoCliente = pgEnum("tipo_cliente", TIPI_CLIENTE);
+export const faseTrattativa = pgEnum("fase_trattativa", FASI.map((f) => f.id) as [string, ...string[]]);
+export const statoPreventivo = pgEnum("stato_preventivo", STATI_PREVENTIVO);
+export const statoOrdine = pgEnum("stato_ordine", STATI_ORDINE);
+export const statoModifica = pgEnum("stato_modifica", DECISIONI_MODIFICA);
+export const statoPermesso = pgEnum("stato_permesso", STATI_PERMESSO);
+export const tipoEvento = pgEnum("tipo_evento", TIPI_EVENTO);
+export const corriere = pgEnum("corriere", CORRIERI);
+export const direzione = pgEnum("direzione", DIREZIONI_COMMERCIALISTA);
+
+/* ---------- Persone ---------- */
+
+// L'identità (email, password, sessioni) sta in neon_auth.user, gestita da Neon.
+// Qui ci sono il ruolo aziendale e i dati HR: senza una riga attiva non si entra.
+export const staff = pgTable("staff", {
+  id: id(),
+  authUserId: uuid("auth_user_id").unique(),
+  nome: text("nome").notNull(),
+  ruolo: ruolo("ruolo").notNull(),
+  qualifica: text("qualifica").notNull(),
+  email: text("email").notNull().unique(),
+  telefono: text("telefono").notNull().default(""),
+  contratto: text("contratto").notNull().default(""),
+  assuntoIl: date("assunto_il").notNull(),
+  ferieResidue: integer("ferie_residue").notNull().default(0),
+  attivo: boolean("attivo").notNull().default(true),
+});
+
+/* ---------- Commerciale ---------- */
+
+export const clienti = pgTable("clienti", {
+  id: id(),
+  codice: text("codice").notNull().unique(),
+  tipo: tipoCliente("tipo").notNull(),
+  nome: text("nome").notNull(),
+  piva: text("piva").notNull().default(""),
+  sdi: text("sdi").notNull().default(""),
+  telefono: text("telefono").notNull().default(""),
+  email: text("email").notNull(),
+  indirizzo: text("indirizzo").notNull().default(""),
+  creatoIl: creatoIl(),
+});
+
+export const trattative = pgTable(
+  "trattative",
+  {
+    id: id(),
+    clienteId: integer("cliente_id").notNull().references(() => clienti.id),
+    titolo: text("titolo").notNull(),
+    fase: faseTrattativa("fase").notNull().default("contatto"),
+    valore: euro("valore").notNull().default(0),
+    responsabileId: integer("responsabile_id").notNull().references(() => staff.id),
+    prossimaAzione: text("prossima_azione").notNull().default(""),
+    entro: date("entro"),
+    creatoIl: creatoIl(),
+  },
+  (t) => [index().on(t.clienteId)],
+);
+
+export const articoli = pgTable(
+  "articoli",
+  {
+    codice: text("codice").primaryKey(),
+    nome: text("nome").notNull(),
+    tipo: tipoArticolo("tipo").notNull(),
+    costo: euro("costo").notNull(),
+    prezzo: euro("prezzo").notNull(),
+    qty: integer("qty").notNull().default(0),
+    soglia: integer("soglia").notNull().default(0),
+  },
+  (t) => [check("articoli_qty_non_negativa", sql`${t.qty} >= 0`)],
+);
+
+export const preventivi = pgTable(
+  "preventivi",
+  {
+    id: id(),
+    codice: text("codice").notNull().unique(),
+    clienteId: integer("cliente_id").notNull().references(() => clienti.id),
+    responsabileId: integer("responsabile_id").notNull().references(() => staff.id),
+    titolo: text("titolo").notNull(),
+    stato: statoPreventivo("stato").notNull().default("Bozza"),
+    versione: integer("versione").notNull().default(1),
+    motivoCeo: text("motivo_ceo").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  (t) => [index().on(t.clienteId), index().on(t.stato)],
+);
+
+// Descrizione, prezzo e costo sono copiati dal catalogo quando si aggiunge la voce:
+// un cambio di listino non deve alterare i preventivi già fatti.
+export const preventivoRighe = pgTable(
+  "preventivo_righe",
+  {
+    id: id(),
+    preventivoId: integer("preventivo_id").notNull().references(() => preventivi.id, { onDelete: "cascade" }),
+    articoloCodice: text("articolo_codice").notNull().references(() => articoli.codice),
+    descrizione: text("descrizione").notNull(),
+    prezzo: euro("prezzo").notNull(),
+    costo: euro("costo").notNull(),
+    qty: integer("qty").notNull(),
+    sconto: numeric("sconto", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex().on(t.preventivoId, t.articoloCodice),
+    check("preventivo_righe_qty", sql`${t.qty} >= 1`),
+    check("preventivo_righe_sconto", sql`${t.sconto} between 0 and 100`),
+  ],
+);
+
+/* ---------- Operativo ---------- */
+
+export const ordini = pgTable(
+  "ordini",
+  {
+    id: id(),
+    codice: text("codice").notNull().unique(),
+    // unique: un preventivo accettato genera un solo ordine
+    preventivoId: integer("preventivo_id").unique().references(() => preventivi.id),
+    clienteId: integer("cliente_id").notNull().references(() => clienti.id),
+    titolo: text("titolo").notNull(),
+    stato: statoOrdine("stato").notNull().default("Da preparare"),
+    tecnicoId: integer("tecnico_id").references(() => staff.id),
+    corriere: corriere("corriere"),
+    tracking: text("tracking").notNull().default(""),
+    noteTecniche: text("note_tecniche").notNull().default(""),
+    // valorizzato quando i pezzi sono stati scaricati dal magazzino
+    prelevatoIl: istante("prelevato_il"),
+    creatoIl: creatoIl(),
+  },
+  (t) => [index().on(t.clienteId), index().on(t.tecnicoId), index().on(t.stato)],
+);
+
+export const ordineRighe = pgTable(
+  "ordine_righe",
+  {
+    id: id(),
+    ordineId: integer("ordine_id").notNull().references(() => ordini.id, { onDelete: "cascade" }),
+    articoloCodice: text("articolo_codice").notNull().references(() => articoli.codice),
+    descrizione: text("descrizione").notNull(),
+    qty: integer("qty").notNull(),
+    pronto: boolean("pronto").notNull().default(false),
+    seriali: text("seriali").notNull().default(""),
+  },
+  (t) => [index().on(t.ordineId)],
+);
+
+export const richiesteModifica = pgTable("richieste_modifica", {
+  id: id(),
+  codice: text("codice").notNull().unique(),
+  ordineId: integer("ordine_id").notNull().references(() => ordini.id),
+  richiedenteId: integer("richiedente_id").notNull().references(() => staff.id),
+  oggetto: text("oggetto").notNull(),
+  impatto: text("impatto").notNull(),
+  stato: statoModifica("stato").notNull().default("In attesa CEO"),
+  creatoIl: creatoIl(),
+});
+
+// Intestazione copiata dal cliente: un DDT emesso non cambia più.
+export const ddt = pgTable("ddt", {
+  id: id(),
+  numero: text("numero").notNull().unique(),
+  data: date("data").notNull(),
+  ordineId: integer("ordine_id").unique().references(() => ordini.id),
+  destinatario: text("destinatario").notNull(),
+  indirizzo: text("indirizzo").notNull(),
+  corriere: corriere("corriere"),
+  tracking: text("tracking").notNull().default(""),
+  causale: text("causale").notNull().default("Vendita"),
+  colli: integer("colli").notNull().default(1),
+  peso: numeric("peso", { precision: 8, scale: 2, mode: "number" }).notNull().default(0),
+});
+
+export const ddtRighe = pgTable("ddt_righe", {
+  id: id(),
+  ddtId: integer("ddt_id").notNull().references(() => ddt.id, { onDelete: "cascade" }),
+  descrizione: text("descrizione").notNull(),
+  qty: integer("qty").notNull(),
+});
+
+export const movimenti = pgTable(
+  "movimenti_magazzino",
+  {
+    id: id(),
+    articoloCodice: text("articolo_codice").notNull().references(() => articoli.codice),
+    delta: integer("delta").notNull(),
+    causale: text("causale").notNull(),
+    ordineId: integer("ordine_id").references(() => ordini.id),
+    staffId: integer("staff_id").notNull().references(() => staff.id),
+    creatoIl: creatoIl(),
+  },
+  (t) => [index().on(t.articoloCodice, t.creatoIl)],
+);
+
+/* ---------- Calendario, HR e comunicazioni ---------- */
+
+export const eventi = pgTable(
+  "eventi",
+  {
+    id: id(),
+    data: date("data").notNull(),
+    ora: time("ora", { precision: 0 }).notNull(),
+    titolo: text("titolo").notNull(),
+    tipo: tipoEvento("tipo").notNull(),
+    staffId: integer("staff_id").notNull().references(() => staff.id),
+    clienteId: integer("cliente_id").references(() => clienti.id),
+  },
+  (t) => [index().on(t.data)],
+);
+
+export const permessi = pgTable(
+  "permessi",
+  {
+    id: id(),
+    codice: text("codice").notNull().unique(),
+    staffId: integer("staff_id").notNull().references(() => staff.id),
+    tipo: text("tipo").notNull(),
+    dal: date("dal").notNull(),
+    al: date("al").notNull(),
+    motivo: text("motivo").notNull().default(""),
+    stato: statoPermesso("stato").notNull().default("In attesa"),
+    decisoDaId: integer("deciso_da_id").references(() => staff.id),
+    creatoIl: creatoIl(),
+  },
+  (t) => [index().on(t.staffId), check("permessi_periodo", sql`${t.al} >= ${t.dal}`)],
+);
+
+export const bustePaga = pgTable(
+  "buste_paga",
+  {
+    id: id(),
+    staffId: integer("staff_id").notNull().references(() => staff.id),
+    mese: date("mese").notNull(), // primo giorno del mese
+    netto: euro("netto").notNull(),
+    file: text("file").notNull(),
+    pubblicataIl: date("pubblicata_il").notNull(),
+    lettaIl: istante("letta_il"),
+  },
+  (t) => [uniqueIndex().on(t.staffId, t.mese)],
+);
+
+export const documenti = pgTable("documenti", {
+  id: id(),
+  titolo: text("titolo").notNull(),
+  tipo: text("tipo").notNull(),
+  data: date("data").notNull(),
+});
+
+export const comunicazioni = pgTable("comunicazioni", {
+  id: id(),
+  titolo: text("titolo").notNull(),
+  testo: text("testo").notNull(),
+  autoreId: integer("autore_id").notNull().references(() => staff.id),
+  creatoIl: creatoIl(),
+});
+
+export const comunicazioniLetture = pgTable(
+  "comunicazioni_letture",
+  {
+    comunicazioneId: integer("comunicazione_id").notNull().references(() => comunicazioni.id, { onDelete: "cascade" }),
+    staffId: integer("staff_id").notNull().references(() => staff.id),
+    lettaIl: istante("letta_il").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.comunicazioneId, t.staffId] })],
+);
+
+export const commercialistaLog = pgTable("commercialista_log", {
+  id: id(),
+  data: date("data").notNull(),
+  direzione: direzione("direzione").notNull(),
+  oggetto: text("oggetto").notNull(),
+});
+
+/* ---------- Trasversali ---------- */
+
+export const notifiche = pgTable(
+  "notifiche",
+  {
+    id: id(),
+    staffId: integer("staff_id").notNull().references(() => staff.id),
+    testo: text("testo").notNull(),
+    href: text("href").notNull(),
+    lettaIl: istante("letta_il"),
+    creatoIl: creatoIl(),
+  },
+  (t) => [index().on(t.staffId, t.creatoIl)],
+);
+
+// Cronologia di clienti, preventivi e ordini: ogni riga appartiene a uno solo dei tre.
+export const storico = pgTable(
+  "storico",
+  {
+    id: id(),
+    clienteId: integer("cliente_id").references(() => clienti.id),
+    preventivoId: integer("preventivo_id").references(() => preventivi.id),
+    ordineId: integer("ordine_id").references(() => ordini.id),
+    testo: text("testo").notNull(),
+    autore: text("autore").notNull(),
+    creatoIl: creatoIl(),
+  },
+  (t) => [
+    index().on(t.clienteId),
+    index().on(t.preventivoId),
+    index().on(t.ordineId),
+    check("storico_un_solo_padre", sql`num_nonnulls(${t.clienteId}, ${t.preventivoId}, ${t.ordineId}) = 1`),
+  ],
+);
+
+// Numerazione progressiva senza buchi (preventivi, ordini, DDT…).
+export const contatori = pgTable("contatori", {
+  chiave: text("chiave").primaryKey(),
+  valore: integer("valore").notNull(),
+});
+
+/* ---------- Relazioni per db.query ---------- */
+
+export const trattativeRel = relations(trattative, ({ one }) => ({
+  cliente: one(clienti, { fields: [trattative.clienteId], references: [clienti.id] }),
+  responsabile: one(staff, { fields: [trattative.responsabileId], references: [staff.id] }),
+}));
+export const preventiviRel = relations(preventivi, ({ one, many }) => ({
+  cliente: one(clienti, { fields: [preventivi.clienteId], references: [clienti.id] }),
+  righe: many(preventivoRighe),
+  storico: many(storico),
+}));
+export const preventivoRigheRel = relations(preventivoRighe, ({ one }) => ({
+  preventivo: one(preventivi, { fields: [preventivoRighe.preventivoId], references: [preventivi.id] }),
+}));
+export const ordiniRel = relations(ordini, ({ one, many }) => ({
+  cliente: one(clienti, { fields: [ordini.clienteId], references: [clienti.id] }),
+  preventivo: one(preventivi, { fields: [ordini.preventivoId], references: [preventivi.id] }),
+  tecnico: one(staff, { fields: [ordini.tecnicoId], references: [staff.id] }),
+  ddt: one(ddt, { fields: [ordini.id], references: [ddt.ordineId] }),
+  righe: many(ordineRighe),
+  storico: many(storico),
+}));
+export const ordineRigheRel = relations(ordineRighe, ({ one }) => ({
+  ordine: one(ordini, { fields: [ordineRighe.ordineId], references: [ordini.id] }),
+}));
+export const richiesteModificaRel = relations(richiesteModifica, ({ one }) => ({
+  ordine: one(ordini, { fields: [richiesteModifica.ordineId], references: [ordini.id] }),
+  richiedente: one(staff, { fields: [richiesteModifica.richiedenteId], references: [staff.id] }),
+}));
+export const ddtRel = relations(ddt, ({ many }) => ({ righe: many(ddtRighe) }));
+export const ddtRigheRel = relations(ddtRighe, ({ one }) => ({
+  ddt: one(ddt, { fields: [ddtRighe.ddtId], references: [ddt.id] }),
+}));
+export const eventiRel = relations(eventi, ({ one }) => ({
+  persona: one(staff, { fields: [eventi.staffId], references: [staff.id] }),
+  cliente: one(clienti, { fields: [eventi.clienteId], references: [clienti.id] }),
+}));
+export const permessiRel = relations(permessi, ({ one }) => ({
+  persona: one(staff, { fields: [permessi.staffId], references: [staff.id] }),
+}));
+export const bustePagaRel = relations(bustePaga, ({ one }) => ({
+  persona: one(staff, { fields: [bustePaga.staffId], references: [staff.id] }),
+}));
+export const comunicazioniRel = relations(comunicazioni, ({ one, many }) => ({
+  autore: one(staff, { fields: [comunicazioni.autoreId], references: [staff.id] }),
+  letture: many(comunicazioniLetture),
+}));
+export const comunicazioniLettureRel = relations(comunicazioniLetture, ({ one }) => ({
+  comunicazione: one(comunicazioni, {
+    fields: [comunicazioniLetture.comunicazioneId],
+    references: [comunicazioni.id],
+  }),
+}));
+export const storicoRel = relations(storico, ({ one }) => ({
+  preventivo: one(preventivi, { fields: [storico.preventivoId], references: [preventivi.id] }),
+  ordine: one(ordini, { fields: [storico.ordineId], references: [ordini.id] }),
+}));
