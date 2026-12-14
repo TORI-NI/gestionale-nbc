@@ -1,4 +1,4 @@
-# NB Computers · Gestionale
+# AziendaDemo · Gestionale
 
 Gestionale web per preventivi, officina, magazzino, HR e documenti. Next.js 16 su Cloudflare Workers (tramite [vinext](https://github.com/cloudflare/vinext)), database e accessi su Neon.
 
