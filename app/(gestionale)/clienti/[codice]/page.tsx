@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Modulo } from "@/components/azioni";
+import { AnagraficaIncompleta } from "@/components/cliente";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { Campo, Cronologia, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
@@ -27,30 +28,31 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
       <Testata briciole={`Clienti › ${c.nome}`} titolo={c.nome} indietro="/clienti" accanto={<Tag colore={c.tipo === "Azienda" ? "vio" : "blu"}>{c.tipo}</Tag>}>
         <NuovoPreventivo clienti={[c]} />
       </Testata>
+      <AnagraficaIncompleta cliente={c} />
       <div className="grid side2">
         <div className="card">
           <h2>Anagrafica cliente</h2>
           <Modulo azione={salvaCliente} dati={{ id: c.id }}>
             <div className="grid g2">
-              <Campo etichetta="Ragione sociale / Nome">
+              <Campo etichetta="Ragione sociale / Nome *">
                 <input className="in" name="nome" defaultValue={c.nome} required />
               </Campo>
-              <Campo etichetta="Telefono">
+              <Campo etichetta="Telefono *">
                 <input className="in" name="telefono" defaultValue={c.telefono} />
               </Campo>
-              <Campo etichetta="Email (per l'invio dei preventivi)">
+              <Campo etichetta="Email (per l'invio dei preventivi) *">
                 <input className="in" type="email" name="email" defaultValue={c.email} required />
               </Campo>
-              <Campo etichetta="Partita IVA">
+              <Campo etichetta={c.tipo === "Azienda" ? "Partita IVA *" : "Partita IVA"}>
                 <input className="in" name="piva" inputMode="numeric" defaultValue={c.piva} />
               </Campo>
-              <Campo etichetta="Codice fiscale">
+              <Campo etichetta={c.tipo === "Privato" ? "Codice fiscale *" : "Codice fiscale"}>
                 <input className="in" name="codiceFiscale" style={{ textTransform: "uppercase" }} defaultValue={c.codiceFiscale} />
               </Campo>
-              <Campo etichetta="Codice SDI / PEC">
+              <Campo etichetta={c.tipo === "Azienda" ? "Codice SDI / PEC *" : "Codice SDI / PEC"}>
                 <input className="in" name="sdi" defaultValue={c.sdi} />
               </Campo>
-              <Campo etichetta="Indirizzo consegna">
+              <Campo etichetta="Indirizzo consegna *">
                 <input className="in" name="indirizzo" defaultValue={c.indirizzo} />
               </Campo>
             </div>

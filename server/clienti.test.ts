@@ -27,8 +27,10 @@ const come = (chi: keyof typeof persone) => {
 };
 const PIVA = "01234567897";
 const CF = "RSSMRA80A01H501U";
-const azienda = { tipo: "Azienda", nome: "Prova Srl", email: "prova@esempio.it", piva: PIVA };
-const privato = { tipo: "Privato", nome: "Mario Rossi", email: "mario@esempio.it", codiceFiscale: CF };
+// #39: oltre ai dati fiscali servono telefono, indirizzo e (per le aziende) SDI o PEC
+const contatti = { telefono: "055 123456", indirizzo: "Via Roma 1, Firenze" };
+const azienda = { tipo: "Azienda", nome: "Prova Srl", email: "prova@esempio.it", piva: PIVA, sdi: "M5UXCR1", ...contatti };
+const privato = { tipo: "Privato", nome: "Mario Rossi", email: "mario@esempio.it", codiceFiscale: CF, ...contatti };
 const tutti = () => db.select().from(clienti).orderBy(clienti.id);
 
 beforeEach(async () => {
@@ -70,7 +72,7 @@ describe("anagrafica clienti senza doppioni (#47)", () => {
 
   it("codice fiscale di un'azienda uguale alla partita IVA di un altro cliente: bloccato", async () => {
     await creaCliente(modulo(azienda));
-    const r = await creaCliente(modulo({ tipo: "Azienda", nome: "Ditta X", email: "x@esempio.it", codiceFiscale: PIVA }));
+    const r = await creaCliente(modulo({ ...azienda, nome: "Ditta X", email: "x@esempio.it", piva: "12345678903", codiceFiscale: PIVA }));
     expect(r.ok).toBe(false);
     expect(r.messaggio).toContain("Prova Srl (CL-00001)");
   });
@@ -82,10 +84,12 @@ describe("anagrafica clienti senza doppioni (#47)", () => {
     expect(await tutti()).toHaveLength(2);
   });
 
-  it("clienti senza partita IVA né codice fiscale: nessun blocco tra loro", async () => {
-    expect((await creaCliente(modulo({ tipo: "Privato", nome: "A", email: "a@esempio.it" }))).ok).toBe(true);
-    expect((await creaCliente(modulo({ tipo: "Privato", nome: "B", email: "b@esempio.it" }))).ok).toBe(true);
-    expect(await tutti()).toHaveLength(2);
+  it("campi fiscali lasciati vuoti (CF per le aziende, P.IVA per i privati): nessun blocco tra loro", async () => {
+    expect((await creaCliente(modulo(azienda))).ok).toBe(true);
+    expect((await creaCliente(modulo({ ...azienda, nome: "Altra Srl", email: "b@esempio.it", piva: "12345678903" }))).ok).toBe(true);
+    expect((await creaCliente(modulo(privato))).ok).toBe(true);
+    expect((await creaCliente(modulo({ ...privato, nome: "Anna Bianchi", email: "c@esempio.it", codiceFiscale: "MRTMTT25D09F205Z" }))).ok).toBe(true);
+    expect(await tutti()).toHaveLength(4);
   });
 
   it("partita IVA o codice fiscale non validi: messaggio chiaro e nessun salvataggio", async () => {
@@ -106,7 +110,7 @@ describe("anagrafica clienti senza doppioni (#47)", () => {
     await creaCliente(modulo(azienda));
     await creaCliente(modulo({ ...azienda, nome: "Seconda Srl", piva: "09876543217" }));
     const [, seconda] = await tutti();
-    const r = await salvaCliente(modulo({ id: seconda.id, nome: seconda.nome, email: seconda.email, piva: PIVA }));
+    const r = await salvaCliente(modulo({ ...azienda, id: seconda.id, nome: seconda.nome, email: seconda.email, piva: PIVA }));
     expect(r.ok).toBe(false);
     expect(r.messaggio).toContain("Prova Srl (CL-00001)");
     expect((await db.select().from(clienti).where(eq(clienti.id, seconda.id)))[0].piva).not.toBe(PIVA);
@@ -115,7 +119,7 @@ describe("anagrafica clienti senza doppioni (#47)", () => {
   it("modifica: risalvare un cliente con i suoi stessi dati fiscali non è un doppione", async () => {
     await creaCliente(modulo(azienda));
     const [c] = await tutti();
-    const r = await salvaCliente(modulo({ id: c.id, nome: c.nome, email: c.email, piva: c.piva, telefono: "000 0000000" }));
+    const r = await salvaCliente(modulo({ ...azienda, id: c.id, nome: c.nome, email: c.email, piva: c.piva, telefono: "000 0000000" }));
     expect(r).toMatchObject({ ok: true, messaggio: "Anagrafica salvata" });
   });
 
