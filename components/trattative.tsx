@@ -7,7 +7,7 @@ import { componi } from "./azioni";
 import { mostra } from "./toast";
 import { Avatar } from "./ui";
 
-type Scheda = { id: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
+type Scheda = { modificabile: boolean; id: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
 
 export function Kanban({ schede }: { schede: Scheda[] }) {
   const [, avvia] = useTransition();
@@ -18,6 +18,10 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
   const cambia = (id: number, fase: string) => {
     const scheda = viste.find((s) => s.id === id);
     if (!scheda || scheda.fase === fase) return;
+    if (!scheda.modificabile) {
+      mostra({ ok: false, messaggio: "Modifica non autorizzata." });
+      return;
+    }
     if (!transizioneTrattativaConsentita(scheda.fase, fase)) {
       mostra({ ok: false, messaggio: "Una trattativa conclusa non può essere spostata." });
       return;
@@ -59,7 +63,7 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
               <span className="small mut">{qui.length}</span>
             </div>
             {qui.map((s) => (
-              <div key={s.id} className="kc" draggable={FASI.some((f) => f.id !== s.fase && transizioneTrattativaConsentita(s.fase, f.id))} onDragStart={(e) => e.dataTransfer.setData("text/plain", String(s.id))}>
+              <div key={s.id} className="kc" draggable={s.modificabile && FASI.some((f) => f.id !== s.fase && transizioneTrattativaConsentita(s.fase, f.id))} onDragStart={(e) => e.dataTransfer.setData("text/plain", String(s.id))}>
                 <b>{s.cliente}</b>
                 <div className="small mut">{s.titolo}</div>
                 <div className="row" style={{ marginTop: 6 }}>
@@ -73,7 +77,8 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
                     {s.entro && ` (entro ${giorno(s.entro)})`}
                   </div>
                 )}
-                <select className="in basso" style={{ marginTop: 8 }} aria-label={`Fase di ${s.titolo}`} value={s.fase} onChange={(e) => cambia(s.id, e.target.value)}>
+                {!s.modificabile && <div className="small mut" style={{ marginTop: 6 }}>Sola consultazione</div>}
+                <select className="in basso" style={{ marginTop: 8 }} aria-label={`Fase di ${s.titolo}`} disabled={!s.modificabile} value={s.fase} onChange={(e) => cambia(s.id, e.target.value)}>
                   {FASI.map((x) => (
                     <option key={x.id} value={x.id} disabled={!transizioneTrattativaConsentita(s.fase, x.id)}>
                       {x.nome}

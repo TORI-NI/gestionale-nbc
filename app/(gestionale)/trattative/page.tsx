@@ -7,12 +7,13 @@ import { db } from "@/db";
 import { clienti, trattative } from "@/db/schema";
 import { aggiungiGiorni, euro, oggi } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
+import { puoModificareTrattativa } from "@/lib/permessi-trattative";
 import { creaTrattativa } from "@/server/commerciale";
 
 export const metadata: Metadata = { title: "Trattative" };
 
 export default async function Trattative() {
-  await richiediPersona("/trattative");
+  const io = await richiediPersona("/trattative");
   const [elenco, anagrafiche] = await Promise.all([
     db().query.trattative.findMany({ with: { cliente: true, responsabile: { columns: { nome: true, ruolo: true } } }, orderBy: desc(trattative.id) }),
     db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).orderBy(asc(clienti.nome)),
@@ -42,7 +43,7 @@ export default async function Trattative() {
           </div>
         </FinestraModulo>
       </Testata>
-      <Kanban schede={elenco.map((t) => ({ id: t.id, cliente: t.cliente.nome, titolo: t.titolo, valore: t.valore, fase: t.fase, prossimaAzione: t.prossimaAzione, entro: t.entro, responsabile: t.responsabile }))} />
+      <Kanban schede={elenco.map((t) => ({ id: t.id, cliente: t.cliente.nome, titolo: t.titolo, valore: t.valore, fase: t.fase, prossimaAzione: t.prossimaAzione, entro: t.entro, responsabile: t.responsabile, modificabile: puoModificareTrattativa(io.ruolo, io.id, t.responsabileId) }))} />
     </>
   );
 }

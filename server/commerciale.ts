@@ -5,6 +5,7 @@ import type { Tx } from "@/db";
 import { articoli, clienti, ordineRighe, ordini, preventivi, preventivoRighe, trattative } from "@/db/schema";
 import { FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, totali, transizioneTrattativaConsentita } from "@/lib/dominio";
 import { oggi } from "@/lib/formato";
+import { puoModificareTrattativa } from "@/lib/permessi-trattative";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
 
@@ -62,9 +63,11 @@ export async function creaTrattativa(dati: FormData) {
 }
 
 export async function spostaTrattativa(dati: FormData) {
-  return esegui(VENDITE, z.object({ id: idRiga, fase }), dati, async ({ tx, dati }) => {
+  return esegui(VENDITE, z.object({ id: idRiga, fase }), dati, async ({ tx, io, dati }) => {
     const [attuale] = await tx.select().from(trattative).where(eq(trattative.id, dati.id)).for("update");
-    if (!attuale) throw new Avviso("Trattativa non trovata.");
+    if (!attuale || !puoModificareTrattativa(io.ruolo, io.id, attuale.responsabileId)) {
+      throw new Avviso("Trattativa non disponibile o modifica non autorizzata.");
+    }
     if (!transizioneTrattativaConsentita(attuale.fase, dati.fase)) throw new Avviso("Una trattativa conclusa non può essere spostata.");
     if (attuale.fase !== dati.fase) {
       await tx.update(trattative).set({ fase: dati.fase }).where(eq(trattative.id, dati.id));
