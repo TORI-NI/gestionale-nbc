@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { CampoAuto, Modulo, Pulsante } from "@/components/azioni";
 import { Icona } from "@/components/icona";
 import { AnagraficaIncompleta } from "@/components/cliente";
+import { RiquadroScadenza } from "@/components/scadenza";
 import { Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, preventivi, preventivoRighe, storico } from "@/db/schema";
@@ -71,6 +72,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
         </a>
       </Testata>
       {(modificabile || p.stato === "Approvato") && <AnagraficaIncompleta cliente={p.cliente} perPreventivo />}
+      <RiquadroScadenza p={p} modificabile={vende && p.stato !== "Accettato"} />
 
       {p.stato === "In approvazione CEO" && (
         <div className="alert a-amb">

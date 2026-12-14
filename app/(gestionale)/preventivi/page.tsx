@@ -2,11 +2,12 @@ import { asc, desc } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
+import { EtichetteScadenza } from "@/components/scadenza";
 import { Stato, Tabella, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti, preventivi } from "@/db/schema";
 import { puoVedere, totali } from "@/lib/dominio";
-import { euro } from "@/lib/formato";
+import { euro, giorno } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
 
 export const metadata: Metadata = { title: "Preventivi" };
@@ -23,7 +24,7 @@ export default async function Preventivi() {
       <Testata briciole="Preventivi" titolo="Preventivi (Setup & Periferiche)">
         {vende && <NuovoPreventivo clienti={anagrafiche} />}
       </Testata>
-      <Tabella colonne={["Preventivo", "Cliente", "Oggetto", "Stato", { testo: "Totale (IVA incl.)", n: true }]}>
+      <Tabella colonne={["Preventivo", "Cliente", "Oggetto", "Stato", "Scadenza", { testo: "Totale (IVA incl.)", n: true }]}>
         {elenco.map((p) => (
           <tr key={p.id} className="click">
             <td>
@@ -36,6 +37,15 @@ export default async function Preventivi() {
             <td>{p.titolo}</td>
             <td>
               <Stato valore={p.stato} />
+            </td>
+            <td className="small">
+              {p.scadenza && p.stato !== "Accettato" ? (
+                <>
+                  {giorno(p.scadenza)} <EtichetteScadenza p={p} conTipo={false} />
+                </>
+              ) : (
+                <span className="mut">—</span>
+              )}
             </td>
             <td className="n">
               <b>{euro(totali(p.righe).totale)}</b>

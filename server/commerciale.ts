@@ -6,7 +6,8 @@ import { articoli, clienti, ordineRighe, ordini, preventivi, preventivoRighe, tr
 import { FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, totali, transizioneTrattativaConsentita } from "@/lib/dominio";
 import { cfValido, normalizzaCf, normalizzaPiva, pivaValida } from "@/lib/fiscale";
 import { datiMancanti, elencoMancanti } from "@/lib/cliente";
-import { oggi } from "@/lib/formato";
+import { aggiungiGiorni, oggi } from "@/lib/formato";
+import { GIORNI_SCADENZA, PRIORITA_ALERT } from "@/lib/scadenze";
 import { puoModificareTrattativa } from "@/lib/permessi-trattative";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
@@ -155,7 +156,7 @@ export async function creaPreventivo(dati: FormData) {
   return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
     const anno = oggi().slice(0, 4);
     const codice = `PV-${anno}-${cifre(await prossimo(tx, `PV-${anno}`), 3)}`;
-    const [p] = await tx.insert(preventivi).values({ codice, clienteId: dati.clienteId, responsabileId: io.id, titolo: dati.titolo }).returning();
+    const [p] = await tx.insert(preventivi).values({ codice, clienteId: dati.clienteId, responsabileId: io.id, titolo: dati.titolo, scadenza: aggiungiGiorni(oggi(), GIORNI_SCADENZA) }).returning();
     const voci = MODELLI[dati.modello];
     if (voci.length) {
       const trovati = await tx.select().from(articoli).where(and(inArray(articoli.codice, voci.map(([c]) => c)), eq(articoli.attivo, true)));
@@ -267,5 +268,24 @@ export async function accettaPreventivo(dati: FormData) {
     await cambiaStato(tx, io, p.id, { stato: "Accettato" }, `Cliente ha accettato · Generato ordine ${codice}`);
     await avvisa(tx, io, { ruoli: ["mag"] }, `Nuovo ordine ${codice} da preparare e assegnare`, `/ordini/${codice}`);
     return { messaggio: `Ordine ${codice} inviato al Magazziniere`, vai: `/ordini/${codice}` };
+  });
+}
+
+/** #37: scadenza, preavviso, priorità e note dell'alert di un preventivo. */
+export async function salvaScadenza(dati: FormData) {
+  const schema = z.object({
+    id: idRiga,
+    scadenza: data("Scadenza"),
+    promemoriaGiorni: intero("Avviso giorni prima", 0, 60),
+    priorita: z.enum(PRIORITA_ALERT, "Priorità non valida"),
+    notaScadenza: facoltativo(1000),
+  });
+  return esegui(VENDITE, schema, dati, async ({ tx, dati: { id, ...campi } }) => {
+    const [p] = await tx.select().from(preventivi).where(eq(preventivi.id, id)).for("update");
+    if (!p) throw new Avviso("Preventivo non trovato.");
+    // nuova data o nuovo preavviso: l'alert ricomincia e avviserà di nuovo al momento giusto
+    const ripartire = p.scadenza !== campi.scadenza || p.promemoriaGiorni !== campi.promemoriaGiorni;
+    await tx.update(preventivi).set({ ...campi, ...(ripartire ? { avvisoScadenza: "" } : {}) }).where(eq(preventivi.id, id));
+    return `Scadenza di ${p.codice} aggiornata`;
   });
 }

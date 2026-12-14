@@ -1,10 +1,11 @@
-import { and, between, eq, gte, lte } from "drizzle-orm";
+import { and, between, eq, gte, lte, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FinestraModulo } from "@/components/azioni";
+import { EtichetteScadenza } from "@/components/scadenza";
 import { Campo, Scelta, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { eventi, permessi } from "@/db/schema";
+import { eventi, permessi, preventivi } from "@/db/schema";
 import { TIPI_EVENTO } from "@/lib/dominio";
 import { aggiungiGiorni, giorno, giornoSettimana, lunedi, oggi, periodo } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
@@ -20,14 +21,16 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   const giorni = Array.from({ length: 7 }, (_, i) => aggiungiGiorni(inizio, i));
   const fine = giorni[6];
 
-  const [impegni, assenze] = await Promise.all([
+  const [impegni, assenze, scadenze] = await Promise.all([
     db().query.eventi.findMany({ where: between(eventi.data, inizio, fine), with: { persona: true, cliente: true }, orderBy: [eventi.data, eventi.ora] }),
     db().query.permessi.findMany({ where: and(eq(permessi.stato, "Approvato"), lte(permessi.dal, fine), gte(permessi.al, inizio)), with: { persona: true } }),
+    // #37: scadenze dei preventivi ancora aperti
+    db().query.preventivi.findMany({ where: and(between(preventivi.scadenza, inizio, fine), ne(preventivi.stato, "Accettato")), with: { cliente: true, responsabile: true }, orderBy: preventivi.codice }),
   ]);
 
   return (
     <>
-      <Testata briciole="Calendario condiviso" titolo="Calendario condiviso" sotto="Appuntamenti, installazioni e ferie/permessi approvati dall'Amministrazione">
+      <Testata briciole="Calendario condiviso" titolo="Calendario condiviso" sotto="Appuntamenti, installazioni, scadenze dei preventivi e ferie/permessi approvati dall'Amministrazione">
         <FinestraModulo titolo="Nuovo evento" bottone="+ Nuovo evento" classe="btn pri" azione={creaEvento} invia="Salva">
           <div className="grid g2">
             <Campo etichetta="Titolo *">
@@ -61,6 +64,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
         {giorni.map((g) => {
           const qui = impegni.filter((e) => e.data === g);
           const assenti = assenze.filter((p) => g >= p.dal && g <= p.al);
+          const inScadenza = scadenze.filter((p) => p.scadenza === g);
           return (
             <div key={g} className={`card giorno ${g === oggi() ? "oggi" : ""}`}>
               <div className="row" style={{ marginBottom: 8 }}>
@@ -75,6 +79,18 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
                     Assente: <b>{a.persona.nome}</b> ({a.tipo})
                   </span>
                 </div>
+              ))}
+              {inScadenza.map((p) => (
+                <Link key={`pv-${p.id}`} href={`/preventivi/${p.codice}`} className="evento" style={{ display: "block" }} aria-label={`Scadenza preventivo ${p.codice}`}>
+                  <div className="small">
+                    <b>Scade</b> {p.codice} · {p.titolo}
+                  </div>
+                  <div className="small mut">
+                    {p.responsabile.nome} · {p.cliente.nome}
+                  </div>
+                  <EtichetteScadenza p={p} />
+                  {p.notaScadenza && <div className="small mut">{p.notaScadenza}</div>}
+                </Link>
               ))}
               {qui.map((e) => (
                 <div key={e.id} className="evento">
@@ -105,7 +121,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
                   )}
                 </div>
               ))}
-              {qui.length === 0 && assenti.length === 0 && <div className="small mut">Nessun impegno</div>}
+              {qui.length === 0 && assenti.length === 0 && inScadenza.length === 0 && <div className="small mut">Nessun impegno</div>}
             </div>
           );
         })}
