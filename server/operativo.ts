@@ -1,5 +1,5 @@
 "use server";
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db";
 import { articoli, clienti, ddt, ddtRighe, movimenti, ordineRighe, ordini, preventivi, richiesteModifica, staff } from "@/db/schema";
@@ -7,6 +7,7 @@ import { CORRIERI, STATI_ORDINE, TIPI_ARTICOLO } from "@/lib/dominio";
 import { oggi } from "@/lib/formato";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
+import { muovi } from "./magazzino";
 
 const MAGAZZINO = ["ceo", "mag"] as const;
 const OFFICINA = ["ceo", "mag", "tec"] as const;
@@ -19,16 +20,6 @@ async function ordine(tx: Tx, io: Persona, id: number): Promise<Ordine> {
   if (!o) throw new Avviso("Ordine non trovato.");
   if (io.ruolo === "tec" && o.tecnicoId !== io.id) throw new Avviso(`L'ordine ${o.codice} non è assegnato a te.`);
   return o;
-}
-
-async function muovi(tx: Tx, io: Persona, codice: string, delta: number, causale: string, ordineId?: number) {
-  const [a] = await tx
-    .update(articoli)
-    .set({ qty: sql`${articoli.qty} + ${delta}` })
-    .where(and(eq(articoli.codice, codice), gte(sql`${articoli.qty} + ${delta}`, 0)))
-    .returning();
-  if (a) await tx.insert(movimenti).values({ articoloCodice: codice, delta, causale, ordineId, staffId: io.id });
-  return a;
 }
 
 /** Scarica i pezzi dal magazzino, una volta sola, quando l'ordine esce da «Da preparare». */

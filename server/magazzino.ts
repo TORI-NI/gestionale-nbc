@@ -1,0 +1,16 @@
+import "server-only";
+import { and, eq, gte, sql } from "drizzle-orm";
+import type { Tx } from "@/db";
+import { articoli, movimenti } from "@/db/schema";
+import type { Persona } from "@/lib/sessione";
+
+/** Cambia la giacenza e registra il movimento; non fa mai scendere sotto zero (restituisce undefined). */
+export async function muovi(tx: Tx, io: Persona, codice: string, delta: number, causale: string, ordineId?: number) {
+  const [a] = await tx
+    .update(articoli)
+    .set({ qty: sql`${articoli.qty} + ${delta}` })
+    .where(and(eq(articoli.codice, codice), gte(sql`${articoli.qty} + ${delta}`, 0)))
+    .returning();
+  if (a) await tx.insert(movimenti).values({ articoloCodice: codice, delta, causale, ordineId, staffId: io.id });
+  return a;
+}

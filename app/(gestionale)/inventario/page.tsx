@@ -1,20 +1,45 @@
-import { asc, desc, eq, ne } from "drizzle-orm";
+import { asc, desc, eq, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Metadata } from "next";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { CaricaBolla } from "@/components/bolla";
-import { Campo, Scelta, Schede, Tabella, Tag, Testata } from "@/components/ui";
+import { Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { articoli, ddt, movimenti, staff } from "@/db/schema";
+import { articoli, ddt, movimenti, richiesteAcquisto, staff } from "@/db/schema";
+import { RUOLI_ACQUISTO, type Ruolo, passoAcquisto } from "@/lib/dominio";
 import { euro, giorno, istante } from "@/lib/formato";
-import { richiediPersona } from "@/lib/sessione";
+import { type Persona, richiediPersona } from "@/lib/sessione";
+import { decidiAcquisto, richiediAcquisto, segnaArrivato, segnaOrdinata } from "@/server/acquisti";
 import { creaArticolo, rettificaGiacenza } from "@/server/operativo";
 
 export const metadata: Metadata = { title: "Inventario & DDT" };
 
+const RichiediAcquisto = ({ codice, nome, suggerita, urgente }: { codice: string; nome: string; suggerita: number; urgente: boolean }) => (
+  <FinestraModulo
+    titolo={`Richiesta di acquisto · ${nome}`}
+    bottone="Richiedi acquisto"
+    nomeAccessibile={`Richiedi l'acquisto di ${nome}`}
+    classe={urgente ? "btn sm pri" : "btn sm"}
+    azione={richiediAcquisto}
+    dati={{ codice }}
+    invia="Invia per l'approvazione"
+  >
+    <p className="nota">La richiesta va al CEO e all&apos;Amministrazione per l&apos;approvazione.</p>
+    <div className="grid g2">
+      <Campo etichetta="Quantità da acquistare *">
+        <input className="in" type="number" name="qty" min="1" max="9999" required defaultValue={suggerita} />
+      </Campo>
+      <Campo etichetta="Nota" aiuto="Es. fornitore preferito, ordine cliente in attesa">
+        <input className="in" name="nota" maxLength={500} />
+      </Campo>
+    </div>
+  </FinestraModulo>
+);
+
 async function Giacenze({ modifica }: { modifica: boolean }) {
   const elenco = await db().select().from(articoli).where(ne(articoli.tipo, "Servizio")).orderBy(asc(articoli.tipo), asc(articoli.nome));
   return (
-    <Tabella colonne={["Codice", "Articolo", "Categoria", { testo: "Prezzo", n: true }, { testo: "Disponibili", n: true }, ...(modifica ? [{ testo: "Movimenti rapidi", n: true as const }] : [])]}>
+    <Tabella colonne={["Codice", "Articolo", "Categoria", { testo: "Prezzo", n: true }, { testo: "Disponibili", n: true }, ...(modifica ? [{ testo: "Azioni", n: true as const }] : [])]}>
       {elenco.map((a) => (
         <tr key={a.codice}>
           <td className="small mut">{a.codice}</td>
@@ -28,6 +53,7 @@ async function Giacenze({ modifica }: { modifica: boolean }) {
           <td className="n">{a.qty <= a.soglia ? <Tag colore="red">{a.qty} pz (Sotto scorta)</Tag> : <Tag colore="grn">{a.qty} pz</Tag>}</td>
           {modifica && (
             <td className="n">
+              <RichiediAcquisto codice={a.codice} nome={a.nome} suggerita={Math.max(1, a.soglia * 2 - a.qty)} urgente={a.qty <= a.soglia} />{" "}
               <Pulsante azione={rettificaGiacenza} dati={{ codice: a.codice, delta: -1 }} classe="btn sm">
                 <span aria-label={`Togli un pezzo di ${a.nome}`}>−1</span>
               </Pulsante>{" "}
@@ -74,6 +100,104 @@ async function Movimenti() {
   );
 }
 
+function AzioneAcquisto({ id, codice, qty, passo }: { id: number; codice: string; qty: number; passo: ReturnType<typeof passoAcquisto> }) {
+  if (passo === "decidi") {
+    return (
+      <>
+        <Pulsante azione={decidiAcquisto} dati={{ id, esito: "Approvata" }} classe="btn sm ok">
+          Approva
+        </Pulsante>{" "}
+        <FinestraModulo titolo={`Rifiuta ${codice}`} bottone="Rifiuta" classe="btn sm" azione={decidiAcquisto} dati={{ id, esito: "Rifiutata" }} invia="Rifiuta la richiesta">
+          <Campo etichetta="Motivo del rifiuto *">
+            <input className="in" name="motivo" required maxLength={500} />
+          </Campo>
+        </FinestraModulo>
+      </>
+    );
+  }
+  if (passo === "ordina") {
+    return (
+      <Pulsante azione={segnaOrdinata} dati={{ id }} classe="btn sm pri">
+        Segna ordinata
+      </Pulsante>
+    );
+  }
+  if (passo === "arrivo") {
+    return (
+      <FinestraModulo titolo={`Arrivo merce · ${codice}`} bottone="Segna arrivato" classe="btn sm pri" azione={segnaArrivato} dati={{ id }} invia="Carica in magazzino">
+        <p className="nota">I pezzi ricevuti si aggiungono alla giacenza e il movimento compare in «Movimenti».</p>
+        <Campo etichetta="Quantità ricevuta *" aiuto={`Richiesti: ${qty} pz`}>
+          <input className="in" type="number" name="qty" min="1" max="9999" required defaultValue={qty} />
+        </Campo>
+      </FinestraModulo>
+    );
+  }
+  return null;
+}
+
+async function Acquisti({ io }: { io: Persona }) {
+  const decisore = alias(staff, "decisore");
+  const elenco = await db()
+    .select({
+      id: richiesteAcquisto.id,
+      codice: richiesteAcquisto.codice,
+      articolo: articoli.nome,
+      qty: richiesteAcquisto.qty,
+      qtyArrivata: richiesteAcquisto.qtyArrivata,
+      nota: richiesteAcquisto.nota,
+      motivo: richiesteAcquisto.motivo,
+      stato: richiesteAcquisto.stato,
+      chi: staff.nome,
+      decisoDa: decisore.nome,
+      quando: richiesteAcquisto.creatoIl,
+    })
+    .from(richiesteAcquisto)
+    .innerJoin(articoli, eq(articoli.codice, richiesteAcquisto.articoloCodice))
+    .innerJoin(staff, eq(staff.id, richiesteAcquisto.richiedenteId))
+    .leftJoin(decisore, eq(decisore.id, richiesteAcquisto.decisoDaId))
+    // prima quelle ancora da chiudere, poi le più recenti
+    .orderBy(sql`${richiesteAcquisto.stato} in ('Arrivata', 'Rifiutata')`, desc(richiesteAcquisto.id))
+    .limit(200);
+  return (
+    <Tabella colonne={["Codice", "Articolo", { testo: "Quantità", n: true }, "Stato", "Richiesta da", "Note", ""]}>
+      {elenco.length === 0 && (
+        <tr>
+          <td colSpan={7} className="empty">
+            Nessuna richiesta di acquisto. Si crea dalla scheda «Giacenze magazzino».
+          </td>
+        </tr>
+      )}
+      {elenco.map((r) => (
+        <tr key={r.id}>
+          <td>
+            <b>{r.codice}</b>
+          </td>
+          <td>{r.articolo}</td>
+          <td className="n">{r.qtyArrivata != null && r.qtyArrivata !== r.qty ? `${r.qtyArrivata} di ${r.qty}` : r.qty}</td>
+          <td>
+            <Stato valore={r.stato} />
+          </td>
+          <td className="small">
+            {r.chi} · {istante(r.quando)}
+          </td>
+          <td className="small">
+            {r.nota}
+            {r.decisoDa && (
+              <div className="mut">
+                {r.stato === "Rifiutata" ? "Rifiutata" : "Approvata"} da {r.decisoDa}
+                {r.motivo && `: ${r.motivo}`}
+              </div>
+            )}
+          </td>
+          <td className="n">
+            <AzioneAcquisto id={r.id} codice={r.codice} qty={r.qty} passo={passoAcquisto(r.stato, io.ruolo)} />
+          </td>
+        </tr>
+      ))}
+    </Tabella>
+  );
+}
+
 async function Documenti() {
   const elenco = await db().select().from(ddt).orderBy(desc(ddt.id));
   return (
@@ -104,8 +228,10 @@ async function Documenti() {
 
 export default async function Inventario({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const io = await richiediPersona("/inventario");
-  const tab = (await searchParams).tab ?? "giacenze";
-  const modifica = io.ruolo !== "tec";
+  // l'Amministrazione entra in Inventario per approvare gli acquisti
+  const tab = (await searchParams).tab ?? (io.ruolo === "amm" ? "acquisti" : "giacenze");
+  // chi gestisce il magazzino è anche chi chiede gli acquisti
+  const modifica = (RUOLI_ACQUISTO.richiedi as readonly Ruolo[]).includes(io.ruolo);
   return (
     <>
       <Testata briciole="Inventario & DDT" titolo="Inventario, OCR & DDT">
@@ -146,10 +272,19 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
         voci={[
           ["giacenze", "Giacenze magazzino"],
           ["movimenti", "Movimenti"],
+          ["acquisti", "Richieste di acquisto"],
           ["ddt", "Documenti di Trasporto (DDT)"],
         ]}
       />
-      {tab === "ddt" ? <Documenti /> : tab === "movimenti" ? <Movimenti /> : <Giacenze modifica={modifica} />}
+      {tab === "ddt" ? (
+        <Documenti />
+      ) : tab === "movimenti" ? (
+        <Movimenti />
+      ) : tab === "acquisti" ? (
+        <Acquisti io={io} />
+      ) : (
+        <Giacenze modifica={modifica} />
+      )}
     </>
   );
 }

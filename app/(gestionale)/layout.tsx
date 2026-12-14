@@ -1,11 +1,11 @@
-import { and, count, desc, eq, isNull, ne, notExists } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, ne, notExists } from "drizzle-orm";
 import Link from "next/link";
 import { BottoneTema, Campanella, MenuLaterale, MenuTelefono, Ricerca, type VoceMenu } from "@/components/barra";
 import type { NomeIcona } from "@/components/icona";
 import { Avatar } from "@/components/ui";
 import { db } from "@/db";
-import { bustePaga, comunicazioni, comunicazioniLetture, notifiche, ordini, permessi, preventivi, richiesteModifica } from "@/db/schema";
-import { NOME_RUOLO, puoVedere } from "@/lib/dominio";
+import { bustePaga, comunicazioni, comunicazioniLetture, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteModifica } from "@/db/schema";
+import { NOME_RUOLO, type StatoAcquisto, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { esci } from "@/server/accesso";
@@ -34,14 +34,19 @@ async function conteggi(io: Persona): Promise<Record<string, number>> {
         n(conn.select({ n: count() }).from(preventivi).where(eq(preventivi.stato, "In approvazione CEO"))),
         n(conn.select({ n: count() }).from(richiesteModifica).where(eq(richiesteModifica.stato, "In attesa CEO"))),
       ]);
-      return { "/approvazioni": p + m, "/hr": await permessiInAttesa() };
+      return { "/approvazioni": p + m, "/hr": await permessiInAttesa(), "/inventario": await acquisti(["In attesa"]) };
     },
     comm: async () => ({}),
-    mag: async () => ({ "/ordini": await n(conn.select({ n: count() }).from(ordini).where(eq(ordini.stato, "Da preparare"))) }),
+    mag: async () => ({
+      "/ordini": await n(conn.select({ n: count() }).from(ordini).where(eq(ordini.stato, "Da preparare"))),
+      "/inventario": await acquisti(["Approvata", "Ordinata"]),
+    }),
     tec: async () => ({ "/ordini": await n(conn.select({ n: count() }).from(ordini).where(and(eq(ordini.tecnicoId, io.id), ne(ordini.stato, "Pronto / Spedito")))) }),
-    amm: async () => ({ "/hr": await permessiInAttesa() }),
+    amm: async () => ({ "/hr": await permessiInAttesa(), "/inventario": await acquisti(["In attesa"]) }),
   } satisfies Record<Persona["ruolo"], () => Promise<Record<string, number>>>;
   const permessiInAttesa = () => n(conn.select({ n: count() }).from(permessi).where(eq(permessi.stato, "In attesa")));
+  // richieste di acquisto che aspettano qualcosa da questo ruolo
+  const acquisti = (stati: StatoAcquisto[]) => n(conn.select({ n: count() }).from(richiesteAcquisto).where(inArray(richiesteAcquisto.stato, stati)));
 
   const [miei, buste, com] = await Promise.all([
     perRuolo[io.ruolo](),

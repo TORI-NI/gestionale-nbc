@@ -21,6 +21,7 @@ import {
   DIREZIONI_COMMERCIALISTA,
   FASI,
   RUOLI,
+  STATI_ACQUISTO,
   STATI_ORDINE,
   STATI_PERMESSO,
   STATI_PREVENTIVO,
@@ -42,6 +43,7 @@ export const statoPreventivo = pgEnum("stato_preventivo", STATI_PREVENTIVO);
 export const statoOrdine = pgEnum("stato_ordine", STATI_ORDINE);
 export const statoModifica = pgEnum("stato_modifica", DECISIONI_MODIFICA);
 export const statoPermesso = pgEnum("stato_permesso", STATI_PERMESSO);
+export const statoAcquisto = pgEnum("stato_acquisto", STATI_ACQUISTO);
 export const tipoEvento = pgEnum("tipo_evento", TIPI_EVENTO);
 export const corriere = pgEnum("corriere", CORRIERI);
 export const direzione = pgEnum("direzione", DIREZIONI_COMMERCIALISTA);
@@ -230,6 +232,30 @@ export const movimenti = pgTable(
   (t) => [index().on(t.articoloCodice, t.creatoIl)],
 );
 
+// Il magazzino chiede di comprare un articolo; CEO o Amministrazione approvano; all'arrivo la giacenza sale.
+export const richiesteAcquisto = pgTable(
+  "richieste_acquisto",
+  {
+    id: id(),
+    codice: text("codice").notNull().unique(),
+    articoloCodice: text("articolo_codice").notNull().references(() => articoli.codice),
+    qty: integer("qty").notNull(),
+    nota: text("nota").notNull().default(""),
+    stato: statoAcquisto("stato").notNull().default("In attesa"),
+    richiedenteId: integer("richiedente_id").notNull().references(() => staff.id),
+    decisoDaId: integer("deciso_da_id").references(() => staff.id),
+    motivo: text("motivo").notNull().default(""),
+    qtyArrivata: integer("qty_arrivata"),
+    creatoIl: creatoIl(),
+    aggiornatoIl: istante("aggiornato_il").notNull().defaultNow(),
+  },
+  (t) => [
+    index().on(t.stato),
+    check("richieste_acquisto_qty_positiva", sql`${t.qty} > 0`),
+    check("richieste_acquisto_arrivo_positivo", sql`${t.qtyArrivata} is null or ${t.qtyArrivata} > 0`),
+  ],
+);
+
 /* ---------- Calendario, HR e comunicazioni ---------- */
 
 export const eventi = pgTable(
@@ -378,6 +404,10 @@ export const ordineRigheRel = relations(ordineRighe, ({ one }) => ({
 export const richiesteModificaRel = relations(richiesteModifica, ({ one }) => ({
   ordine: one(ordini, { fields: [richiesteModifica.ordineId], references: [ordini.id] }),
   richiedente: one(staff, { fields: [richiesteModifica.richiedenteId], references: [staff.id] }),
+}));
+export const richiesteAcquistoRel = relations(richiesteAcquisto, ({ one }) => ({
+  articolo: one(articoli, { fields: [richiesteAcquisto.articoloCodice], references: [articoli.codice] }),
+  richiedente: one(staff, { fields: [richiesteAcquisto.richiedenteId], references: [staff.id] }),
 }));
 export const ddtRel = relations(ddt, ({ many }) => ({ righe: many(ddtRighe) }));
 export const ddtRigheRel = relations(ddtRighe, ({ one }) => ({
