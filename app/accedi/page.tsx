@@ -18,9 +18,9 @@ export default async function Pagina() {
     <div className="login">
       <div className="brand">
         <div className="logo" style={{ padding: 0 }}>
-          <i>NB</i>
+          <i>GT</i>
           <div>
-            NB Computers<small>Gestionale Web</small>
+            GestionaleToriniDemo<small>Gestionale Web</small>
           </div>
         </div>
         <div>

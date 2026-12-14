@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Esito } from "@/lib/esito";
 
 type Voce = { id: number; testo: string; ok: boolean };
-const EVENTO = "nbc:toast";
+const EVENTO = "gestionale:toast";
 
 export function mostra({ messaggio, ok }: Pick<Esito, "messaggio" | "ok">) {
   if (messaggio) window.dispatchEvent(new CustomEvent(EVENTO, { detail: { testo: messaggio, ok } }));

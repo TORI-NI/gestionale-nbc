@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { AZIENDA } from "@/lib/dominio";
 import { caricaBolla } from "@/server/operativo";
 import { Finestra, componi, useAzione, useChiudi } from "./azioni";
 import { Icona } from "./icona";
@@ -25,7 +26,7 @@ function Lettura() {
         <br />
         DDT N. {BOLLA.numero} del 12/12/2026
         <br />
-        Dest: NB Computers Srl
+        Dest: {AZIENDA.nome}
         <br />
         ----------------
         {BOLLA.righe.map((r) => (
