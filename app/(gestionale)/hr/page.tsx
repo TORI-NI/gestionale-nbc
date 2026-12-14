@@ -4,18 +4,19 @@ import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { CaricaBusta } from "@/components/hr";
 import { Avatar, Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { bustePaga, permessi, staff } from "@/db/schema";
+import { bustePaga, staff } from "@/db/schema";
 import { NOME_RUOLO, RUOLI } from "@/lib/dominio";
 import { euro, giorno, mese, oggi, periodo } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
+import { richiestePermesso } from "@/server/permessi";
 import { creaDipendente, decidiPermesso, impostaAttivo, inviaComunicazione, reimpostaPassword } from "@/server/aziendale";
 
 export const metadata: Metadata = { title: "HR, Buste paga & Permessi" };
 
 async function Permessi() {
-  const elenco = await db().query.permessi.findMany({ with: { persona: true }, orderBy: desc(permessi.id) });
+  const elenco = await richiestePermesso();
   return (
-    <Tabella colonne={["Dipendente", "Tipo", "Periodo", "Motivo", "Stato", ""]}>
+    <Tabella colonne={["Dipendente", "Tipo", "Periodo", "Motivo", "Stato", "Gestita da", ""]}>
       {elenco.map((p) => (
         <tr key={p.id}>
           <td>
@@ -27,6 +28,7 @@ async function Permessi() {
           <td>
             <Stato valore={p.stato} />
           </td>
+          <td className="small">{p.decisoDa ? p.decisoDa.nome : <span className="mut">—</span>}</td>
           <td className="n">
             {p.stato === "In attesa" && (
               <>

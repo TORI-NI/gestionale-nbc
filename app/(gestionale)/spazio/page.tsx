@@ -4,12 +4,13 @@ import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni
 import { ApriBusta } from "@/components/busta";
 import { Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { bustePaga, comunicazioni, comunicazioniLetture, documenti, permessi } from "@/db/schema";
+import { bustePaga, comunicazioni, comunicazioniLetture, documenti } from "@/db/schema";
 import { NOME_RUOLO, TIPI_PERMESSO } from "@/lib/dominio";
 import { euro, giorno, isoData, mese, oggi, periodo } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
 import { cambiaPassword } from "@/server/accesso";
 import { confermaLettura, richiediPermesso, salvaTelefono } from "@/server/aziendale";
+import { richiestePermesso } from "@/server/permessi";
 
 export const metadata: Metadata = { title: "Il mio spazio" };
 
@@ -18,7 +19,7 @@ export default async function Spazio({ searchParams }: { searchParams: Promise<{
   const tab = (await searchParams).tab ?? "profilo";
   const [buste, richieste, avvisi, documentiAziendali] = await Promise.all([
     db().select().from(bustePaga).where(eq(bustePaga.staffId, io.id)).orderBy(desc(bustePaga.mese)),
-    db().select().from(permessi).where(eq(permessi.staffId, io.id)).orderBy(desc(permessi.id)),
+    richiestePermesso(io.id),
     db().query.comunicazioni.findMany({ with: { autore: { columns: { nome: true, ruolo: true } }, letture: { where: eq(comunicazioniLetture.staffId, io.id) } }, orderBy: [desc(comunicazioni.creatoIl), desc(comunicazioni.id)] }),
     db().select().from(documenti).orderBy(documenti.id),
   ]);
@@ -91,10 +92,10 @@ export default async function Spazio({ searchParams }: { searchParams: Promise<{
           </div>
         </div>
       ) : tab === "permessi" ? (
-        <Tabella colonne={["Tipo", "Periodo", "Motivo", "Stato"]}>
+        <Tabella colonne={["Tipo", "Periodo", "Motivo", "Stato", "Gestita da"]}>
           {richieste.length === 0 && (
             <tr>
-              <td colSpan={4} className="empty">
+              <td colSpan={5} className="empty">
                 Non hai ancora inviato richieste.
               </td>
             </tr>
@@ -109,6 +110,7 @@ export default async function Spazio({ searchParams }: { searchParams: Promise<{
               <td>
                 <Stato valore={p.stato} />
               </td>
+              <td className="small">{p.decisoDa ? p.decisoDa.nome : <span className="mut">—</span>}</td>
             </tr>
           ))}
         </Tabella>
