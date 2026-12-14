@@ -1,0 +1,110 @@
+// Vocabolario e regole dell'azienda. Nessuna dipendenza: usato da schema, server e interfaccia.
+
+export const RUOLI = ["ceo", "comm", "mag", "tec", "amm"] as const;
+export type Ruolo = (typeof RUOLI)[number];
+
+export const NOME_RUOLO: Record<Ruolo, string> = {
+  ceo: "CEO · Validatore finale",
+  comm: "Commerciale",
+  mag: "Magazziniere",
+  tec: "Tecnico",
+  amm: "Amministrazione",
+};
+
+export const TIPI_CLIENTE = ["Azienda", "Privato"] as const;
+export const TIPI_ARTICOLO = ["Componente", "Periferica", "Software", "Servizio"] as const;
+export const TIPI_EVENTO = ["Appuntamento", "Installazione", "Consegna", "Amministrazione"] as const;
+export const TIPI_PERMESSO = ["Permesso (2 ore)", "Permesso (4 ore)", "Ferie (1 giorno)", "Ferie (più giorni)"] as const;
+export const CORRIERI = ["BRT", "DHL", "GLS", "UPS", "Ritiro in sede"] as const;
+export const DIREZIONI_COMMERCIALISTA = ["Inviato", "Ricevuto"] as const;
+
+export const FASI = [
+  { id: "contatto", nome: "Primo contatto" },
+  { id: "valutazione", nome: "Analisi setup" },
+  { id: "preventivo", nome: "Preventivo inviato" },
+  { id: "vinta", nome: "Vinta" },
+  { id: "persa", nome: "Persa" },
+] as const;
+
+export const STATI_PREVENTIVO = ["Bozza", "In approvazione CEO", "Approvato", "Inviato", "Accettato", "Rifiutato"] as const;
+export type StatoPreventivo = (typeof STATI_PREVENTIVO)[number];
+
+export const STATI_ORDINE = ["Da preparare", "Assegnato al tecnico", "In assemblaggio", "Test & collaudo", "Pronto / Spedito"] as const;
+export type StatoOrdine = (typeof STATI_ORDINE)[number];
+
+export const STATI_PERMESSO = ["In attesa", "Approvato", "Rifiutato"] as const;
+export const DECISIONI_MODIFICA = ["In attesa CEO", "Approvata", "Rifiutata"] as const;
+
+export const AZIENDA = {
+  nome: "NB Computers S.r.l.",
+  indirizzo: "Via Pratese 210, 50145 Firenze",
+  piva: "07231180485",
+};
+
+/** Oltre questa percentuale di sconto il preventivo passa dal CEO. */
+export const SOGLIA_SCONTO = 8;
+export const ALIQUOTA_IVA = 0.22;
+
+/* ---------- Permessi per sezione ---------- */
+
+export const SEZIONI = {
+  "/approvazioni": ["ceo"],
+  "/clienti": ["ceo", "comm"],
+  "/trattative": ["ceo", "comm"],
+  "/preventivi": ["ceo", "comm", "tec"],
+  "/calendario": RUOLI,
+  "/ordini": ["ceo", "comm", "mag", "tec"],
+  "/inventario": ["ceo", "mag", "tec"],
+  "/hr": ["ceo", "amm"],
+  "/commercialista": ["ceo", "amm"],
+  "/spazio": RUOLI,
+} as const satisfies Record<string, readonly Ruolo[]>;
+export type Sezione = keyof typeof SEZIONI;
+
+export function puoVedere(ruolo: Ruolo, href: string): boolean {
+  const radice = "/" + (href.split(/[/?#]/)[1] ?? "");
+  if (radice === "/") return true;
+  const ammessi: readonly Ruolo[] | undefined = SEZIONI[radice as Sezione];
+  return ammessi?.includes(ruolo) ?? false;
+}
+
+/* ---------- Calcoli preventivo ---------- */
+
+const centesimi = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export type RigaPrezzo = { prezzo: number; costo: number; qty: number; sconto: number };
+
+export const subtotale = (r: RigaPrezzo) => centesimi(r.prezzo * r.qty * (1 - r.sconto / 100));
+
+export function totali(righe: RigaPrezzo[]) {
+  const netto = centesimi(righe.reduce((s, r) => s + subtotale(r), 0));
+  const costo = centesimi(righe.reduce((s, r) => s + r.costo * r.qty, 0));
+  const iva = centesimi(netto * ALIQUOTA_IVA);
+  return {
+    netto,
+    iva,
+    totale: centesimi(netto + iva),
+    margine: netto > 0 ? ((netto - costo) / netto) * 100 : 0,
+    scontoMassimo: Math.max(0, ...righe.map((r) => r.sconto)),
+  };
+}
+
+/* ---------- Colori dei tag ---------- */
+
+export type Colore = "amb" | "grn" | "red" | "blu" | "vio" | "gry";
+
+const COLORE_STATO: Record<string, Colore> = {
+  Bozza: "gry",
+  "In approvazione CEO": "amb",
+  Approvato: "grn",
+  Inviato: "vio",
+  Accettato: "grn",
+  Rifiutato: "red",
+  "Da preparare": "amb",
+  "Assegnato al tecnico": "blu",
+  "In assemblaggio": "vio",
+  "Test & collaudo": "vio",
+  "Pronto / Spedito": "grn",
+  "In attesa": "amb",
+};
+export const coloreStato = (stato: string): Colore => COLORE_STATO[stato] ?? "gry";

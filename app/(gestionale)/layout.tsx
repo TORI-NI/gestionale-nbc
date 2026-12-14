@@ -1,0 +1,113 @@
+import { and, count, desc, eq, isNull, ne, notExists } from "drizzle-orm";
+import Link from "next/link";
+import { BottoneTema, Campanella, MenuLaterale, MenuTelefono, Ricerca, type VoceMenu } from "@/components/barra";
+import type { NomeIcona } from "@/components/icona";
+import { Avatar } from "@/components/ui";
+import { db } from "@/db";
+import { bustePaga, comunicazioni, comunicazioniLetture, notifiche, ordini, permessi, preventivi, richiesteModifica } from "@/db/schema";
+import { NOME_RUOLO, puoVedere } from "@/lib/dominio";
+import { istante } from "@/lib/formato";
+import { type Persona, richiediPersona } from "@/lib/sessione";
+import { esci } from "@/server/accesso";
+
+const MENU: [href: string, nome: string, icona: NomeIcona, sezione: string][] = [
+  ["/", "Panoramica", "dash", ""],
+  ["/approvazioni", "Validazioni CEO", "approvazioni", ""],
+  ["/clienti", "Clienti", "clienti", "Commerciale"],
+  ["/trattative", "Trattative", "trattative", "Commerciale"],
+  ["/preventivi", "Preventivi", "preventivi", "Commerciale"],
+  ["/calendario", "Calendario condiviso", "calendario", "Commerciale"],
+  ["/ordini", "Ordini & Assemblaggio", "ordini", "Operativo & Officina"],
+  ["/inventario", "Inventario & DDT", "inventario", "Operativo & Officina"],
+  ["/hr", "HR, Buste paga & Permessi", "hr", "Amministrazione & HR"],
+  ["/commercialista", "Commercialista esterno", "commercialista", "Amministrazione & HR"],
+  ["/spazio", "Il mio spazio", "spazio", "Area Personale"],
+];
+
+/** Numeri accanto alle voci del menu: cose che aspettano questa persona. */
+async function conteggi(io: Persona): Promise<Record<string, number>> {
+  const conn = db();
+  const n = (q: Promise<{ n: number }[]>) => q.then(([r]) => r.n);
+  const perRuolo = {
+    ceo: async () => {
+      const [p, m] = await Promise.all([
+        n(conn.select({ n: count() }).from(preventivi).where(eq(preventivi.stato, "In approvazione CEO"))),
+        n(conn.select({ n: count() }).from(richiesteModifica).where(eq(richiesteModifica.stato, "In attesa CEO"))),
+      ]);
+      return { "/approvazioni": p + m, "/hr": await permessiInAttesa() };
+    },
+    comm: async () => ({}),
+    mag: async () => ({ "/ordini": await n(conn.select({ n: count() }).from(ordini).where(eq(ordini.stato, "Da preparare"))) }),
+    tec: async () => ({ "/ordini": await n(conn.select({ n: count() }).from(ordini).where(and(eq(ordini.tecnicoId, io.id), ne(ordini.stato, "Pronto / Spedito")))) }),
+    amm: async () => ({ "/hr": await permessiInAttesa() }),
+  } satisfies Record<Persona["ruolo"], () => Promise<Record<string, number>>>;
+  const permessiInAttesa = () => n(conn.select({ n: count() }).from(permessi).where(eq(permessi.stato, "In attesa")));
+
+  const [miei, buste, com] = await Promise.all([
+    perRuolo[io.ruolo](),
+    n(conn.select({ n: count() }).from(bustePaga).where(and(eq(bustePaga.staffId, io.id), isNull(bustePaga.lettaIl)))),
+    n(
+      conn
+        .select({ n: count() })
+        .from(comunicazioni)
+        .where(
+          notExists(
+            conn
+              .select()
+              .from(comunicazioniLetture)
+              .where(and(eq(comunicazioniLetture.comunicazioneId, comunicazioni.id), eq(comunicazioniLetture.staffId, io.id))),
+          ),
+        ),
+    ),
+  ]);
+  return { ...miei, "/spazio": buste + com };
+}
+
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  const io = await richiediPersona();
+  const [numeri, avvisi] = await Promise.all([
+    conteggi(io),
+    db().select().from(notifiche).where(eq(notifiche.staffId, io.id)).orderBy(desc(notifiche.creatoIl), desc(notifiche.id)).limit(20),
+  ]);
+  const voci: VoceMenu[] = MENU.filter(([href]) => puoVedere(io.ruolo, href)).map(([href, nome, icona, sezione]) => ({ href, nome, icona, sezione, conta: numeri[href] ?? 0 }));
+
+  return (
+    <>
+      <div className="app">
+        <nav className="side" aria-label="Menu principale">
+          <Link className="logo" href="/">
+            <i>NB</i>
+            <div>
+              NB Computers<small>Gestionale Setup &amp; Hardware</small>
+            </div>
+          </Link>
+          <MenuLaterale voci={voci} />
+          <div className="foot">
+            <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
+              <Avatar persona={io} />
+              <div style={{ overflow: "hidden" }}>
+                <div style={{ fontWeight: 700, color: "#fff" }}>{io.nome}</div>
+                <div style={{ fontSize: 11, color: "#9ab3d1" }}>{NOME_RUOLO[io.ruolo]}</div>
+              </div>
+            </div>
+          </div>
+        </nav>
+        <div>
+          <header className="top">
+            <Ricerca />
+            <div className="sp" />
+            <BottoneTema />
+            <Campanella notifiche={avvisi.map((a) => ({ id: a.id, testo: a.testo, href: a.href, quando: istante(a.creatoIl), nuova: !a.lettaIl }))} />
+            <form action={esci}>
+              <button type="submit" className="btn">
+                Esci
+              </button>
+            </form>
+          </header>
+          <main className="main">{children}</main>
+        </div>
+      </div>
+      <MenuTelefono voci={voci} />
+    </>
+  );
+}

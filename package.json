@@ -1,0 +1,47 @@
+{
+  "name": "gestionale-nbc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev --port 3000",
+    "build": "vite build",
+    "start": "vite preview --port 3000",
+    "deploy": "vite build && cf deploy --prebuilt",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config vitest.config.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:account": "tsx scripts/account-demo.ts"
+  },
+  "dependencies": {
+    "@neon/auth": "^0.8.2",
+    "@vinext/cloudflare": "^1.5.1",
+    "drizzle-orm": "^0.45.4",
+    "next": "16.5.1",
+    "pg": "^8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-server-dom-webpack": "^19.3.1",
+    "server-only": "^0.0.1",
+    "vinext": "^1.4.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.3",
+    "@neon/config": "^1.14.20",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-rsc": "^0.5.41",
+    "cf": "^1.1.0",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
+    "typescript": "^5",
+    "vite": "^8.3.0",
+    "vitest": "^5.1.2"
+  }
+}

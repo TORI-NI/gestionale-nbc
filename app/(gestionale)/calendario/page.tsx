@@ -1,0 +1,97 @@
+import { and, between, eq, gte, lte } from "drizzle-orm";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { FinestraModulo } from "@/components/azioni";
+import { Campo, Scelta, Tag, Testata } from "@/components/ui";
+import { db } from "@/db";
+import { eventi, permessi } from "@/db/schema";
+import { TIPI_EVENTO } from "@/lib/dominio";
+import { aggiungiGiorni, giorno, giornoSettimana, lunedi, oggi, periodo } from "@/lib/formato";
+import { richiediPersona } from "@/lib/sessione";
+import { creaEvento } from "@/server/aziendale";
+
+export const metadata: Metadata = { title: "Calendario condiviso" };
+
+export default async function Calendario({ searchParams }: { searchParams: Promise<{ dal?: string }> }) {
+  await richiediPersona("/calendario");
+  const { dal } = await searchParams;
+  const valida = dal && /^\d{4}-\d{2}-\d{2}$/.test(dal) && !Number.isNaN(Date.parse(dal));
+  const inizio = lunedi(valida ? dal : oggi());
+  const giorni = Array.from({ length: 7 }, (_, i) => aggiungiGiorni(inizio, i));
+  const fine = giorni[6];
+
+  const [impegni, assenze] = await Promise.all([
+    db().query.eventi.findMany({ where: between(eventi.data, inizio, fine), with: { persona: true, cliente: true }, orderBy: [eventi.data, eventi.ora] }),
+    db().query.permessi.findMany({ where: and(eq(permessi.stato, "Approvato"), lte(permessi.dal, fine), gte(permessi.al, inizio)), with: { persona: true } }),
+  ]);
+
+  return (
+    <>
+      <Testata briciole="Calendario condiviso" titolo="Calendario condiviso" sotto="Appuntamenti, installazioni e ferie/permessi approvati dall'Amministrazione">
+        <FinestraModulo titolo="Nuovo evento" bottone="+ Nuovo evento" classe="btn pri" azione={creaEvento} invia="Salva">
+          <div className="grid g2">
+            <Campo etichetta="Titolo *">
+              <input className="in" name="titolo" required placeholder="Es. Consegna setup" />
+            </Campo>
+            <Campo etichetta="Tipo">
+              <Scelta name="tipo" voci={TIPI_EVENTO} />
+            </Campo>
+            <Campo etichetta="Data">
+              <input className="in" type="date" name="data" required defaultValue={oggi()} />
+            </Campo>
+            <Campo etichetta="Ora">
+              <input className="in" type="time" name="ora" required defaultValue="14:30" />
+            </Campo>
+          </div>
+        </FinestraModulo>
+      </Testata>
+      <div className="row" style={{ marginBottom: 14 }}>
+        <Link className="btn sm" href={`/calendario?dal=${aggiungiGiorni(inizio, -7)}`} aria-label="Settimana precedente">
+          ←
+        </Link>
+        <Link className="btn sm" href="/calendario">
+          Questa settimana
+        </Link>
+        <Link className="btn sm" href={`/calendario?dal=${aggiungiGiorni(inizio, 7)}`} aria-label="Settimana successiva">
+          →
+        </Link>
+        <b>{periodo(inizio, fine)}</b>
+      </div>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))" }}>
+        {giorni.map((g) => {
+          const qui = impegni.filter((e) => e.data === g);
+          const assenti = assenze.filter((p) => g >= p.dal && g <= p.al);
+          return (
+            <div key={g} className={`card giorno ${g === oggi() ? "oggi" : ""}`}>
+              <div className="row" style={{ marginBottom: 8 }}>
+                <b>
+                  {giornoSettimana(g)} {giorno(g)}
+                </b>
+                {g === oggi() && <Tag colore="blu">Oggi</Tag>}
+              </div>
+              {assenti.map((a) => (
+                <div key={a.id} className="alert a-amb" style={{ padding: "5px 8px", marginBottom: 6, fontSize: 11.5 }}>
+                  <span>
+                    Assente: <b>{a.persona.nome}</b> ({a.tipo})
+                  </span>
+                </div>
+              ))}
+              {qui.map((e) => (
+                <div key={e.id} className="evento">
+                  <div className="small">
+                    <b>{e.ora.slice(0, 5)}</b> {e.titolo}
+                  </div>
+                  <div className="small mut">
+                    {e.persona.nome}
+                    {e.cliente && ` · ${e.cliente.nome}`}
+                  </div>
+                </div>
+              ))}
+              {qui.length === 0 && assenti.length === 0 && <div className="small mut">Nessun impegno</div>}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}

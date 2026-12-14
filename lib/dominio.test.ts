@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { puoVedere, subtotale, totali } from "./dominio";
+
+const riga = (prezzo: number, costo: number, qty: number, sconto: number) => ({ prezzo, costo, qty, sconto });
+
+describe("totali", () => {
+  it("applica sconto, IVA e margine", () => {
+    const t = totali([riga(100, 60, 2, 10), riga(50, 50, 1, 0)]);
+    expect(t.netto).toBe(230);
+    expect(t.iva).toBeCloseTo(50.6);
+    expect(t.totale).toBeCloseTo(280.6);
+    expect(t.margine).toBeCloseTo((60 / 230) * 100);
+    expect(t.scontoMassimo).toBe(10);
+  });
+  it("le righe arrotondate sommano al totale mostrato", () => {
+    const righe = [riga(33.33, 10, 1, 7.5), riga(19.99, 10, 3, 2.5), riga(0.05, 0, 1, 50)];
+    const somma = righe.reduce((s, r) => s + Math.round(subtotale(r) * 100), 0) / 100;
+    expect(totali(righe).netto).toBeCloseTo(somma, 10);
+  });
+  it("regge un preventivo vuoto", () => {
+    expect(totali([])).toMatchObject({ netto: 0, iva: 0, totale: 0, margine: 0, scontoMassimo: 0 });
+  });
+});
+
+describe("puoVedere", () => {
+  it("segue la sezione anche nelle sottopagine", () => {
+    expect(puoVedere("mag", "/clienti/CL-00101")).toBe(false);
+    expect(puoVedere("comm", "/clienti/CL-00101")).toBe(true);
+    expect(puoVedere("tec", "/hr?tab=buste")).toBe(false);
+    expect(puoVedere("amm", "/")).toBe(true);
+  });
+  it("nega ciò che non conosce", () => expect(puoVedere("ceo", "/altro")).toBe(false));
+});
