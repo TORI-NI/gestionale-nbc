@@ -34,7 +34,10 @@ async function preleva(tx: Tx, io: Persona, o: Ordine) {
     .for("update", { of: articoli });
   const mancanti = righe.filter((r) => r.disponibili < r.qty);
   if (mancanti.length) {
-    throw new Avviso("Giacenza insufficiente: " + mancanti.map((r) => `${r.nome} (servono ${r.qty}, disponibili ${r.disponibili})`).join(", "));
+    const elenco = mancanti.map((r) => `${r.nome} (servono ${r.qty}, disponibili ${r.disponibili})`).join(", ");
+    throw new Avviso(`Giacenza insufficiente: ${elenco}`, [
+      { a: { ruoli: ["comm", "ceo"] }, testo: `${o.codice} bloccato, mancano pezzi: ${elenco}`, href: `/ordini/${o.codice}`, unaVolta: true },
+    ]);
   }
   for (const r of righe) await muovi(tx, io, r.codice, -r.qty, `Prelievo per ${o.codice}`, o.id);
   await tx.update(ordini).set({ prelevatoIl: new Date() }).where(eq(ordini.id, o.id));
