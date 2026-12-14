@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 import { FASI, type Ruolo } from "@/lib/dominio";
 import { euro, giorno } from "@/lib/formato";
@@ -10,6 +11,7 @@ import { Avatar } from "./ui";
 type Scheda = { id: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
 
 export function Kanban({ schede }: { schede: Scheda[] }) {
+  const router = useRouter();
   const [, avvia] = useTransition();
   const [sopra, setSopra] = useState<string | null>(null);
   // la scheda si sposta subito; se il server rifiuta, torna da sola al suo posto
@@ -19,7 +21,9 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
     if (viste.find((s) => s.id === id)?.fase === fase) return;
     avvia(async () => {
       sposta({ id, fase });
-      mostra(await spostaTrattativa(componi({ id, fase })).catch(() => ({ ok: false, messaggio: "Connessione interrotta. Controlla la rete e riprova." })));
+      const esito = await spostaTrattativa(componi({ id, fase })).catch(() => ({ ok: false, messaggio: "Connessione interrotta. Controlla la rete e riprova." }));
+      mostra(esito);
+      if (esito.ok) router.refresh();
     });
   };
 
