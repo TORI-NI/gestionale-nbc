@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gte, lt, lte } from "drizzle-orm";
 import type { Metadata } from "next";
 import { Pulsante } from "@/components/azioni";
 import { CaricaBusta } from "@/components/hr";
-import { Icona } from "@/components/icona";
+import { ScaricaPacchetto } from "@/components/pacchetto";
 import { Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { commercialistaLog, ddt, permessi, staff } from "@/db/schema";
@@ -25,12 +25,7 @@ export default async function Commercialista() {
   return (
     <>
       <Testata briciole="Amministrazione › Commercialista esterno" titolo="Area Commercialista Esterno">
-        <a className="btn" href={`/commercialista/pacchetto?mese=${corrente}&formato=json`}>
-          <Icona nome="dl" /> Pacchetto .JSON
-        </a>
-        <a className="btn pri" href={`/commercialista/pacchetto?mese=${corrente}&formato=csv`}>
-          <Icona nome="dl" /> Permessi e ferie .CSV
-        </a>
+        <ScaricaPacchetto mese={corrente} />
       </Testata>
       <div className="alert a-blu">
         <span>
