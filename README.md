@@ -1,45 +1,150 @@
 # GestionaleToriniDemo
 
-Gestionale web per preventivi, officina, magazzino, HR e documenti. Next.js 16 su Cloudflare Workers (tramite [vinext](https://github.com/cloudflare/vinext)), database e accessi su Neon.
+GestionaleToriniDemo è un gestionale web dimostrativo per una piccola azienda che vende e assembla computer. Riunisce in un solo flusso clienti, trattative, preventivi, approvazioni, ordini, magazzino, spedizioni e attività del personale.
 
-Online: <https://gestionaletorinidemo.deadmedia.store>
+La demo rende visibile come questi ruoli possano collaborare senza passare continuamente tra fogli di calcolo e conversazioni separate: ogni fase aggiorna lo stato condiviso, conserva una cronologia e avvisa chi deve agire dopo. L’azienda, le persone e i dati di esempio sono inventati; il dominio `.example` è usato intenzionalmente nei record demo.
 
-Azienda, persone e dati caricati sono **inventati**. La demo statica originale è in [`demo/index.html`](demo/index.html).
+Demo online: <https://gestionaletorinidemo.deadmedia.store>
 
-## Ruoli
+Demo statica originale: [`demo/index.html`](demo/index.html)
 
-| Ruolo | Vede e fa |
-| --- | --- |
-| CEO | Tutto. Approva sconti oltre l'8%, modifiche tecniche, permessi. |
-| Commerciale | Clienti, trattative, preventivi. Consulta gli ordini. |
-| Magazziniere | Assegna gli ordini (e scarica i pezzi), inventario, DDT, spedizioni. |
-| Tecnico | Solo gli ordini assegnati a sé: stato, seriali, note, richieste di modifica. |
-| Amministrazione | Permessi, buste paga, account dei dipendenti, commercialista. |
+## Perché esiste
 
-Tutti hanno calendario e «Il mio spazio». I permessi si controllano sul server, in ogni pagina e in ogni azione: regole in `lib/dominio.ts` e `server/`.
+Il caso d’uso è una vendita che diventa lavoro operativo. Un Commerciale registra un cliente e segue l’opportunità; prepara un preventivo usando il catalogo e i prezzi; il CEO interviene quando lo sconto supera la soglia; dopo l’accettazione il Magazziniere prepara e assegna l’ordine; il Tecnico assembla e collauda; infine il Magazziniere emette il DDT e registra il corriere. HR e Amministrazione gestiscono nel frattempo assenze, comunicazioni, account e documenti di supporto.
+
+Il prodotto serve a mantenere un’unica vista di quel percorso e a chiarire responsabilità e passaggi. Le approvazioni e le transizioni di stato sono nel gestionale, invece che affidate alla memoria dei singoli. La cronologia mostra cosa è successo; le notifiche indicano chi deve intervenire; il magazzino impedisce di impegnare pezzi che non sono disponibili.
+
+È una demo e non un ERP completo: alcune azioni rappresentano o registrano operazioni che avvengono fuori dall’app. Le limitazioni sono elencate in [Cosa è simulato](#cosa-è-simulato).
+
+## Come funziona il flusso
+
+1. **Clienti e trattative.** Il Commerciale crea l’anagrafica del cliente e segue l’opportunità attraverso contatto, valutazione, preventivo, vinta o persa. Note e attività compaiono nella cronologia del cliente.
+2. **Preventivi e approvazioni.** Il Commerciale compone il preventivo dal catalogo, aggiorna quantità e sconti e ne controlla totali, IVA e margine. Prezzo, costo e descrizione vengono copiati nelle righe del preventivo: un successivo aggiornamento del listino non cambia le proposte già create. Uno sconto massimo superiore all’8% richiede approvazione CEO. Il preventivo approvato è stampabile in PDF; l’invio al cliente è manuale e poi si registra nell’app.
+3. **Accettazione e ordine.** Quando il cliente accetta, il Commerciale registra l’accettazione. In una transazione viene creato un solo ordine collegato al preventivo e ne vengono copiate le righe. Il Magazziniere riceve una notifica.
+4. **Preparazione e officina.** Il Magazziniere assegna l’ordine a un Tecnico. Al primo passaggio fuori da “Da preparare” i componenti vengono prelevati una sola volta: se le quantità non bastano, l’intera operazione viene annullata e vengono avvisati Commerciale e CEO. Il Tecnico assegnato aggiorna stato, componenti, seriali e note. Una modifica tecnica passa al CEO per la decisione.
+5. **DDT e spedizione.** Il Magazziniere genera il DDT stampabile, registra corriere e tracking oppure il ritiro in sede. La testata del DDT conserva i dati del destinatario al momento dell’emissione. I corrieri sono valori descrittivi: il gestionale non prenota ritiri né interroga i sistemi dei corrieri.
+6. **Magazzino e acquisti.** I movimenti di carico e scarico sono registrati con quantità, causale, data e persona. La giacenza non può diventare negativa. Sotto soglia, Commerciale e CEO ricevono una notifica; il Magazziniere (o CEO) può avviare una richiesta di acquisto, che segue gli stati in attesa, approvata, ordinata, arrivata o rifiutata. Il carico dell’arrivo incrementa la giacenza. Inventario fisico e scansione di EAN supportano il controllo e la ricerca degli articoli; un lettore USB compatibile con input da tastiera può inserire il codice direttamente nel campo.
+7. **Attività aziendali.** Il Calendario è condiviso; le richieste di assenza arrivano ad Amministrazione; buste paga e comunicazioni sono consultabili nello spazio personale. Amministrazione e CEO possono scaricare un pacchetto mensile CSV o JSON con assenze approvate e DDT per lo Studio. Il registro attività permette a CEO e Amministrazione di filtrare le operazioni registrate per persona, azione e periodo.
+
+## Ruoli e collaborazione
+
+Le sezioni sono filtrate per ruolo e ogni azione che modifica dati verifica di nuovo l’utente e il ruolo sul server. Il menu dell’interfaccia non è considerato un confine di sicurezza. Un Tecnico vede in dettaglio gli ordini assegnati a lui; ogni operazione sull’ordine ricontrolla l’assegnazione.
+
+| Ruolo | Accesso e responsabilità | Passaggi con gli altri |
+| --- | --- | --- |
+| **CEO** | Accesso trasversale. Approva preventivi con sconto oltre l’8%, decide richieste di modifica tecnica e di acquisto; può operare nei flussi di magazzino e HR e consultare il registro attività. | Riceve richieste che superano le soglie o necessitano una decisione; restituisce l’esito al responsabile tramite notifica e cronologia. |
+| **Commerciale** | Clienti, trattative e preventivi; consulta gli ordini. Registra accettazione del cliente e segue la trattativa fino alla conversione in ordine. | Invia al CEO gli sconti fuori soglia; riceve avvisi su ordini bloccati per indisponibilità e articoli sotto scorta. |
+| **Magazziniere** | Inventario, richieste di acquisto, assegnazione degli ordini, prelievi, DDT e spedizioni. | Assegna il lavoro al Tecnico e riceve l’avviso quando il collaudo è concluso; acquisti richiedono approvazione CEO o Amministrazione. |
+| **Tecnico** | Lavora sugli ordini assegnati: avanza gli stati, annota dettagli tecnici e seriali e segnala modifiche. Può consultare preventivi e inventario, senza gestire clienti o giacenze. | Segnala al CEO le modifiche richieste; il Magazziniere riceve la conclusione e prepara la spedizione. |
+| **Amministrazione** | HR, permessi, buste paga, account del personale, area commercialista, approvazione degli acquisti e registro attività. | Decide le richieste di assenza e acquisto, pubblica comunicazioni e prepara il pacchetto per lo Studio. |
+
+Tutti i ruoli hanno Calendario e “Il mio spazio”. I permessi esatti per sezione e le regole del flusso acquisti sono definiti in [`lib/dominio.ts`](lib/dominio.ts); controlli e azioni server sono in `server/`.
+
+### Regole operative e motivazioni
+
+- **Controlli sul server a ogni richiesta.** Il ruolo e lo stato attivo vengono letti dalla tabella `staff` quando si autentica una richiesta. In questo modo la disattivazione di una persona ha effetto immediato e una chiamata diretta a un’azione non può basarsi soltanto sul menu mostrato nel browser.
+- **Account separati dai ruoli aziendali.** Neon Auth conserva identità e sessioni; `staff` contiene ruolo e dati HR. Nessun dipendente è amministratore Neon: un account di servizio gestisce creazione, blocco e reset degli account dopo i controlli dell’app. Questo evita di delegare a un utente un accesso che aggirerebbe le autorizzazioni applicative.
+- **Scritture atomiche.** Le azioni applicative validano gli input con Zod e svolgono aggiornamenti collegati in transazioni PostgreSQL. Se un controllo fallisce, per esempio manca stock, ordine, movimenti e notifiche della transazione non vengono salvati a metà.
+- **Stati e numeri coerenti.** Stati e categorie condivisi sono enum PostgreSQL. I codici progressivi usano `contatori` dentro la transazione: un’operazione annullata non consuma il numero. Vincoli univoci impediscono, tra l’altro, di convertire due volte lo stesso preventivo in ordine.
+- **Storico e notifiche interne.** Passaggi significativi sono annotati in `storico`; le notifiche in-app indicano destinatario e collegamento all’azione. Gli avvisi di sotto scorta sono inviati al momento in cui la giacenza attraversa la soglia, evitando un messaggio per ogni movimento successivo.
+- **Registro attività.** Le azioni concluse salvano un riepilogo, il nome e il ruolo di chi le ha eseguite. Il registro non copia password o dati dei moduli e raccoglie operazioni solo da quando è stato attivato: non ricostruisce il passato.
+- **Snapshot dei documenti commerciali.** Le righe di preventivo e l’intestazione del DDT conservano i dati usati quando sono stati creati. Così un cambio di listino o di anagrafica non riscrive retroattivamente un documento già preparato.
+
+## Integrazioni e architettura
+
+- **Neon PostgreSQL** ospita il database dell’app. Il branch `dev` è usato per lo sviluppo e `main` per l’ambiente online.
+- **Neon Auth** gestisce accesso email/password, sessioni e operazioni sugli account tramite account di servizio. Il ruolo e l’abilitazione effettivi vengono dal database applicativo, non dal ruolo tecnico di Neon.
+- **Cloudflare Workers** ospita l’app pubblicata. **Hyperdrive** gestisce il pool di connessioni verso Neon nel Worker; in locale l’app si connette direttamente usando `DATABASE_URL`.
+- **Vinext, Vite e React** eseguono l’applicazione con API e convenzioni Next.js. **Drizzle ORM** descrive lo schema e accede a PostgreSQL; **Drizzle Kit** genera e applica le migrazioni.
+- **Zod** valida i dati in ingresso alle azioni server; **Vitest** e **PGlite** sono usati dai test presenti nel repository.
+- **Nessun provider email, OCR, corriere, paghe o archiviazione documentale esterno** è collegato attualmente. PDF e pacchetti per lo Studio sono generati dall’app; l’invio o la conservazione dei file può richiedere operazioni esterne.
+- Il lettore barcode usa il comportamento da tastiera di un lettore USB e i codici EAN-8/EAN-13 salvati nel catalogo; non c’è un SDK o servizio di scansione esterno.
+
+## Database: tabelle e relazioni
+
+Lo schema applicativo è in [`db/schema.ts`](db/schema.ts); le migrazioni SQL sono in [`db/migrazioni/`](db/migrazioni/). Neon Auth ha inoltre il proprio schema gestito dal servizio: non è modificato dalle migrazioni dell’app.
+
+```mermaid
+erDiagram
+  STAFF ||--o{ TRATTATIVE : segue
+  CLIENTI ||--o{ TRATTATIVE : ha
+  CLIENTI ||--o{ PREVENTIVI : riceve
+  STAFF ||--o{ PREVENTIVI : prepara
+  PREVENTIVI ||--o{ PREVENTIVO_RIGHE : contiene
+  ARTICOLI ||--o{ PREVENTIVO_RIGHE : quotato
+  PREVENTIVI o|--o| ORDINI : converte
+  CLIENTI ||--o{ ORDINI : acquista
+  STAFF o|--o{ ORDINI : assegnato
+  ORDINI ||--o{ ORDINE_RIGHE : contiene
+  ARTICOLI ||--o{ ORDINE_RIGHE : prelevato
+  ORDINI o|--o| DDT : documenta
+  DDT ||--o{ DDT_RIGHE : contiene
+  ARTICOLI ||--o{ MOVIMENTI_MAGAZZINO : registra
+  STAFF ||--o{ MOVIMENTI_MAGAZZINO : esegue
+  ARTICOLI ||--o{ RICHIESTE_ACQUISTO : richiesto
+  STAFF ||--o{ RICHIESTE_ACQUISTO : richiede_o_decide
+  ORDINI ||--o{ RICHIESTE_MODIFICA : modifica
+  STAFF ||--o{ RICHIESTE_MODIFICA : richiede
+  STAFF ||--o{ EVENTI : calendario
+  CLIENTI o|--o{ EVENTI : associato
+  STAFF ||--o{ PERMESSI : richiede
+  STAFF ||--o{ BUSTE_PAGA : riceve
+  STAFF ||--o{ COMUNICAZIONI : scrive
+  COMUNICAZIONI ||--o{ COMUNICAZIONI_LETTURE : letture
+  STAFF ||--o{ COMUNICAZIONI_LETTURE : legge
+  STAFF ||--o{ NOTIFICHE : riceve
+  STAFF ||--o{ LOG_ATTIVITA : esegue
+```
+
+| Area | Tabelle | Relazioni principali |
+| --- | --- | --- |
+| Persone e accesso | `staff` | Associa una persona aziendale all’ID utente Neon Auth; è il riferimento per responsabili, tecnici, richiedenti e destinatari. |
+| Vendite | `clienti`, `trattative`, `preventivi`, `preventivo_righe` | Cliente → trattative e preventivi; responsabile → trattativa/preventivo; preventivo → righe → articoli. Il preventivo può generare al massimo un ordine. |
+| Ordini e spedizioni | `ordini`, `ordine_righe`, `richieste_modifica`, `ddt`, `ddt_righe` | Ordine → righe e richieste di modifica; ordine può collegarsi a un Tecnico, a un preventivo e a un DDT. DDT → righe. |
+| Catalogo e magazzino | `articoli`, `movimenti_magazzino`, `richieste_acquisto` | Gli articoli hanno categoria, codice EAN facoltativo e stato attivo; disattivare un articolo lo nasconde da inventario e nuovi preventivi senza cancellare i legami storici. Ogni movimento e richiesta si riferisce a un articolo e a una persona; i movimenti possono riferirsi anche a un ordine. La quantità corrente è su `articoli.qty`, i cambiamenti sono in `movimenti_magazzino`. |
+| Calendario e HR | `eventi`, `permessi`, `buste_paga` | Eventi riferiti a una persona e, facoltativamente, a un cliente; permessi e buste paga riferiti al dipendente, con persona che decide il permesso. |
+| Comunicazioni | `comunicazioni`, `comunicazioni_letture`, `notifiche` | Comunicazione con autore e letture per persona; notifiche assegnate a una persona e marcate come lette. |
+| Cronologia e numerazione | `storico`, `contatori` | `storico` appartiene esattamente a uno tra cliente, preventivo e ordine; `contatori` conserva le sequenze di codici. |
+| Audit attività | `log_attivita` | Ogni evento registrato fa riferimento alla persona che ha eseguito l’azione e conserva anche nome e ruolo mostrati al momento dell’operazione. |
+| Studio commercialista | `commercialista_log` | Registro descrittivo di invii e ricezioni; non è una connessione allo Studio. |
+| Metadati documentali | `documenti` | Catalogo minimo di titolo, tipo e data; i file veri non sono archiviati in questa tabella. |
+
+I vincoli del database rafforzano le regole applicative: codici univoci, quantità e periodi validi, sconti tra 0 e 100 e righe figlie eliminate insieme al documento quando previsto. Il diagramma riassume i legami principali; `db/schema.ts` resta la fonte precisa per colonne, indici e vincoli.
+
+## Cosa è simulato
+
+- La lettura OCR della bolla usa righe di esempio nell’interfaccia. Dopo aver ricevuto quei dati, il carico vero viene validato, applicato e registrato nel magazzino.
+- Le buste paga registrano importo e nome del file PDF; il PDF non è caricato né archiviato dall’app.
+- La sezione documenti memorizza metadati, non file.
+- “Segna inviato” registra che il preventivo è stato inviato manualmente; non spedisce un’email.
+- “Invio al commercialista registrato” aggiorna il registro. Il pacchetto CSV/JSON si scarica localmente e non viene inviato allo Studio.
+- Corriere e tracking sono annotati sul DDT e sull’ordine; non avviene una chiamata alle API del corriere.
+- Le aziende e persone di esempio sono inventate; tutti i record demo usano indirizzi email `.example` per evitare invii reali.
 
 ## Avvio in locale
 
-Serve Node 22.23, 24.22, 26.12 o più recente e la CLI di Neon (`npm i -g neon`, poi `neon login`).
+Serve Node.js 22.23, 24.22, 26.12 o più recente e la CLI Neon (`npm install --global neon`, poi `neon login`).
 
 ```sh
 npm install
 neon link                                    # progetto gestionaletorinidemo
-neon env pull --branch dev --file .env.local # poi completa con i valori di .env.example
+neon env pull --branch dev --file .env.local # completa i valori richiesti in .env.example
 npm run dev                                  # http://localhost:3000
 ```
 
-Le credenziali demo non sono nel repository, che è pubblico: `npm run db:account` crea gli account mancanti e scrive le password in `.credenziali-demo.txt`, ignorato da git.
+Le credenziali demo non sono nel repository: `npm run db:account` crea gli account mancanti e scrive le password in `.credenziali-demo.txt`, escluso da git.
 
-| Comando | Cosa fa |
+| Comando | Descrizione |
 | --- | --- |
-| `npm run typecheck`, `npm test` | Controllo dei tipi, test dei calcoli e dei ruoli |
-| `npm run db:generate` | Crea una migrazione dopo una modifica a `db/schema.ts` |
-| `npm run db:migrate` | Applica le migrazioni |
-| `npm run db:seed -- --ripristina` | **Cancella tutto** e ricarica i dati demo (gli account restano) |
-| `npm run db:account` | Crea gli account mancanti e chiude la registrazione pubblica |
+| `npm run typecheck` | Controlla i tipi TypeScript. |
+| `npm test` | Esegue i test presenti per regole di dominio, articoli, acquisti e scorta. |
+| `npm run db:generate` | Genera una migrazione a partire dalle differenze in `db/schema.ts`. |
+| `npm run db:migrate` | Applica le migrazioni al branch configurato. |
+| `npm run db:seed` | Carica i dati dimostrativi. |
+| `npm run db:seed -- --ripristina` | **Cancella i dati applicativi** e li ricarica; gli account restano. |
+| `npm run db:account` | Crea gli account demo mancanti e chiude le registrazioni pubbliche. |
 
-Il branch Neon `dev` è per lo sviluppo, `main` è quello online. I comandi `db:*` lavorano su `dev`; per `main` si antepone `ENV_FILE=.env.produzione`.
+Il branch Neon `dev` è per lo sviluppo; `main` è online. I comandi `db:*` usano `.env.local`; per l’ambiente online si antepone `ENV_FILE=.env.produzione` dove indicato.
 
 ## Pubblicazione
 
@@ -48,17 +153,28 @@ npx cf auth login   # solo la prima volta
 npm run deploy
 ```
 
-Se è cambiato `db/schema.ts`, prima di pubblicare va migrato il branch online: `ENV_FILE=.env.produzione npm run db:migrate`.
+Se è cambiato `db/schema.ts`, applica prima la migrazione al branch online con `ENV_FILE=.env.produzione npm run db:migrate`. I segreti `NEON_AUTH_*` sono configurati sul Worker e persistono tra pubblicazioni. In produzione la connessione database passa da Hyperdrive; in locale usa `DATABASE_URL`. Se cambia la password del database va aggiornata la configurazione Hyperdrive. Ogni nuovo dominio deve essere autorizzato anche in Neon Auth (`neon neon-auth domain add https://… --branch main`).
 
-I segreti (`NEON_AUTH_*`) sono già sul Worker e restano tra una pubblicazione e l'altra. Il database passa da Hyperdrive: se cambia la sua password va aggiornata lì con `npx cf hyperdrive replace`. Un nuovo dominio va autorizzato con `neon neon-auth domain add https://… --branch main`.
+## Struttura del repository
 
-## Com'è fatto
+| Percorso | Contenuto |
+| --- | --- |
+| `app/` | Pagine, layout, azioni server e documenti stampabili. |
+| `components/` | Componenti dell’interfaccia. |
+| `server/` | Scritture e regole operative, con validazione e controlli di ruolo. |
+| `lib/` | Dominio, autorizzazioni, sessione, formati e pacchetti per lo Studio. |
+| `db/` | Schema Drizzle e migrazioni PostgreSQL. |
+| `scripts/` | Seed e gestione degli account demo. |
+| `demo/index.html` | Prototipo statico originale. |
 
-- `app/` pagine · `components/` interfaccia · `server/` azioni (tutte le scritture) · `lib/` regole, sessione, formati · `db/` schema e migrazioni · `scripts/` dati demo e account.
-- Nessun dipendente è admin su Neon Auth: gli account li gestisce il server con un account di servizio, così le regole dell'app non si possono aggirare.
+## Crediti
 
-## Non ancora reale
+Progetto e modello dimostrativo: contributori presenti nella cronologia Git, tra cui Simone Fanelli e Decoil.
 
-- Lettura OCR delle bolle: usa un documento di esempio (il carico in magazzino però è vero).
-- Buste paga e documenti: si registra il nome del file, non il PDF.
-- «Segna inviato» non spedisce email.
+Interfaccia, regole operative, dati seed e contenuti applicativi originali: realizzati per GestionaleToriniDemo.
+
+Tecnologie e librerie: Next.js, React, Vite, Vinext, Cloudflare Workers, Neon, Drizzle ORM, Zod, Vitest e PGlite. I rispettivi progetti mantengono i propri marchi e licenze.
+
+## Licenza
+
+Questo progetto è proprietario. Tutti i diritti sono riservati; non è concessa una licenza generale per copiare, modificare, distribuire o usare il software. I pacchetti di terze parti restano soggetti alle rispettive licenze. Vedi [`LICENSE`](LICENSE).
