@@ -438,6 +438,8 @@ export const eventiRel = relations(eventi, ({ one }) => ({
 }));
 export const permessiRel = relations(permessi, ({ one }) => ({
   persona: one(staff, { fields: [permessi.staffId], references: [staff.id] }),
+  // chi ha approvato o rifiutato la richiesta (#10)
+  decisoDa: one(staff, { fields: [permessi.decisoDaId], references: [staff.id] }),
 }));
 export const bustePagaRel = relations(bustePaga, ({ one }) => ({
   persona: one(staff, { fields: [bustePaga.staffId], references: [staff.id] }),

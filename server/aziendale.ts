@@ -63,7 +63,7 @@ export async function decidiPermesso(dati: FormData) {
       .returning();
     if (!p) throw new Avviso("Richiesta già decisa: ricarica la pagina.");
     const esito = dati.esito.toLowerCase();
-    await avvisa(tx, io, { persone: [p.staffId] }, `La tua richiesta (${p.tipo}, ${periodo(p.dal, p.al)}): ${esito}`, "/spazio?tab=permessi");
+    await avvisa(tx, io, { persone: [p.staffId] }, `La tua richiesta (${p.tipo}, ${periodo(p.dal, p.al)}): ${esito} da ${io.nome}`, "/spazio?tab=permessi");
     return dati.esito === "Approvato" ? "Richiesta approvata e aggiunta al calendario condiviso" : "Richiesta rifiutata";
   });
 }
