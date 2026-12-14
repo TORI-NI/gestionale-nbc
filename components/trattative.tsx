@@ -16,7 +16,12 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
   const [viste, sposta] = useOptimistic(schede, (s, m: { id: number; fase: string }) => s.map((x) => (x.id === m.id ? { ...x, fase: m.fase } : x)));
 
   const cambia = (id: number, fase: string) => {
-    if (viste.find((s) => s.id === id)?.fase === fase) return;
+    const scheda = viste.find((s) => s.id === id);
+    if (!scheda || scheda.fase === fase) return;
+    const origine = FASI.find((f) => f.id === scheda.fase)?.nome ?? scheda.fase;
+    const destinazione = FASI.find((f) => f.id === fase)?.nome;
+    if (!destinazione) return;
+    if (!window.confirm(`Confermi la modifica della trattativa «${scheda.titolo}»?\nCliente: ${scheda.cliente}\n${origine} → ${destinazione}`)) return;
     avvia(async () => {
       sposta({ id, fase });
       mostra(await spostaTrattativa(componi({ id, fase })).catch(() => ({ ok: false, messaggio: "Connessione interrotta. Controlla la rete e riprova." })));
