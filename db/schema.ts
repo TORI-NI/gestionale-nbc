@@ -107,6 +107,8 @@ export const articoli = pgTable(
     prezzo: euro("prezzo").notNull(),
     qty: integer("qty").notNull().default(0),
     soglia: integer("soglia").notNull().default(0),
+    // un articolo disattivato sparisce da inventario e nuovi preventivi, ma resta nello storico
+    attivo: boolean("attivo").notNull().default(true),
   },
   (t) => [check("articoli_qty_non_negativa", sql`${t.qty} >= 0`)],
 );

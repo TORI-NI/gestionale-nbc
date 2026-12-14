@@ -12,7 +12,9 @@ export const NOME_RUOLO: Record<Ruolo, string> = {
 };
 
 export const TIPI_CLIENTE = ["Azienda", "Privato"] as const;
-export const TIPI_ARTICOLO = ["Componente", "Periferica", "Software", "Servizio"] as const;
+export const TIPI_ARTICOLO = ["Componente", "Periferica", "Software", "Computer", "Servizio"] as const;
+// I servizi non hanno giacenza: non compaiono in inventario. "Computer" = prodotto finito (portatili, desktop, workstation).
+export const CATEGORIE_MAGAZZINO = TIPI_ARTICOLO.filter((t) => t !== "Servizio");
 export const TIPI_EVENTO = ["Appuntamento", "Installazione", "Consegna", "Amministrazione"] as const;
 export const TIPI_PERMESSO = ["Permesso (2 ore)", "Permesso (4 ore)", "Ferie (1 giorno)", "Ferie (più giorni)"] as const;
 export const CORRIERI = ["BRT", "DHL", "GLS", "UPS", "Ritiro in sede"] as const;

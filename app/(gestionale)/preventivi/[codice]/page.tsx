@@ -23,7 +23,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
 
   const vende = puoVedere(io.ruolo, "/clienti");
   const modificabile = vende && (p.stato === "Bozza" || p.stato === "Rifiutato");
-  const catalogo = modificabile ? await db().select().from(articoli).orderBy(asc(articoli.tipo), asc(articoli.nome)) : [];
+  const catalogo = modificabile ? await db().select().from(articoli).where(eq(articoli.attivo, true)).orderBy(asc(articoli.tipo), asc(articoli.nome)) : [];
   const t = totali(p.righe);
   const oltre = t.scontoMassimo > SOGLIA_SCONTO;
 
@@ -85,7 +85,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
         <table>
           <thead>
             <tr>
-              <th>Componente / Periferica / Servizio</th>
+              <th>Articolo o servizio</th>
               <th className="n">Q.tà</th>
               <th className="n">Prezzo unit.</th>
               <th className="n">Sconto %</th>

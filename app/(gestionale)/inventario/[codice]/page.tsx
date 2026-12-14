@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AttivaArticolo, ModificaArticolo } from "@/components/articolo";
 import { Kpi, Tabella, Tag, Testata } from "@/components/ui";
 import { euro, istante } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
@@ -9,7 +10,8 @@ import { schedaArticolo } from "@/server/articolo";
 export const metadata: Metadata = { title: "Articolo" };
 
 export default async function Articolo({ params }: { params: Promise<{ codice: string }> }) {
-  await richiediPersona("/inventario");
+  const io = await richiediPersona("/inventario");
+  const magazzino = io.ruolo === "ceo" || io.ruolo === "mag";
   const scheda = await schedaArticolo(decodeURIComponent((await params).codice));
   if (!scheda) notFound();
   const { articolo: a, movimenti, entrate, uscite } = scheda;
@@ -17,7 +19,18 @@ export default async function Articolo({ params }: { params: Promise<{ codice: s
 
   return (
     <>
-      <Testata briciole={`Inventario & DDT › ${a.codice}`} titolo={a.nome} indietro="/inventario" accanto={<Tag>{a.tipo}</Tag>}>
+      <Testata briciole={`Inventario & DDT › ${a.codice}`} titolo={a.nome} indietro="/inventario" accanto={
+          <>
+            <Tag>{a.tipo}</Tag> {!a.attivo && <Tag colore="red">Disattivato</Tag>}
+          </>
+        }
+      >
+        {magazzino && (
+          <>
+            <ModificaArticolo a={a} />
+            <AttivaArticolo codice={a.codice} nome={a.nome} attivo={a.attivo} />
+          </>
+        )}
         <Link className="btn" href="/inventario">
           Torna all&apos;inventario
         </Link>

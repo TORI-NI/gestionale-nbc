@@ -1,4 +1,4 @@
-import { asc, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,11 +8,12 @@ import { QuantitaRapida } from "@/components/quantita";
 import { Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, ddt, movimenti, richiesteAcquisto, staff } from "@/db/schema";
-import { RUOLI_ACQUISTO, type Ruolo, TIPI_ARTICOLO, passoAcquisto } from "@/lib/dominio";
+import { CATEGORIE_MAGAZZINO, RUOLI_ACQUISTO, type Ruolo, passoAcquisto } from "@/lib/dominio";
 import { euro, giorno, istante } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { decidiAcquisto, richiediAcquisto, segnaArrivato, segnaOrdinata } from "@/server/acquisti";
 import { creaArticolo, rettificaGiacenza } from "@/server/operativo";
+import { AttivaArticolo } from "@/components/articolo";
 
 export const metadata: Metadata = { title: "Inventario & DDT" };
 
@@ -40,19 +41,16 @@ const RichiediAcquisto = ({ codice, nome, suggerita, urgente }: { codice: string
 
 /* ---------- Ricerca e filtri delle giacenze (issue #23) ---------- */
 
-// I servizi non hanno giacenza: non compaiono in inventario né nel filtro.
-const CATEGORIE_MAGAZZINO = TIPI_ARTICOLO.filter((t) => t !== "Servizio");
+type Filtri = { q: string; cat: string; scorta: boolean; disattivati: boolean };
 
-type Filtri = { q: string; cat: string; scorta: boolean };
-
-function leggiFiltri(p: { q?: string; cat?: string; scorta?: string }): Filtri {
+function leggiFiltri(p: { q?: string; cat?: string; scorta?: string; disattivati?: string }): Filtri {
   const q = (p.q ?? "").trim().slice(0, 60);
   const cat = (CATEGORIE_MAGAZZINO as readonly string[]).includes(p.cat ?? "") ? (p.cat as string) : "";
-  return { q, cat, scorta: p.scorta === "1" };
+  return { q, cat, scorta: p.scorta === "1", disattivati: p.disattivati === "1" };
 }
 
 function BarraFiltri({ filtri, mostrati, totale }: { filtri: Filtri; mostrati: number; totale: number }) {
-  const attivi = filtri.q !== "" || filtri.cat !== "" || filtri.scorta;
+  const attivi = filtri.q !== "" || filtri.cat !== "" || filtri.scorta || filtri.disattivati;
   return (
     <form method="get" action="/inventario" role="search" aria-label="Cerca negli articoli" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", margin: "0 0 14px" }}>
       <input type="hidden" name="tab" value="giacenze" />
@@ -77,6 +75,9 @@ function BarraFiltri({ filtri, mostrati, totale }: { filtri: Filtri; mostrati: n
       <label className="small" style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", cursor: "pointer" }}>
         <input type="checkbox" name="scorta" value="1" defaultChecked={filtri.scorta} /> Solo sotto scorta
       </label>
+      <label className="small" style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", cursor: "pointer" }}>
+        <input type="checkbox" name="disattivati" value="1" defaultChecked={filtri.disattivati} /> Mostra disattivati
+      </label>
       <button type="submit" className="btn sm pri">
         Filtra
       </button>
@@ -93,7 +94,8 @@ function BarraFiltri({ filtri, mostrati, totale }: { filtri: Filtri; mostrati: n
 }
 
 async function Giacenze({ modifica, filtri }: { modifica: boolean; filtri: Filtri }) {
-  const tutti = await db().select().from(articoli).where(ne(articoli.tipo, "Servizio")).orderBy(asc(articoli.tipo), asc(articoli.nome));
+  const visibili = filtri.disattivati ? ne(articoli.tipo, "Servizio") : and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true));
+  const tutti = await db().select().from(articoli).where(visibili).orderBy(asc(articoli.tipo), asc(articoli.nome));
   // Il magazzino ha poche centinaia di articoli: filtrarli qui è semplice e veloce.
   const cerca = filtri.q.toLocaleLowerCase("it");
   const elenco = tutti.filter(
@@ -123,11 +125,16 @@ async function Giacenze({ modifica, filtri }: { modifica: boolean; filtri: Filtr
             </Link>
           </td>
           <td>
-            <Tag>{a.tipo}</Tag>
+            <Tag>{a.tipo}</Tag> {!a.attivo && <Tag colore="red">Disattivato</Tag>}
           </td>
           <td className="n">{euro(a.prezzo)}</td>
           <td className="n">{a.qty <= a.soglia ? <Tag colore="red">{a.qty} pz (Sotto scorta)</Tag> : <Tag colore="grn">{a.qty} pz</Tag>}</td>
-          {modifica && (
+          {modifica && !a.attivo && (
+            <td className="n">
+              <AttivaArticolo codice={a.codice} nome={a.nome} attivo={false} />
+            </td>
+          )}
+          {modifica && a.attivo && (
             <td className="n">
               <RichiediAcquisto codice={a.codice} nome={a.nome} suggerita={Math.max(1, a.soglia * 2 - a.qty)} urgente={a.qty <= a.soglia} />{" "}
               <Pulsante azione={rettificaGiacenza} dati={{ codice: a.codice, delta: -1 }} classe="btn sm">
@@ -306,7 +313,7 @@ async function Documenti() {
   );
 }
 
-export default async function Inventario({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; cat?: string; scorta?: string }> }) {
+export default async function Inventario({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; cat?: string; scorta?: string; disattivati?: string }> }) {
   const io = await richiediPersona("/inventario");
   // l'Amministrazione entra in Inventario per approvare gli acquisti
   const parametri = await searchParams;
@@ -329,7 +336,7 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
                   <input className="in" name="nome" required placeholder='Es. Monitor 32" 4K' />
                 </Campo>
                 <Campo etichetta="Categoria">
-                  <Scelta name="tipo" voci={["Componente", "Periferica", "Software"]} />
+                  <Scelta name="tipo" voci={CATEGORIE_MAGAZZINO} />
                 </Campo>
                 <Campo etichetta="Costo acquisto €">
                   <input className="in" type="number" name="costo" min="0" step="0.01" required />
