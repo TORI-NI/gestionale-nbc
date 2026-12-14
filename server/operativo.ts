@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Tx } from "@/db";
 import { articoli, clienti, ddt, ddtRighe, movimenti, ordineRighe, ordini, preventivi, richiesteModifica, staff } from "@/db/schema";
 import { CATEGORIE_MAGAZZINO, CORRIERI, STATI_ORDINE, TIPI_ARTICOLO } from "@/lib/dominio";
+import { eanValido, normalizzaEan } from "@/lib/ean";
 import { oggi } from "@/lib/formato";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
@@ -196,6 +197,24 @@ export async function rettificaGiacenza(dati: FormData) {
   });
 }
 
+// facoltativo: vuoto vuol dire «nessun codice a barre» (null nel database)
+const campoEan = z
+  .string()
+  .default("")
+  .transform(normalizzaEan)
+  .refine((v) => v === "" || eanValido(v), "Codice a barre non valido: servono 8 o 13 cifre, controlla di averle scritte giuste.")
+  .transform((v) => v || null);
+
+/** Due articoli non possono avere lo stesso EAN: lo dice con il nome dell'altro articolo. */
+async function eanLibero(tx: Tx, ean: string | null, escludi?: string) {
+  if (!ean) return;
+  const [altro] = await tx
+    .select({ codice: articoli.codice, nome: articoli.nome })
+    .from(articoli)
+    .where(and(eq(articoli.ean, ean), escludi ? ne(articoli.codice, escludi) : undefined));
+  if (altro) throw new Avviso(`Il codice a barre ${ean} è già usato da ${altro.nome} (${altro.codice}).`);
+}
+
 export async function creaArticolo(dati: FormData) {
   const schema = z.object({
     codice: testo("Codice", 40).toUpperCase().regex(/^[A-Z0-9-]+$/, "Codice: solo lettere, numeri e trattini"),
@@ -205,8 +224,10 @@ export async function creaArticolo(dati: FormData) {
     prezzo: importo("Prezzo vendita"),
     qty: intero("Quantità iniziale", 0, 99_999),
     soglia: intero("Soglia minima", 0, 99_999),
+    ean: campoEan,
   });
   return esegui(MAGAZZINO, schema, dati, async ({ tx, io, dati: { qty, ...campi } }) => {
+    await eanLibero(tx, campi.ean);
     const [a] = await tx.insert(articoli).values({ ...campi, qty: 0 }).onConflictDoNothing().returning();
     if (!a) throw new Avviso(`Il codice ${campi.codice} esiste già.`);
     if (qty) await muovi(tx, io, a.codice, qty, "Giacenza iniziale");
@@ -223,8 +244,10 @@ export async function modificaArticolo(dati: FormData) {
     costo: importo("Costo"),
     prezzo: importo("Prezzo vendita"),
     soglia: intero("Soglia minima", 0, 99_999),
+    ean: campoEan,
   });
   return esegui(MAGAZZINO, schema, dati, async ({ tx, dati: { codice, ...campi } }) => {
+    await eanLibero(tx, campi.ean, codice);
     const [a] = await tx
       .update(articoli)
       .set(campi)
