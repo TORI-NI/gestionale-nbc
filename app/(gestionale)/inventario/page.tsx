@@ -7,7 +7,7 @@ import { CaricaBolla } from "@/components/bolla";
 import { Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, ddt, movimenti, richiesteAcquisto, staff } from "@/db/schema";
-import { RUOLI_ACQUISTO, type Ruolo, passoAcquisto } from "@/lib/dominio";
+import { RUOLI_ACQUISTO, type Ruolo, TIPI_ARTICOLO, passoAcquisto } from "@/lib/dominio";
 import { euro, giorno, istante } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { decidiAcquisto, richiediAcquisto, segnaArrivato, segnaOrdinata } from "@/server/acquisti";
@@ -37,10 +37,82 @@ const RichiediAcquisto = ({ codice, nome, suggerita, urgente }: { codice: string
   </FinestraModulo>
 );
 
-async function Giacenze({ modifica }: { modifica: boolean }) {
-  const elenco = await db().select().from(articoli).where(ne(articoli.tipo, "Servizio")).orderBy(asc(articoli.tipo), asc(articoli.nome));
+/* ---------- Ricerca e filtri delle giacenze (issue #23) ---------- */
+
+// I servizi non hanno giacenza: non compaiono in inventario né nel filtro.
+const CATEGORIE_MAGAZZINO = TIPI_ARTICOLO.filter((t) => t !== "Servizio");
+
+type Filtri = { q: string; cat: string; scorta: boolean };
+
+function leggiFiltri(p: { q?: string; cat?: string; scorta?: string }): Filtri {
+  const q = (p.q ?? "").trim().slice(0, 60);
+  const cat = (CATEGORIE_MAGAZZINO as readonly string[]).includes(p.cat ?? "") ? (p.cat as string) : "";
+  return { q, cat, scorta: p.scorta === "1" };
+}
+
+function BarraFiltri({ filtri, mostrati, totale }: { filtri: Filtri; mostrati: number; totale: number }) {
+  const attivi = filtri.q !== "" || filtri.cat !== "" || filtri.scorta;
   return (
+    <form method="get" action="/inventario" role="search" aria-label="Cerca negli articoli" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", margin: "0 0 14px" }}>
+      <input type="hidden" name="tab" value="giacenze" />
+      <input
+        className="in"
+        type="search"
+        name="q"
+        defaultValue={filtri.q}
+        maxLength={60}
+        placeholder="Cerca per codice o nome (es. RTX, CPU-)"
+        aria-label="Cerca per codice o nome"
+        style={{ flex: "1 1 260px", minWidth: 200 }}
+      />
+      <select className="in" name="cat" defaultValue={filtri.cat} aria-label="Categoria" style={{ flex: "0 0 190px" }}>
+        <option value="">Tutte le categorie</option>
+        {CATEGORIE_MAGAZZINO.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+      <label className="small" style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", cursor: "pointer" }}>
+        <input type="checkbox" name="scorta" value="1" defaultChecked={filtri.scorta} /> Solo sotto scorta
+      </label>
+      <button type="submit" className="btn sm pri">
+        Filtra
+      </button>
+      {attivi && (
+        <a className="btn sm" href="/inventario?tab=giacenze">
+          Rimuovi filtri
+        </a>
+      )}
+      <span className="small mut" aria-live="polite" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+        Mostrati {mostrati} di {totale} articoli
+      </span>
+    </form>
+  );
+}
+
+async function Giacenze({ modifica, filtri }: { modifica: boolean; filtri: Filtri }) {
+  const tutti = await db().select().from(articoli).where(ne(articoli.tipo, "Servizio")).orderBy(asc(articoli.tipo), asc(articoli.nome));
+  // Il magazzino ha poche centinaia di articoli: filtrarli qui è semplice e veloce.
+  const cerca = filtri.q.toLocaleLowerCase("it");
+  const elenco = tutti.filter(
+    (a) =>
+      (cerca === "" || a.codice.toLocaleLowerCase("it").includes(cerca) || a.nome.toLocaleLowerCase("it").includes(cerca)) &&
+      (filtri.cat === "" || a.tipo === filtri.cat) &&
+      (!filtri.scorta || a.qty <= a.soglia),
+  );
+  const colonne = modifica ? 6 : 5;
+  return (
+    <>
+    <BarraFiltri filtri={filtri} mostrati={elenco.length} totale={tutti.length} />
     <Tabella colonne={["Codice", "Articolo", "Categoria", { testo: "Prezzo", n: true }, { testo: "Disponibili", n: true }, ...(modifica ? [{ testo: "Azioni", n: true as const }] : [])]}>
+      {elenco.length === 0 && (
+        <tr>
+          <td colSpan={colonne} className="empty">
+            {tutti.length === 0 ? "Nessun articolo in magazzino." : "Nessun articolo trovato. Prova a cambiare la ricerca o rimuovi i filtri."}
+          </td>
+        </tr>
+      )}
       {elenco.map((a) => (
         <tr key={a.codice}>
           <td className="small mut">{a.codice}</td>
@@ -68,6 +140,7 @@ async function Giacenze({ modifica }: { modifica: boolean }) {
         </tr>
       ))}
     </Tabella>
+    </>
   );
 }
 
@@ -231,10 +304,12 @@ async function Documenti() {
   );
 }
 
-export default async function Inventario({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function Inventario({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; cat?: string; scorta?: string }> }) {
   const io = await richiediPersona("/inventario");
   // l'Amministrazione entra in Inventario per approvare gli acquisti
-  const tab = (await searchParams).tab ?? (io.ruolo === "amm" ? "acquisti" : "giacenze");
+  const parametri = await searchParams;
+  const tab = parametri.tab ?? (io.ruolo === "amm" ? "acquisti" : "giacenze");
+  const filtri = leggiFiltri(parametri);
   // chi gestisce il magazzino è anche chi chiede gli acquisti
   const modifica = (RUOLI_ACQUISTO.richiedi as readonly Ruolo[]).includes(io.ruolo);
   return (
@@ -288,7 +363,7 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
       ) : tab === "acquisti" ? (
         <Acquisti io={io} />
       ) : (
-        <Giacenze modifica={modifica} />
+        <Giacenze modifica={modifica} filtri={filtri} />
       )}
     </>
   );
