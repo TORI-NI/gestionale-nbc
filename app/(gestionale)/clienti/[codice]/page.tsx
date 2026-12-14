@@ -41,8 +41,11 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
               <Campo etichetta="Email (per l'invio dei preventivi)">
                 <input className="in" type="email" name="email" defaultValue={c.email} required />
               </Campo>
-              <Campo etichetta="Partita IVA / CF">
-                <input className="in" name="piva" defaultValue={c.piva} />
+              <Campo etichetta="Partita IVA">
+                <input className="in" name="piva" inputMode="numeric" defaultValue={c.piva} />
+              </Campo>
+              <Campo etichetta="Codice fiscale">
+                <input className="in" name="codiceFiscale" style={{ textTransform: "uppercase" }} defaultValue={c.codiceFiscale} />
               </Campo>
               <Campo etichetta="Codice SDI / PEC">
                 <input className="in" name="sdi" defaultValue={c.sdi} />

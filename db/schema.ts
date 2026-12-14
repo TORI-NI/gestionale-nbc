@@ -68,18 +68,27 @@ export const staff = pgTable("staff", {
 
 /* ---------- Commerciale ---------- */
 
-export const clienti = pgTable("clienti", {
-  id: id(),
-  codice: text("codice").notNull().unique(),
-  tipo: tipoCliente("tipo").notNull(),
-  nome: text("nome").notNull(),
-  piva: text("piva").notNull().default(""),
-  sdi: text("sdi").notNull().default(""),
-  telefono: text("telefono").notNull().default(""),
-  email: text("email").notNull(),
-  indirizzo: text("indirizzo").notNull().default(""),
-  creatoIl: creatoIl(),
-});
+// Omonimi ammessi; partita IVA e codice fiscale invece sono unici (vuoto = non indicato).
+export const clienti = pgTable(
+  "clienti",
+  {
+    id: id(),
+    codice: text("codice").notNull().unique(),
+    tipo: tipoCliente("tipo").notNull(),
+    nome: text("nome").notNull(),
+    piva: text("piva").notNull().default(""),
+    codiceFiscale: text("codice_fiscale").notNull().default(""),
+    sdi: text("sdi").notNull().default(""),
+    telefono: text("telefono").notNull().default(""),
+    email: text("email").notNull(),
+    indirizzo: text("indirizzo").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  (t) => [
+    uniqueIndex("clienti_piva_unica").on(t.piva).where(sql`${t.piva} <> ''`),
+    uniqueIndex("clienti_codice_fiscale_unico").on(t.codiceFiscale).where(sql`${t.codiceFiscale} <> ''`),
+  ],
+);
 
 export const trattative = pgTable(
   "trattative",

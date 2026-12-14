@@ -170,6 +170,12 @@ function CorpoModulo({ azione, dati, invia, children }: { azione: Azione; dati?:
         {esito && !esito.ok && (
           <p className="errore" role="alert" style={{ flex: 1 }}>
             {esito.messaggio}
+            {esito.link && (
+              <>
+                {" "}
+                <a href={esito.link.href}>{esito.link.testo}</a>
+              </>
+            )}
           </p>
         )}
         <button type="button" className="btn" onClick={chiudi}>

@@ -31,8 +31,11 @@ export default async function Clienti() {
             <Campo etichetta="Telefono">
               <input className="in" name="telefono" placeholder="055 ..." />
             </Campo>
-            <Campo etichetta="Partita IVA / CF">
-              <input className="in" name="piva" />
+            <Campo etichetta="Partita IVA">
+              <input className="in" name="piva" inputMode="numeric" placeholder="11 cifre" />
+            </Campo>
+            <Campo etichetta="Codice fiscale">
+              <input className="in" name="codiceFiscale" style={{ textTransform: "uppercase" }} placeholder="16 caratteri (persona) o 11 cifre" />
             </Campo>
             <Campo etichetta="Codice SDI / PEC">
               <input className="in" name="sdi" />
@@ -43,7 +46,7 @@ export default async function Clienti() {
           </div>
         </FinestraModulo>
       </Testata>
-      <Tabella colonne={["Cliente", "Tipo", "Telefono", "Email", "P.IVA / SDI"]}>
+      <Tabella colonne={["Cliente", "Tipo", "Telefono", "Email", "P.IVA / CF / SDI"]}>
         {elenco.map((c) => (
           <tr key={c.id} className="click">
             <td>
@@ -60,7 +63,7 @@ export default async function Clienti() {
             <td>{c.telefono || "—"}</td>
             <td>{c.email}</td>
             <td className="small">
-              {c.piva || "—"} · {c.sdi || "—"}
+              {c.piva || "—"} · {c.codiceFiscale || "—"} · {c.sdi || "—"}
             </td>
           </tr>
         ))}

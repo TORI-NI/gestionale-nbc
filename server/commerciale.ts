@@ -1,9 +1,10 @@
 "use server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db";
 import { articoli, clienti, ordineRighe, ordini, preventivi, preventivoRighe, trattative } from "@/db/schema";
 import { FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, totali } from "@/lib/dominio";
+import { cfValido, normalizzaCf, normalizzaPiva, pivaValida } from "@/lib/fiscale";
 import { oggi } from "@/lib/formato";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
@@ -16,13 +17,40 @@ const anagrafica = {
   nome: testo("Ragione sociale / Nome"),
   telefono: facoltativo(40),
   email,
-  piva: facoltativo(20),
+  piva: facoltativo(20)
+    .transform(normalizzaPiva)
+    .refine((v) => !v || pivaValida(v), "Partita IVA non valida: servono 11 cifre, controlla di averle scritte giuste."),
+  codiceFiscale: facoltativo(20)
+    .transform(normalizzaCf)
+    .refine((v) => !v || cfValido(v), "Codice fiscale non valido: controlla le lettere e le cifre (16 caratteri, oppure 11 cifre per un'azienda)."),
   sdi: facoltativo(80),
   indirizzo: facoltativo(300),
 };
 
+/**
+ * Omonimi ammessi, doppioni no: blocca se un altro cliente ha la stessa partita IVA o lo stesso
+ * codice fiscale. Il blocco fa passare un salvataggio alla volta; l'indice unico resta l'ultima difesa.
+ */
+async function bloccaDoppioni(tx: Tx, { piva, codiceFiscale }: { piva: string; codiceFiscale: string }, escludi?: number) {
+  const valori = [piva, codiceFiscale].filter(Boolean);
+  if (!valori.length) return;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('clienti:dati-fiscali'))`);
+  const [doppio] = await tx
+    .select()
+    .from(clienti)
+    .where(and(or(inArray(clienti.piva, valori), inArray(clienti.codiceFiscale, valori)), escludi ? ne(clienti.id, escludi) : undefined))
+    .limit(1);
+  if (!doppio) return;
+  const dato = doppio.piva && valori.includes(doppio.piva) ? `la partita IVA ${doppio.piva}` : `il codice fiscale ${doppio.codiceFiscale}`;
+  throw new Avviso(`Esiste già il cliente ${doppio.nome} (${doppio.codice}) con ${dato}. Il cliente non è stato salvato.`, [], {
+    href: `/clienti/${doppio.codice}`,
+    testo: `Apri ${doppio.codice}`,
+  });
+}
+
 export async function creaCliente(dati: FormData) {
   return esegui(VENDITE, z.object({ ...anagrafica, tipo: z.enum(TIPI_CLIENTE) }), dati, async ({ tx, dati }) => {
+    await bloccaDoppioni(tx, dati);
     const codice = "CL-" + cifre(await prossimo(tx, "CL"), 5);
     await tx.insert(clienti).values({ ...dati, codice });
     return { messaggio: "Cliente aggiunto", vai: `/clienti/${codice}` };
@@ -31,6 +59,7 @@ export async function creaCliente(dati: FormData) {
 
 export async function salvaCliente(dati: FormData) {
   return esegui(VENDITE, z.object({ ...anagrafica, id: idRiga }), dati, async ({ tx, dati: { id, ...campi } }) => {
+    await bloccaDoppioni(tx, campi, id);
     await tx.update(clienti).set(campi).where(eq(clienti.id, id));
     return "Anagrafica salvata";
   });

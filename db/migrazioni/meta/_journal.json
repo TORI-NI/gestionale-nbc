@@ -29,6 +29,13 @@
       "when": 1797257429844,
       "tag": "0003_pezzi_mancanti",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797257505420,
+      "tag": "0004_clienti_codice_fiscale",
+      "breakpoints": true
     }
   ]
 }
