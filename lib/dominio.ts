@@ -111,6 +111,7 @@ export const SEZIONI = {
   "/hr": ["ceo", "amm"],
   "/commercialista": ["ceo", "amm"],
   "/spazio": RUOLI,
+  "/log": ["ceo", "amm"],
 } as const satisfies Record<string, readonly Ruolo[]>;
 export type Sezione = keyof typeof SEZIONI;
 

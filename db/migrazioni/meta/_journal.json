@@ -19,8 +19,15 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1797247539775,
-      "tag": "0002_pezzi_mancanti",
+      "when": 1797243710308,
+      "tag": "0002_log_attivita",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797257429844,
+      "tag": "0003_pezzi_mancanti",
       "breakpoints": true
     }
   ]

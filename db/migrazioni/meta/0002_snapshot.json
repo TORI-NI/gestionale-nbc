@@ -1,5 +1,5 @@
 {
-  "id": "88a7f7b0-18c9-44c6-aba6-3b2d966ba8d7",
+  "id": "d12f8e71-7e4c-4a2d-9f31-000000000002",
   "prevId": "08dfb1b2-fa4a-4cd4-bbc6-18e588783894",
   "version": "7",
   "dialect": "postgresql",
@@ -1105,44 +1105,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
-        },
-        "mancante_il": {
-          "name": "mancante_il",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mancante_da_id": {
-          "name": "mancante_da_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mancante_motivo": {
-          "name": "mancante_motivo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "mancante_qty": {
-          "name": "mancante_qty",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mancante_nota": {
-          "name": "mancante_nota",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "arrivo_previsto": {
-          "name": "arrivo_previsto",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -1188,30 +1150,12 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "ordine_righe_mancante_da_id_staff_id_fk": {
-          "name": "ordine_righe_mancante_da_id_staff_id_fk",
-          "tableFrom": "ordine_righe",
-          "tableTo": "staff",
-          "columnsFrom": [
-            "mancante_da_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "ordine_righe_mancante_qty_positiva": {
-          "name": "ordine_righe_mancante_qty_positiva",
-          "value": "\"ordine_righe\".\"mancante_qty\" is null or \"ordine_righe\".\"mancante_qty\" > 0"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.ordini": {
@@ -2506,6 +2450,125 @@
           "tableTo": "staff",
           "columnsFrom": [
             "responsabile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.log_attivita": {
+      "name": "log_attivita",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "log_attivita_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ruolo": {
+          "name": "ruolo",
+          "type": "ruolo",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "azione": {
+          "name": "azione",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "creato_il": {
+          "name": "creato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "log_attivita_creato_il_id_index": {
+          "name": "log_attivita_creato_il_id_index",
+          "columns": [
+            {
+              "expression": "creato_il",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "log_attivita_staff_id_creato_il_index": {
+          "name": "log_attivita_staff_id_creato_il_index",
+          "columns": [
+            {
+              "expression": "staff_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "creato_il",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "log_attivita_staff_id_staff_id_fk": {
+          "name": "log_attivita_staff_id_staff_id_fk",
+          "tableFrom": "log_attivita",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
           ],
           "columnsTo": [
             "id"
