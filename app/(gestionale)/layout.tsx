@@ -22,6 +22,7 @@ const MENU: [href: string, nome: string, icona: NomeIcona, sezione: string][] = 
   ["/hr", "HR, Buste paga & Permessi", "hr", "Amministrazione & HR"],
   ["/commercialista", "Commercialista esterno", "commercialista", "Amministrazione & HR"],
   ["/spazio", "Il mio spazio", "spazio", "Area Personale"],
+  ["/log", "Log attività", "log", "Amministrazione & HR"],
 ];
 
 /** Numeri accanto alle voci del menu: cose che aspettano questa persona. */

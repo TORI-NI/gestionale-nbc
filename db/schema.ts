@@ -376,6 +376,21 @@ export const contatori = pgTable("contatori", {
   valore: integer("valore").notNull(),
 });
 
+/* ---------- Registro delle attività ---------- */
+
+export const logAttivita = pgTable(
+  "log_attivita",
+  {
+    id: id(),
+    staffId: integer("staff_id").notNull().references(() => staff.id),
+    nome: text("nome").notNull(),
+    ruolo: ruolo("ruolo").notNull(),
+    azione: text("azione").notNull(),
+    creatoIl: creatoIl(),
+  },
+  (t) => [index().on(t.creatoIl, t.id), index().on(t.staffId, t.creatoIl)],
+);
+
 /* ---------- Relazioni per db.query ---------- */
 
 export const trattativeRel = relations(trattative, ({ one }) => ({
