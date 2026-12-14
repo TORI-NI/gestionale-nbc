@@ -7,7 +7,7 @@ import { componi } from "./azioni";
 import { mostra } from "./toast";
 import { Avatar } from "./ui";
 
-type Scheda = { id: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
+type Scheda = { modificabile: boolean; id: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
 
 export function Kanban({ schede }: { schede: Scheda[] }) {
   const [, avvia] = useTransition();
@@ -16,7 +16,12 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
   const [viste, sposta] = useOptimistic(schede, (s, m: { id: number; fase: string }) => s.map((x) => (x.id === m.id ? { ...x, fase: m.fase } : x)));
 
   const cambia = (id: number, fase: string) => {
-    if (viste.find((s) => s.id === id)?.fase === fase) return;
+    const scheda = viste.find((s) => s.id === id);
+    if (!scheda || scheda.fase === fase) return;
+    if (!scheda.modificabile) {
+      mostra({ ok: false, messaggio: "Modifica non autorizzata." });
+      return;
+    }
     avvia(async () => {
       sposta({ id, fase });
       mostra(await spostaTrattativa(componi({ id, fase })).catch(() => ({ ok: false, messaggio: "Connessione interrotta. Controlla la rete e riprova." })));
@@ -50,7 +55,7 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
               <span className="small mut">{qui.length}</span>
             </div>
             {qui.map((s) => (
-              <div key={s.id} className="kc" draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", String(s.id))}>
+              <div key={s.id} className="kc" draggable={s.modificabile} onDragStart={(e) => e.dataTransfer.setData("text/plain", String(s.id))}>
                 <b>{s.cliente}</b>
                 <div className="small mut">{s.titolo}</div>
                 <div className="row" style={{ marginTop: 6 }}>
@@ -64,7 +69,8 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
                     {s.entro && ` (entro ${giorno(s.entro)})`}
                   </div>
                 )}
-                <select className="in basso" style={{ marginTop: 8 }} aria-label={`Fase di ${s.titolo}`} value={s.fase} onChange={(e) => cambia(s.id, e.target.value)}>
+                {!s.modificabile && <div className="small mut" style={{ marginTop: 6 }}>Sola consultazione</div>}
+                <select className="in basso" style={{ marginTop: 8 }} aria-label={`Fase di ${s.titolo}`} disabled={!s.modificabile} value={s.fase} onChange={(e) => cambia(s.id, e.target.value)}>
                   {FASI.map((x) => (
                     <option key={x.id} value={x.id}>
                       {x.nome}
