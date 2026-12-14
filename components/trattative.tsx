@@ -1,6 +1,6 @@
 "use client";
 import { useOptimistic, useState, useTransition } from "react";
-import { FASI, type Ruolo } from "@/lib/dominio";
+import { FASI, transizioneTrattativaConsentita, type Ruolo } from "@/lib/dominio";
 import { euro, giorno } from "@/lib/formato";
 import { spostaTrattativa } from "@/server/commerciale";
 import { componi } from "./azioni";
@@ -16,7 +16,12 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
   const [viste, sposta] = useOptimistic(schede, (s, m: { id: number; fase: string }) => s.map((x) => (x.id === m.id ? { ...x, fase: m.fase } : x)));
 
   const cambia = (id: number, fase: string) => {
-    if (viste.find((s) => s.id === id)?.fase === fase) return;
+    const scheda = viste.find((s) => s.id === id);
+    if (!scheda || scheda.fase === fase) return;
+    if (!transizioneTrattativaConsentita(scheda.fase, fase)) {
+      mostra({ ok: false, messaggio: "Una trattativa conclusa non può essere spostata." });
+      return;
+    }
     avvia(async () => {
       sposta({ id, fase });
       mostra(await spostaTrattativa(componi({ id, fase })).catch(() => ({ ok: false, messaggio: "Connessione interrotta. Controlla la rete e riprova." })));
@@ -50,7 +55,7 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
               <span className="small mut">{qui.length}</span>
             </div>
             {qui.map((s) => (
-              <div key={s.id} className="kc" draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", String(s.id))}>
+              <div key={s.id} className="kc" draggable={FASI.some((f) => f.id !== s.fase && transizioneTrattativaConsentita(s.fase, f.id))} onDragStart={(e) => e.dataTransfer.setData("text/plain", String(s.id))}>
                 <b>{s.cliente}</b>
                 <div className="small mut">{s.titolo}</div>
                 <div className="row" style={{ marginTop: 6 }}>
@@ -66,7 +71,7 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
                 )}
                 <select className="in basso" style={{ marginTop: 8 }} aria-label={`Fase di ${s.titolo}`} value={s.fase} onChange={(e) => cambia(s.id, e.target.value)}>
                   {FASI.map((x) => (
-                    <option key={x.id} value={x.id}>
+                    <option key={x.id} value={x.id} disabled={!transizioneTrattativaConsentita(s.fase, x.id)}>
                       {x.nome}
                     </option>
                   ))}

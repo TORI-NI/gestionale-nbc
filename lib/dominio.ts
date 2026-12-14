@@ -28,6 +28,13 @@ export const FASI = [
   { id: "persa", nome: "Persa" },
 ] as const;
 
+/** Le trattative concluse non si riaprono tramite il Kanban. */
+export function transizioneTrattativaConsentita(da: string, a: string): boolean {
+  if (!FASI.some((f) => f.id === da) || !FASI.some((f) => f.id === a)) return false;
+  if (da === a) return true;
+  return da !== "vinta" && da !== "persa";
+}
+
 export const STATI_PREVENTIVO = ["Bozza", "In approvazione CEO", "Approvato", "Inviato", "Accettato", "Rifiutato"] as const;
 export type StatoPreventivo = (typeof STATI_PREVENTIVO)[number];
 
