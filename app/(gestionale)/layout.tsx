@@ -1,5 +1,6 @@
 import { and, count, desc, eq, inArray, isNull, ne, notExists } from "drizzle-orm";
 import Link from "next/link";
+import { AggiornamentoAutomatico } from "@/components/aggiornamento";
 import { BottoneTema, Campanella, MenuLaterale, MenuTelefono, Ricerca, type VoceMenu } from "@/components/barra";
 import type { NomeIcona } from "@/components/icona";
 import { Avatar } from "@/components/ui";
@@ -114,6 +115,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         </div>
       </div>
       <MenuTelefono voci={voci} />
+      <AggiornamentoAutomatico />
     </>
   );
 }
