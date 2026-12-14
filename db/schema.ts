@@ -181,8 +181,16 @@ export const ordineRighe = pgTable(
     qty: integer("qty").notNull(),
     pronto: boolean("pronto").notNull().default(false),
     seriali: text("seriali").notNull().default(""),
+    // il tecnico segnala il pezzo mancante: la riga resta «In attesa pezzo» finché non arriva
+    mancanteIl: istante("mancante_il"),
+    mancanteDaId: integer("mancante_da_id").references(() => staff.id),
+    mancanteMotivo: text("mancante_motivo").notNull().default(""),
+    mancanteQty: integer("mancante_qty"),
+    mancanteNota: text("mancante_nota").notNull().default(""),
+    // data indicata dal magazzino
+    arrivoPrevisto: date("arrivo_previsto"),
   },
-  (t) => [index().on(t.ordineId)],
+  (t) => [index().on(t.ordineId), check("ordine_righe_mancante_qty_positiva", sql`${t.mancanteQty} is null or ${t.mancanteQty} > 0`)],
 );
 
 export const richiesteModifica = pgTable("richieste_modifica", {
@@ -400,6 +408,7 @@ export const ordiniRel = relations(ordini, ({ one, many }) => ({
 }));
 export const ordineRigheRel = relations(ordineRighe, ({ one }) => ({
   ordine: one(ordini, { fields: [ordineRighe.ordineId], references: [ordini.id] }),
+  segnalatoDa: one(staff, { fields: [ordineRighe.mancanteDaId], references: [staff.id] }),
 }));
 export const richiesteModificaRel = relations(richiesteModifica, ({ one }) => ({
   ordine: one(ordini, { fields: [richiesteModifica.ordineId], references: [ordini.id] }),

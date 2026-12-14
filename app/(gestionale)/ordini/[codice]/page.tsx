@@ -1,23 +1,62 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
 import { Icona } from "@/components/icona";
-import { Campo, Cronologia, Scelta, Stato, Testata } from "@/components/ui";
+import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { ordineRighe, ordini, staff, storico } from "@/db/schema";
-import { CORRIERI, STATI_ORDINE } from "@/lib/dominio";
+import { articoli, movimenti, ordineRighe, ordini, staff, storico } from "@/db/schema";
+import { AVVISI_MANCANTE, CORRIERI, MOTIVI_MANCANTE, STATI_ORDINE, disponibilita } from "@/lib/dominio";
+import { giorno, istante } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
+import { impostaArrivoPrevisto, inviaTaskPezzi, pezzoArrivato, segnalaMancante } from "@/server/mancanti";
 import { aggiornaStatoOrdine, assegnaOrdine, generaDdt, registraSpedizione, richiediModifica, salvaNoteTecniche, salvaSeriali, segnaPronto } from "@/server/operativo";
 
 export const metadata: Metadata = { title: "Ordine" };
+
+type Impegno = { codice: string; qty: number; prelevato: boolean; chi?: string; quando: Date };
+
+/** Disponibilità a magazzino e altri ordini aperti che usano gli stessi articoli (#29). */
+async function impegni(o: { id: number; creatoIl: Date }, codici: string[]) {
+  if (!codici.length) return { giacenze: new Map<string, { qty: number; servizio: boolean }>(), prelievi: new Map<string, { chi: string; quando: Date }>(), altri: new Map<string, Impegno[]>() };
+  const prelievo = (ordineIds: number[]) =>
+    db()
+      .select({ ordineId: movimenti.ordineId, codice: movimenti.articoloCodice, chi: staff.nome, quando: movimenti.creatoIl })
+      .from(movimenti)
+      .innerJoin(staff, eq(staff.id, movimenti.staffId))
+      .where(and(inArray(movimenti.ordineId, ordineIds), inArray(movimenti.articoloCodice, codici), lt(movimenti.delta, 0)))
+      .orderBy(desc(movimenti.creatoIl));
+  const [arts, propri, altre] = await Promise.all([
+    db().select({ codice: articoli.codice, qty: articoli.qty, tipo: articoli.tipo }).from(articoli).where(inArray(articoli.codice, codici)),
+    prelievo([o.id]),
+    db()
+      .select({ ordineId: ordini.id, codice: ordini.codice, articolo: ordineRighe.articoloCodice, qty: ordineRighe.qty, creatoIl: ordini.creatoIl, prelevatoIl: ordini.prelevatoIl })
+      .from(ordineRighe)
+      .innerJoin(ordini, eq(ordini.id, ordineRighe.ordineId))
+      .where(and(inArray(ordineRighe.articoloCodice, codici), ne(ordini.id, o.id), ne(ordini.stato, "Pronto / Spedito")))
+      .orderBy(asc(ordini.creatoIl), asc(ordini.id)),
+  ]);
+  const presi = altre.length ? await prelievo([...new Set(altre.map((r) => r.ordineId))]) : [];
+  const giacenze = new Map(arts.map((a) => [a.codice, { qty: a.qty, servizio: a.tipo === "Servizio" }]));
+  const prelievi = new Map<string, { chi: string; quando: Date }>();
+  for (const m of propri) if (!prelievi.has(m.codice)) prelievi.set(m.codice, { chi: m.chi, quando: m.quando });
+  const altri = new Map<string, Impegno[]>();
+  for (const r of altre) {
+    const m = presi.find((p) => p.ordineId === r.ordineId && p.codice === r.articolo);
+    const voce: Impegno = { codice: r.codice, qty: r.qty, prelevato: !!r.prelevatoIl, chi: m?.chi, quando: m?.quando ?? r.prelevatoIl ?? r.creatoIl };
+    altri.set(r.articolo, [...(altri.get(r.articolo) ?? []), voce]);
+  }
+  // prima chi ha già prelevato (dal più recente), poi gli ordini in coda
+  for (const v of altri.values()) v.sort((a, b) => Number(b.prelevato) - Number(a.prelevato) || (a.prelevato ? b.quando.getTime() - a.quando.getTime() : 0));
+  return { giacenze, prelievi, altri };
+}
 
 export default async function Ordine({ params }: { params: Promise<{ codice: string }> }) {
   const io = await richiediPersona("/ordini");
   const o = await db().query.ordini.findFirst({
     where: eq(ordini.codice, (await params).codice),
-    with: { cliente: true, tecnico: true, preventivo: true, ddt: true, righe: { orderBy: asc(ordineRighe.id) }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
+    with: { cliente: true, tecnico: true, preventivo: true, ddt: true, righe: { orderBy: asc(ordineRighe.id), with: { segnalatoDa: true } }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
   });
   // un tecnico vede i propri ordini e quelli ancora da assegnare, come nell'elenco
   if (!o || (io.ruolo === "tec" && o.tecnicoId !== null && o.tecnicoId !== io.id)) notFound();
@@ -28,6 +67,9 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
   const tecnici = magazzino ? await db().select().from(staff).where(and(eq(staff.ruolo, "tec"), eq(staff.attivo, true))).orderBy(asc(staff.nome)) : [];
   const attuale = STATI_ORDINE.indexOf(o.stato);
   const concluso = o.stato === "Pronto / Spedito";
+  const { giacenze, prelievi, altri } = await impegni(o, [...new Set(o.righe.map((r) => r.articoloCodice))]);
+  const inAttesa = o.righe.filter((r) => r.mancanteIl);
+  const prima = (i: Impegno) => !i.prelevato && i.quando.getTime() <= o.creatoIl.getTime();
 
   return (
     <>
@@ -76,6 +118,17 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
           </FinestraModulo>
         )}
       </Testata>
+
+      {inAttesa.length > 0 && !concluso && (
+        <div className="alert a-amb">
+          <span>
+            <b>{inAttesa.length === 1 ? "1 componente in attesa:" : `${inAttesa.length} componenti in attesa:`}</b>{" "}
+            {inAttesa
+              .map((r) => `${r.descrizione}${r.segnalatoDa ? `, segnalato da ${r.segnalatoDa.nome}` : ""} il ${istante(r.mancanteIl!)} · arrivo previsto ${r.arrivoPrevisto ? giorno(r.arrivoPrevisto) : "da definire"}`)
+              .join(" — ")}
+          </span>
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: 14 }}>
         <div className="row">
@@ -128,42 +181,133 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
 
       <div className="grid side2">
         <div className="card p0 scorri" style={{ alignSelf: "start" }}>
-          <div style={{ padding: "14px 14px 6px" }}>
-            <h2>Distinta componenti &amp; checklist tecnica</h2>
+          <div className="row" style={{ padding: "14px 14px 6px" }}>
+            <h2 style={{ margin: 0 }}>Distinta componenti &amp; checklist tecnica</h2>
+            <span className="sp" />
+            {officina && !concluso && inAttesa.length > 0 && (
+              <Pulsante azione={inviaTaskPezzi} dati={{ id: o.id }} classe="btn sm warn" icona="truck">
+                Invia task pezzi mancanti a Magazzino e Amministrazione
+              </Pulsante>
+            )}
           </div>
           <table>
             <thead>
               <tr>
                 <th>Articolo</th>
                 <th className="n">Q.tà</th>
+                <th>Disponibilità</th>
+                <th>Impegnato per</th>
                 <th>Seriali / Lotto</th>
                 <th>Stato</th>
               </tr>
             </thead>
             <tbody>
-              {o.righe.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <b>{r.descrizione}</b>
-                    <div className="small mut">{r.articoloCodice}</div>
-                  </td>
-                  <td className="n">{r.qty}</td>
-                  <td>{lavora ? <CampoAuto azione={salvaSeriali} dati={{ id: o.id, rigaId: r.id }} nome="seriali" valore={r.seriali} etichetta={`Seriali di ${r.descrizione}`} className="in basso" placeholder="Scansiona S/N..." /> : r.seriali || "—"}</td>
-                  <td>
-                    {lavora ? (
-                      <Pulsante azione={segnaPronto} dati={{ id: o.id, rigaId: r.id, pronto: !r.pronto }} classe={`btn sm ${r.pronto ? "ok" : ""}`}>
-                        {r.pronto ? "✓ Pronto" : "Segna pronto"}
-                      </Pulsante>
-                    ) : r.pronto ? (
-                      "✓ Pronto"
-                    ) : (
-                      "Da completare"
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {o.righe.map((r) => {
+                const a = giacenze.get(r.articoloCodice);
+                const preso = prelievi.get(r.articoloCodice);
+                const usi = a?.servizio ? [] : (altri.get(r.articoloCodice) ?? []);
+                const d = disponibilita({
+                  servizio: a?.servizio ?? false,
+                  segnalato: !!r.mancanteIl,
+                  prelevato: !!o.prelevatoIl,
+                  qty: r.qty,
+                  giacenza: a?.qty ?? 0,
+                  inCodaPrima: usi.filter(prima).reduce((n, i) => n + i.qty, 0),
+                });
+                return (
+                  <tr key={r.id} style={r.mancanteIl ? { background: "var(--amb)" } : undefined}>
+                    <td>
+                      <b>{r.descrizione}</b>
+                      <div className="small mut">{r.articoloCodice}</div>
+                    </td>
+                    <td className="n">{r.qty}</td>
+                    <td>
+                      <Tag colore={d.colore}>{d.stato}</Tag>
+                      {r.mancanteIl && <div className="small mut">{r.mancanteMotivo.toLowerCase()} · {r.mancanteQty ?? r.qty} pz</div>}
+                      {!r.mancanteIl && d.stato === "Prelevato" && preso && (
+                        <div className="small mut">
+                          {istante(preso.quando)} · {preso.chi}
+                        </div>
+                      )}
+                      {d.stato !== "Servizio" && <div className="small mut">a magazzino {o.prelevatoIl && !r.mancanteIl ? "ancora " : ""}<b>{a?.qty ?? 0} pz</b></div>}
+                    </td>
+                    <td className="small">
+                      {usi.length === 0
+                        ? <span className="mut">—</span>
+                        : usi.slice(0, 3).map((i) => (
+                            <div key={i.codice} style={{ marginBottom: 4 }}>
+                              <Link href={`/ordini/${i.codice}`}>{i.codice}</Link> · {i.prelevato ? <>Prelevato{i.chi && <> da <b>{i.chi}</b></>}</> : "In coda (da preparare)"}
+                              <div className="mut">
+                                {i.prelevato ? istante(i.quando) : `ordine del ${istante(i.quando)}`} · {i.qty} pz
+                              </div>
+                            </div>
+                          ))}
+                      {usi.length > 3 && <div className="mut">e altri {usi.length - 3} ordini</div>}
+                    </td>
+                    <td>{lavora ? <CampoAuto azione={salvaSeriali} dati={{ id: o.id, rigaId: r.id }} nome="seriali" valore={r.seriali} etichetta={`Seriali di ${r.descrizione}`} className="in basso" placeholder="Scansiona S/N..." /> : r.seriali || "—"}</td>
+                    <td>
+                      {r.mancanteIl ? (
+                        <>
+                          <Stato valore="In attesa pezzo" />
+                          {magazzino && !concluso ? (
+                            <div style={{ margin: "6px 0" }}>
+                              <CampoAuto azione={impostaArrivoPrevisto} dati={{ id: o.id, rigaId: r.id }} nome="arrivo" valore={r.arrivoPrevisto ?? ""} etichetta={`Arrivo previsto di ${r.descrizione}`} className="in" type="date" title="Arrivo previsto" style={{ height: 30, width: 150 }} />
+                            </div>
+                          ) : (
+                            <div className="small mut" style={{ margin: "4px 0" }}>
+                              arrivo previsto <b>{r.arrivoPrevisto ? giorno(r.arrivoPrevisto) : "da definire"}</b>
+                            </div>
+                          )}
+                          {lavora && !concluso && (
+                            <Pulsante azione={pezzoArrivato} dati={{ id: o.id, rigaId: r.id }} classe="btn sm">
+                              Pezzo arrivato
+                            </Pulsante>
+                          )}
+                        </>
+                      ) : lavora ? (
+                        <div className="row" style={{ gap: 6 }}>
+                          <Pulsante azione={segnaPronto} dati={{ id: o.id, rigaId: r.id, pronto: !r.pronto }} classe={`btn sm ${r.pronto ? "ok" : ""}`}>
+                            {r.pronto ? "✓ Pronto" : "Segna pronto"}
+                          </Pulsante>
+                          {officina && !concluso && !r.pronto && d.stato !== "Servizio" && (
+                            <FinestraModulo titolo={`Segnala pezzo mancante · ${o.codice}`} bottone="Segnala mancante" classe="btn sm warn" nomeAccessibile={`Segnala mancante: ${r.descrizione}`} azione={segnalaMancante} dati={{ id: o.id, rigaId: r.id }} invia="Invia segnalazione">
+                              <p className="small mut nota">Avvisa subito chi può procurare il pezzo. La riga passa in «In attesa pezzo» finché non arriva.</p>
+                              <div className="grid">
+                                <Campo etichetta="Componente">
+                                  <input className="in" readOnly value={`${r.descrizione} · ${r.articoloCodice}`} />
+                                </Campo>
+                                <div className="grid g2">
+                                  <Campo etichetta="Motivo *">
+                                    <Scelta name="motivo" voci={MOTIVI_MANCANTE} required />
+                                  </Campo>
+                                  <Campo etichetta="Quantità mancante *">
+                                    <input className="in" type="number" name="qty" min="1" max={r.qty} defaultValue={r.qty} required />
+                                  </Campo>
+                                </div>
+                                <Campo etichetta="Chi avvisare *">
+                                  <Scelta name="avvisa" voci={Object.entries(AVVISI_MANCANTE).map(([valore, v]) => ({ valore, testo: v.testo }))} required />
+                                </Campo>
+                                <Campo etichetta="Nota">
+                                  <textarea className="in" name="nota" placeholder="Es. confezione aperta, manca un modulo" />
+                                </Campo>
+                              </div>
+                            </FinestraModulo>
+                          )}
+                        </div>
+                      ) : r.pronto ? (
+                        "✓ Pronto"
+                      ) : (
+                        "Da completare"
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+          <div className="small mut" style={{ padding: "10px 14px" }}>
+            «Impegnato per» mostra gli altri ordini aperti che usano lo stesso articolo: chi ha prelevato il pezzo e quando, oppure gli ordini ancora in coda.
+          </div>
         </div>
         <div className="grid" style={{ alignContent: "start" }}>
           <div className="card">

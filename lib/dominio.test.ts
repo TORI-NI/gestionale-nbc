@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { passoAcquisto, puoVedere, subtotale, totali } from "./dominio";
+import { disponibilita, passoAcquisto, puoVedere, subtotale, totali } from "./dominio";
 
 const riga = (prezzo: number, costo: number, qty: number, sconto: number) => ({ prezzo, costo, qty, sconto });
 
@@ -42,5 +42,21 @@ describe("passoAcquisto", () => {
     expect(passoAcquisto("Ordinata", "amm")).toBeNull();
     expect(passoAcquisto("Arrivata", "ceo")).toBeNull();
     expect(passoAcquisto("Rifiutata", "ceo")).toBeNull();
+  });
+});
+
+describe("disponibilita (#29)", () => {
+  const base = { servizio: false, segnalato: false, prelevato: false, qty: 2, giacenza: 5, inCodaPrima: 0 };
+  it("dice se il pezzo è prelevato, disponibile, impegnato o mancante", () => {
+    expect(disponibilita({ ...base, prelevato: true }).stato).toBe("Prelevato");
+    expect(disponibilita(base).stato).toBe("Disponibile");
+    expect(disponibilita({ ...base, inCodaPrima: 4 }).stato).toBe("Impegnato");
+    expect(disponibilita({ ...base, giacenza: 1 }).stato).toBe("Mancante");
+  });
+  it("la segnalazione del tecnico vale più della giacenza", () => {
+    expect(disponibilita({ ...base, prelevato: true, segnalato: true })).toEqual({ stato: "Mancante", colore: "red" });
+  });
+  it("un servizio non ha giacenza", () => {
+    expect(disponibilita({ ...base, servizio: true, giacenza: 0 }).stato).toBe("Servizio");
   });
 });
