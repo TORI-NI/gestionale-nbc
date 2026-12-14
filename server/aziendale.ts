@@ -22,6 +22,24 @@ export async function creaEvento(dati: FormData) {
   });
 }
 
+export async function modificaEvento(dati: FormData) {
+  const schema = z.object({
+    id: idRiga,
+    titolo: testo("Titolo"),
+    tipo: z.enum(TIPI_EVENTO),
+    data: data("Data"),
+    ora: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Ora non valida"),
+  });
+  return esegui(TUTTI, schema, dati, async ({ tx, io, dati }) => {
+    const { id, ...campi } = dati;
+    const [evento] = await tx.update(eventi).set(campi)
+      .where(and(eq(eventi.id, id), eq(eventi.staffId, io.id)))
+      .returning({ id: eventi.id });
+    if (!evento) throw new Avviso("Evento non trovato o non modificabile da questo utente.");
+    return "Evento aggiornato nel calendario condiviso";
+  });
+}
+
 /* ---------- Permessi ---------- */
 
 export async function richiediPermesso(dati: FormData) {
