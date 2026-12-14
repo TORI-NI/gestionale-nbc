@@ -3,13 +3,16 @@ import { useOptimistic, useState, useTransition } from "react";
 import { FASI, transizioneTrattativaConsentita, type Ruolo } from "@/lib/dominio";
 import { euro, giorno } from "@/lib/formato";
 import { spostaTrattativa } from "@/server/commerciale";
-import { componi } from "./azioni";
+import { componi, FinestraModulo } from "./azioni";
+import { assegnaResponsabileTrattativa } from "@/server/responsabile-trattativa";
 import { mostra } from "./toast";
 import { Avatar } from "./ui";
 
-type Scheda = { modificabile: boolean; id: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
+type Scheda = { modificabile: boolean; responsabileId: number; id: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
 
-export function Kanban({ schede }: { schede: Scheda[] }) {
+export function Kanban({ schede, responsabili, puoAssegnare }: { schede: Scheda[]; responsabili: { id: number; nome: string }[]; puoAssegnare: boolean }) {
+  const [filtro, setFiltro] = useState("");
+  const persone = Array.from(new Map(schede.map((s) => [s.responsabileId, { id: s.responsabileId, nome: s.responsabile.nome }])).values()).sort((a, b) => a.nome.localeCompare(b.nome));
   const [, avvia] = useTransition();
   const [sopra, setSopra] = useState<string | null>(null);
   // la scheda si sposta subito; se il server rifiuta, torna da sola al suo posto
@@ -37,9 +40,16 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
   };
 
   return (
+    <>
+    <label className="row" style={{ marginBottom: 12 }}>Responsabile
+      <select className="in" value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+        <option value="">Tutti i responsabili</option>
+        {persone.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+      </select>
+    </label>
     <div className="kan">
       {FASI.map((f) => {
-        const qui = viste.filter((s) => s.fase === f.id);
+        const qui = viste.filter((s) => s.fase === f.id && (!filtro || String(s.responsabileId) === filtro));
         return (
           <section
             key={f.id}
@@ -71,6 +81,18 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
                   <span className="sp" />
                   <Avatar persona={s.responsabile} />
                 </div>
+                <div className="small" style={{ marginTop: 6 }}>Responsabile: {s.responsabile.nome}</div>
+                {puoAssegnare && (
+                  <FinestraModulo titolo="Assegna responsabile" bottone="Cambia responsabile" classe="btn" azione={assegnaResponsabileTrattativa} dati={{ id: s.id }} invia="Conferma assegnazione">
+                    <p>{s.titolo} — responsabile attuale: {s.responsabile.nome}</p>
+                    <label>Nuovo responsabile
+                      <select className="in" name="responsabileId" required defaultValue={responsabili.some((p) => p.id === s.responsabileId) ? String(s.responsabileId) : ""}>
+                        <option value="" disabled>Seleziona un responsabile</option>
+                        {responsabili.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                      </select>
+                    </label>
+                  </FinestraModulo>
+                )}
                 {s.prossimaAzione && (
                   <div className="small mut" style={{ marginTop: 6 }}>
                     → {s.prossimaAzione}
@@ -91,5 +113,6 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
         );
       })}
     </div>
+    </>
   );
 }
