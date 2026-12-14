@@ -133,8 +133,9 @@ export function Finestra({ titolo, bottone, classe = "btn", icona, larga, nomeAc
   );
 }
 
-function CorpoModulo({ azione, dati, invia, children }: { azione: Azione; dati?: Dati; invia: string; children: ReactNode }) {
+function CorpoModulo({ azione, dati, invia, children, aggiornaDopoSuccesso = false }: { azione: Azione; dati?: Dati; invia: string; children: ReactNode; aggiornaDopoSuccesso?: boolean }) {
   const chiudi = useChiudi();
+  const router = useRouter();
   const [esegui, inCorso] = useAzione(azione);
   const [esito, setEsito] = useState<Esito | null>(null);
 
@@ -160,8 +161,10 @@ function CorpoModulo({ azione, dati, invia, children }: { azione: Azione; dati?:
       onSubmit={(e) => {
         e.preventDefault();
         esegui(componi(dati, e.currentTarget), (r) => {
-          if (r.ok && !r.segreto) chiudi();
-          else setEsito(r);
+          if (r.ok && !r.segreto) {
+            chiudi();
+            if (aggiornaDopoSuccesso) router.refresh();
+          } else setEsito(r);
         });
       }}
     >
@@ -184,10 +187,10 @@ function CorpoModulo({ azione, dati, invia, children }: { azione: Azione; dati?:
 }
 
 /** Finestra con un modulo: resta aperta se il server rifiuta i dati. */
-export function FinestraModulo({ azione, dati, invia, children, ...finestra }: Omit<PropsFinestra, "allApertura"> & { azione: Azione; dati?: Dati; invia: string }) {
+export function FinestraModulo({ azione, dati, invia, children, aggiornaDopoSuccesso, ...finestra }: Omit<PropsFinestra, "allApertura"> & { azione: Azione; dati?: Dati; invia: string; aggiornaDopoSuccesso?: boolean }) {
   return (
     <Finestra {...finestra}>
-      <CorpoModulo azione={azione} dati={dati} invia={invia}>
+      <CorpoModulo azione={azione} dati={dati} invia={invia} aggiornaDopoSuccesso={aggiornaDopoSuccesso}>
         {children}
       </CorpoModulo>
     </Finestra>
