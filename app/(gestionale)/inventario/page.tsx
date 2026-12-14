@@ -1,6 +1,7 @@
 import { asc, desc, eq, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { CaricaBolla } from "@/components/bolla";
 import { Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
@@ -44,7 +45,9 @@ async function Giacenze({ modifica }: { modifica: boolean }) {
         <tr key={a.codice}>
           <td className="small mut">{a.codice}</td>
           <td>
-            <b>{a.nome}</b>
+            <Link href={`/inventario/${encodeURIComponent(a.codice)}`}>
+              <b>{a.nome}</b>
+            </Link>
           </td>
           <td>
             <Tag>{a.tipo}</Tag>
@@ -70,7 +73,7 @@ async function Giacenze({ modifica }: { modifica: boolean }) {
 
 async function Movimenti() {
   const elenco = await db()
-    .select({ id: movimenti.id, quando: movimenti.creatoIl, delta: movimenti.delta, causale: movimenti.causale, articolo: articoli.nome, chi: staff.nome })
+    .select({ id: movimenti.id, quando: movimenti.creatoIl, delta: movimenti.delta, causale: movimenti.causale, articolo: articoli.nome, codice: articoli.codice, chi: staff.nome })
     .from(movimenti)
     .innerJoin(articoli, eq(articoli.codice, movimenti.articoloCodice))
     .innerJoin(staff, eq(staff.id, movimenti.staffId))
@@ -89,7 +92,9 @@ async function Movimenti() {
         <tr key={m.id}>
           <td className="small mut">{istante(m.quando)}</td>
           <td>
-            <b>{m.articolo}</b>
+            <Link href={`/inventario/${encodeURIComponent(m.codice)}`}>
+              <b>{m.articolo}</b>
+            </Link>
           </td>
           <td className={`n ${m.delta > 0 ? "ok-i" : "ko-i"}`}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td>
           <td>{m.causale}</td>
