@@ -19,6 +19,7 @@ export class Avviso extends Error {
   constructor(
     messaggio: string,
     readonly notifica: Notifica[] = [],
+    readonly link?: Esito["link"],
   ) {
     super(messaggio);
   }
@@ -44,7 +45,7 @@ async function rispondi(lavoro: () => Promise<Riuscita>): Promise<Esito> {
     revalidatePath("/", "layout");
     return typeof r === "string" ? { ok: true, messaggio: r } : { ok: true, ...r };
   } catch (e) {
-    if (e instanceof Avviso) return { ok: false, messaggio: e.message };
+    if (e instanceof Avviso) return { ok: false, messaggio: e.message, ...(e.link && { link: e.link }) };
     console.error(e);
     return { ok: false, messaggio: "Qualcosa è andato storto. Nessuna modifica è stata salvata." };
   }

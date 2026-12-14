@@ -68,18 +68,27 @@ export const staff = pgTable("staff", {
 
 /* ---------- Commerciale ---------- */
 
-export const clienti = pgTable("clienti", {
-  id: id(),
-  codice: text("codice").notNull().unique(),
-  tipo: tipoCliente("tipo").notNull(),
-  nome: text("nome").notNull(),
-  piva: text("piva").notNull().default(""),
-  sdi: text("sdi").notNull().default(""),
-  telefono: text("telefono").notNull().default(""),
-  email: text("email").notNull(),
-  indirizzo: text("indirizzo").notNull().default(""),
-  creatoIl: creatoIl(),
-});
+// Omonimi ammessi; partita IVA e codice fiscale invece sono unici (vuoto = non indicato).
+export const clienti = pgTable(
+  "clienti",
+  {
+    id: id(),
+    codice: text("codice").notNull().unique(),
+    tipo: tipoCliente("tipo").notNull(),
+    nome: text("nome").notNull(),
+    piva: text("piva").notNull().default(""),
+    codiceFiscale: text("codice_fiscale").notNull().default(""),
+    sdi: text("sdi").notNull().default(""),
+    telefono: text("telefono").notNull().default(""),
+    email: text("email").notNull(),
+    indirizzo: text("indirizzo").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  (t) => [
+    uniqueIndex("clienti_piva_unica").on(t.piva).where(sql`${t.piva} <> ''`),
+    uniqueIndex("clienti_codice_fiscale_unico").on(t.codiceFiscale).where(sql`${t.codiceFiscale} <> ''`),
+  ],
+);
 
 export const trattative = pgTable(
   "trattative",
@@ -185,8 +194,16 @@ export const ordineRighe = pgTable(
     qty: integer("qty").notNull(),
     pronto: boolean("pronto").notNull().default(false),
     seriali: text("seriali").notNull().default(""),
+    // il tecnico segnala il pezzo mancante: la riga resta «In attesa pezzo» finché non arriva
+    mancanteIl: istante("mancante_il"),
+    mancanteDaId: integer("mancante_da_id").references(() => staff.id),
+    mancanteMotivo: text("mancante_motivo").notNull().default(""),
+    mancanteQty: integer("mancante_qty"),
+    mancanteNota: text("mancante_nota").notNull().default(""),
+    // data indicata dal magazzino
+    arrivoPrevisto: date("arrivo_previsto"),
   },
-  (t) => [index().on(t.ordineId)],
+  (t) => [index().on(t.ordineId), check("ordine_righe_mancante_qty_positiva", sql`${t.mancanteQty} is null or ${t.mancanteQty} > 0`)],
 );
 
 export const richiesteModifica = pgTable("richieste_modifica", {
@@ -419,6 +436,7 @@ export const ordiniRel = relations(ordini, ({ one, many }) => ({
 }));
 export const ordineRigheRel = relations(ordineRighe, ({ one }) => ({
   ordine: one(ordini, { fields: [ordineRighe.ordineId], references: [ordini.id] }),
+  segnalatoDa: one(staff, { fields: [ordineRighe.mancanteDaId], references: [staff.id] }),
 }));
 export const richiesteModificaRel = relations(richiesteModifica, ({ one }) => ({
   ordine: one(ordini, { fields: [richiesteModifica.ordineId], references: [ordini.id] }),

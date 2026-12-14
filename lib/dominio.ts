@@ -66,6 +66,36 @@ export function passoAcquisto(stato: StatoAcquisto, ruolo: Ruolo): PassoAcquisto
   return passo && (RUOLI_ACQUISTO[passo] as readonly Ruolo[]).includes(ruolo) ? passo : null;
 }
 
+/* ---------- Pezzi mancanti in assemblaggio ---------- */
+
+export const MOTIVI_MANCANTE = ["Non trovato in magazzino", "Difettoso all'apertura", "Modello sbagliato"] as const;
+
+/** Chi avvisa il tecnico quando segnala un pezzo mancante. */
+export const AVVISI_MANCANTE = {
+  entrambi: { testo: "Magazzino e CEO", ruoli: ["mag", "ceo"] },
+  mag: { testo: "Solo Magazzino", ruoli: ["mag"] },
+  ceo: { testo: "Solo CEO", ruoli: ["ceo"] },
+} as const satisfies Record<string, { testo: string; ruoli: readonly Ruolo[] }>;
+export type AvvisoMancante = keyof typeof AVVISI_MANCANTE;
+
+/** Destinatari del task con l'elenco dei pezzi mancanti per l'assemblaggio. */
+export const RUOLI_TASK_PEZZI = ["mag", "amm"] as const satisfies readonly Ruolo[];
+
+export type Disponibilita = { stato: "Prelevato" | "Disponibile" | "Impegnato" | "Mancante" | "Servizio"; colore: Colore };
+
+/**
+ * Disponibilità di un pezzo della distinta.
+ * `inCodaPrima`: pezzi dello stesso articolo che servono a ordini aperti, non ancora prelevati e creati prima di questo.
+ */
+export function disponibilita(r: { servizio: boolean; segnalato: boolean; prelevato: boolean; qty: number; giacenza: number; inCodaPrima: number }): Disponibilita {
+  if (r.servizio) return { stato: "Servizio", colore: "gry" };
+  if (r.segnalato) return { stato: "Mancante", colore: "red" };
+  if (r.prelevato) return { stato: "Prelevato", colore: "grn" };
+  if (r.giacenza < r.qty) return { stato: "Mancante", colore: "red" };
+  if (r.giacenza - r.inCodaPrima < r.qty) return { stato: "Impegnato", colore: "amb" };
+  return { stato: "Disponibile", colore: "grn" };
+}
+
 // Azienda inventata: nessun nome, indirizzo o partita IVA di aziende reali.
 export const AZIENDA = {
   nome: "GestionaleToriniDemo S.r.l.",
@@ -143,5 +173,6 @@ const COLORE_STATO: Record<string, Colore> = {
   Arrivata: "grn",
   Approvata: "grn",
   Rifiutata: "red",
+  "In attesa pezzo": "amb",
 };
 export const coloreStato = (stato: string): Colore => COLORE_STATO[stato] ?? "gry";

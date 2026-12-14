@@ -36,6 +36,13 @@
       "when": 1797264764096,
       "tag": "0004_articoli_ean",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797267984127,
+      "tag": "0005_pezzi_mancanti_codice_fiscale",
+      "breakpoints": true
     }
   ]
 }

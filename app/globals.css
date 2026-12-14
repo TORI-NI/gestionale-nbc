@@ -247,6 +247,7 @@ dialog.md::backdrop{background:rgba(10,20,35,.55)}
 dialog.md[open]{animation:fin .15s ease}
 
 .toast{pointer-events:none}
+.toast a{pointer-events:auto;color:#9cc9ff;text-decoration:underline;font-weight:600}
 .toast div.ko::before{content:"!";color:#ff9b9b}
 .segreto{font:600 18px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:14px;text-align:center;user-select:all}
 .errore{color:var(--redk);font-size:13px;margin:0}
