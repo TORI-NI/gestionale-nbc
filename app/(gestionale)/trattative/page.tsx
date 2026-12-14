@@ -22,7 +22,7 @@ export default async function Trattative() {
   return (
     <>
       <Testata briciole="Trattative" titolo="Trattative" accanto={<Tag colore="blu">Pipeline attiva: {euro(attive)}</Tag>} sotto="Trascina le schede tra le fasi o cambia dal menu">
-        <FinestraModulo titolo="Nuova trattativa" bottone="+ Nuova trattativa" classe="btn pri" azione={creaTrattativa} invia="Crea trattativa">
+        <FinestraModulo titolo="Nuova trattativa" bottone="+ Nuova trattativa" classe="btn pri" azione={creaTrattativa} invia="Crea trattativa" aggiornaDopoSuccesso>
           <div className="grid g2">
             <Campo etichetta="Cliente">
               <Scelta name="clienteId" voci={anagrafiche.map((c) => ({ valore: c.id, testo: c.nome }))} />
