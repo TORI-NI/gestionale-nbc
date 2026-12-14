@@ -327,6 +327,9 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
         {modifica && (
           <>
             <CaricaBolla />
+            <Link className="btn" href="/inventario/conteggio">
+              Avvia inventario fisico
+            </Link>
             <FinestraModulo titolo="Nuovo articolo magazzino" bottone="+ Nuovo articolo" classe="btn pri" azione={creaArticolo} invia="Salva">
               <div className="grid g2">
                 <Campo etichetta="Codice *">
