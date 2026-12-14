@@ -20,7 +20,7 @@ export default async function Panoramica() {
     conn.query.preventivi.findMany({ where: eq(preventivi.stato, "In approvazione CEO"), with: { cliente: true } }),
     conn.query.richiesteModifica.findMany({ where: eq(richiesteModifica.stato, "In attesa CEO"), with: { ordine: true, richiedente: true } }),
     conn.query.ordini.findMany({ where: ne(ordini.stato, "Pronto / Spedito"), with: { cliente: true }, orderBy: asc(ordini.creatoIl) }),
-    conn.select().from(articoli).where(and(ne(articoli.tipo, "Servizio"), lte(articoli.qty, articoli.soglia))),
+    conn.select().from(articoli).where(and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true), lte(articoli.qty, articoli.soglia))),
     conn.query.permessi.findMany({ where: eq(permessi.stato, "In attesa"), with: { persona: true } }),
     conn.select({ id: bustePaga.id }).from(bustePaga).where(and(eq(bustePaga.staffId, io.id), isNull(bustePaga.lettaIl))),
     conn.query.trattative.findMany({ where: eq(trattative.fase, "preventivo"), with: { cliente: true } }),

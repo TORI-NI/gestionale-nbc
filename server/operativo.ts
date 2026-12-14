@@ -1,9 +1,9 @@
 "use server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db";
 import { articoli, clienti, ddt, ddtRighe, movimenti, ordineRighe, ordini, preventivi, richiesteModifica, staff } from "@/db/schema";
-import { CORRIERI, STATI_ORDINE, TIPI_ARTICOLO } from "@/lib/dominio";
+import { CATEGORIE_MAGAZZINO, CORRIERI, STATI_ORDINE, TIPI_ARTICOLO } from "@/lib/dominio";
 import { oggi } from "@/lib/formato";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
@@ -211,6 +211,36 @@ export async function creaArticolo(dati: FormData) {
     if (!a) throw new Avviso(`Il codice ${campi.codice} esiste già.`);
     if (qty) await muovi(tx, io, a.codice, qty, "Giacenza iniziale");
     return "Articolo aggiunto";
+  });
+}
+
+export async function modificaArticolo(dati: FormData) {
+  // il codice non cambia: lo usano preventivi, ordini e movimenti; la giacenza cambia solo con i movimenti
+  const schema = z.object({
+    codice: testo("Articolo", 60),
+    nome: testo("Nome"),
+    tipo: z.enum(CATEGORIE_MAGAZZINO, "Categoria non valida"),
+    costo: importo("Costo"),
+    prezzo: importo("Prezzo vendita"),
+    soglia: intero("Soglia minima", 0, 99_999),
+  });
+  return esegui(MAGAZZINO, schema, dati, async ({ tx, dati: { codice, ...campi } }) => {
+    const [a] = await tx
+      .update(articoli)
+      .set(campi)
+      .where(and(eq(articoli.codice, codice), ne(articoli.tipo, "Servizio")))
+      .returning();
+    if (!a) throw new Avviso("Articolo non trovato.");
+    return `Articolo ${a.nome} aggiornato`;
+  });
+}
+
+export async function impostaArticoloAttivo(dati: FormData) {
+  const schema = z.object({ codice: testo("Articolo", 60), attivo: z.enum(["true", "false"]).transform((v) => v === "true") });
+  return esegui(MAGAZZINO, schema, dati, async ({ tx, dati }) => {
+    const [a] = await tx.update(articoli).set({ attivo: dati.attivo }).where(eq(articoli.codice, dati.codice)).returning();
+    if (!a) throw new Avviso("Articolo non trovato.");
+    return `${a.nome} ${a.attivo ? "riattivato" : "disattivato"}`;
   });
 }
 

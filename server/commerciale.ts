@@ -99,7 +99,7 @@ export async function creaPreventivo(dati: FormData) {
     const [p] = await tx.insert(preventivi).values({ codice, clienteId: dati.clienteId, responsabileId: io.id, titolo: dati.titolo }).returning();
     const voci = MODELLI[dati.modello];
     if (voci.length) {
-      const trovati = await tx.select().from(articoli).where(inArray(articoli.codice, voci.map(([c]) => c)));
+      const trovati = await tx.select().from(articoli).where(and(inArray(articoli.codice, voci.map(([c]) => c)), eq(articoli.attivo, true)));
       const righe = voci.flatMap(([c, qty]) => {
         const a = trovati.find((x) => x.codice === c);
         return a ? [{ preventivoId: p.id, articoloCodice: c, descrizione: a.nome, prezzo: a.prezzo, costo: a.costo, qty }] : [];
@@ -116,6 +116,7 @@ export async function aggiungiVoce(dati: FormData) {
     await preventivo(tx, dati.id, MODIFICABILI);
     const [a] = await tx.select().from(articoli).where(eq(articoli.codice, dati.codice));
     if (!a) throw new Avviso("Articolo non trovato.");
+    if (!a.attivo) throw new Avviso("Articolo disattivato: non si può aggiungere ai preventivi.");
     const [esistente] = await tx
       .select()
       .from(preventivoRighe)
