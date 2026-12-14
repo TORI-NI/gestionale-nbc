@@ -1,10 +1,10 @@
-# AziendaDemo · Gestionale
+# GestionaleToriniDemo
 
 Gestionale web per preventivi, officina, magazzino, HR e documenti. Next.js 16 su Cloudflare Workers (tramite [vinext](https://github.com/cloudflare/vinext)), database e accessi su Neon.
 
-Online: <https://gestionale-nbc.dedalit.workers.dev>
+Online: <https://gestionaletorinidemo.deadmedia.store>
 
-I dati caricati sono **dimostrativi**. La demo statica originale è in [`demo/index.html`](demo/index.html).
+Azienda, persone e dati caricati sono **inventati**. La demo statica originale è in [`demo/index.html`](demo/index.html).
 
 ## Ruoli
 
@@ -24,7 +24,7 @@ Serve Node 22.23, 24.22, 26.12 o più recente e la CLI di Neon (`npm i -g neon`,
 
 ```sh
 npm install
-neon link                                    # progetto gestionale-nbc
+neon link                                    # progetto gestionaletorinidemo
 neon env pull --branch dev --file .env.local # poi completa con i valori di .env.example
 npm run dev                                  # http://localhost:3000
 ```

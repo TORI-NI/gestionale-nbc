@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NB Computers · Gestionale Demo</title>
+<title>GestionaleToriniDemo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -313,12 +313,12 @@ const ROLES = {
 };
 
 const USERS = [
-  {id:'ceo1', n:'N. Bartoli', r:'ceo', e:'n.bartoli@nbcomputers.it', tel:'335 801 1100', ruolo:'Amministratore Delegato', assunto:'01/03/2018', contratto:'Tempo indeterminato · Dirigente'},
-  {id:'comm1', n:'M. Bianchi', r:'comm', e:'m.bianchi@nbcomputers.it', tel:'347 412 8890', ruolo:'Account Commerciale B2B', assunto:'15/05/2021', contratto:'Tempo indeterminato · 4° liv.'},
-  {id:'mag1', n:'G. Russo', r:'mag', e:'g.russo@nbcomputers.it', tel:'349 221 5531', ruolo:'Responsabile Magazzino & Logistica', assunto:'10/01/2020', contratto:'Tempo indeterminato · 4° liv.'},
-  {id:'tec1', n:'L. Marini', r:'tec', e:'l.marini@nbcomputers.it', tel:'340 778 9912', ruolo:'Tecnico Assemblaggio & Setup Custom', assunto:'01/09/2022', contratto:'Tempo indeterminato · 3° liv.'},
-  {id:'tec2', n:'S. Ferri', r:'tec', e:'s.ferri@nbcomputers.it', tel:'348 334 1020', ruolo:'Tecnico Hardware & Periferiche', assunto:'12/02/2024', contratto:'Tempo indeterminato · 4° liv.'},
-  {id:'amm1', n:'A. Conti', r:'amm', e:'a.conti@nbcomputers.it', tel:'338 990 1244', ruolo:'Amministrazione & Risorse Umane', assunto:'01/06/2019', contratto:'Tempo indeterminato · 3° liv.'}
+  {id:'ceo1', n:'N. Bartoli', r:'ceo', e:'n.bartoli@gestionaletorinidemo.example', tel:'335 801 1100', ruolo:'Amministratore Delegato', assunto:'01/03/2018', contratto:'Tempo indeterminato · Dirigente'},
+  {id:'comm1', n:'M. Bianchi', r:'comm', e:'m.bianchi@gestionaletorinidemo.example', tel:'347 412 8890', ruolo:'Account Commerciale B2B', assunto:'15/05/2021', contratto:'Tempo indeterminato · 4° liv.'},
+  {id:'mag1', n:'G. Russo', r:'mag', e:'g.russo@gestionaletorinidemo.example', tel:'349 221 5531', ruolo:'Responsabile Magazzino & Logistica', assunto:'10/01/2020', contratto:'Tempo indeterminato · 4° liv.'},
+  {id:'tec1', n:'L. Marini', r:'tec', e:'l.marini@gestionaletorinidemo.example', tel:'340 778 9912', ruolo:'Tecnico Assemblaggio & Setup Custom', assunto:'01/09/2022', contratto:'Tempo indeterminato · 3° liv.'},
+  {id:'tec2', n:'S. Ferri', r:'tec', e:'s.ferri@gestionaletorinidemo.example', tel:'348 334 1020', ruolo:'Tecnico Hardware & Periferiche', assunto:'12/02/2024', contratto:'Tempo indeterminato · 4° liv.'},
+  {id:'amm1', n:'A. Conti', r:'amm', e:'a.conti@gestionaletorinidemo.example', tel:'338 990 1244', ruolo:'Amministrazione & Risorse Umane', assunto:'01/06/2019', contratto:'Tempo indeterminato · 3° liv.'}
 ];
 
 /* Navigazione snella basata sui ruoli reali */
@@ -352,7 +352,7 @@ const OSTEP = ['Da preparare', 'Assegnato al tecnico', 'In assemblaggio', 'Test 
 
 const CORRIERI = ['BRT', 'DHL', 'GLS', 'UPS', 'Ritiro in sede'];
 
-const NB = {nome:'NB Computers S.r.l.', ind:'Via Pratese 210, 50145 Firenze', piva:'07231180485'};
+const AZIENDA = {nome:'GestionaleToriniDemo S.r.l.', ind:'Via dell\'Esempio 1, 50100 Firenze', piva:'00000000000'};
 
 function seed() {
   const catalog = {
@@ -509,9 +509,9 @@ function seed() {
 }
 
 let S = seed();
-const save = () => { try { localStorage.setItem('nbc_v2', JSON.stringify(S)); } catch(e) {} };
+const save = () => { try { localStorage.setItem('gestionaletorinidemo_v2', JSON.stringify(S)); } catch(e) {} };
 try {
-  const saved = localStorage.getItem('nbc_v2');
+  const saved = localStorage.getItem('gestionaletorinidemo_v2');
   if (saved) {
     const parsed = JSON.parse(saved);
     if (parsed && parsed.ver === 2) S = Object.assign(seed(), parsed);
@@ -589,8 +589,8 @@ function render() {
   <div class="app">
     <nav class="side" aria-label="Menu principale">
       <div class="logo">
-        <i>NB</i>
-        <div>NB Computers<small>Gestionale Setup &amp; Hardware</small></div>
+        <i>GT</i>
+        <div>GestionaleToriniDemo<small>Setup &amp; Hardware</small></div>
       </div>
       ${renderNav()}
       <div class="foot">
@@ -669,7 +669,7 @@ function loginView() {
   ];
   return `<div class="login">
     <div class="brand">
-      <div class="logo" style="padding:0"><i>NB</i><div>NB Computers<small>Demo Gestionale Web</small></div></div>
+      <div class="logo" style="padding:0"><i>GT</i><div>GestionaleToriniDemo<small>Demo Gestionale Web</small></div></div>
       <div>
         <h1>Semplice per chi lavora, completo per chi decide.</h1>
         <p>Dai setup custom alle periferiche: preventivi, officina, magazzino, HR e documenti aziendali in un’unica web app accessibile ovunque.</p>
@@ -1417,7 +1417,7 @@ function ddtHTML(d) {
   return `<div class="ddt">
     <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:14px">
       <div><h2>DOCUMENTO DI TRASPORTO (D.P.R. 472/96)</h2><div class="small mut">N. <b>${esc(d.num)}</b> del <b>${day(d.data)}</b></div></div>
-      <div style="text-align:right"><b>${esc(NB.nome)}</b><div class="small mut">${esc(NB.ind)} · P.IVA ${esc(NB.piva)}</div></div>
+      <div style="text-align:right"><b>${esc(AZIENDA.nome)}</b><div class="small mut">${esc(AZIENDA.ind)} · P.IVA ${esc(AZIENDA.piva)}</div></div>
     </div>
     <div class="grid g2" style="margin-bottom:12px">
       <div class="bx"><div class="lab">Destinatario</div><b>${esc(d.cli)}</b><br>${esc(d.ind)}</div>
@@ -1434,7 +1434,7 @@ function pvPrintHTML(p) {
   return `<div class="ddt">
     <div class="row" style="justify-content:space-between;margin-bottom:14px">
       <div><h2>PREVENTIVO ${esc(p.id)} (v${p.ver})</h2><div class="small mut">${esc(p.titolo)}</div></div>
-      <div style="text-align:right"><b>${esc(NB.nome)}</b><div class="small mut">${esc(NB.ind)} · P.IVA ${esc(NB.piva)}</div></div>
+      <div style="text-align:right"><b>${esc(AZIENDA.nome)}</b><div class="small mut">${esc(AZIENDA.ind)} · P.IVA ${esc(AZIENDA.piva)}</div></div>
     </div>
     <div class="bx" style="margin-bottom:12px"><div class="lab">Spett.le Cliente</div><b>${esc(c.nome)}</b> · ${esc(c.ind)} · ${esc(c.email)}</div>
     <table><thead><tr><th>Articolo / Servizio</th><th class="n">Q.tà</th><th class="n">Unit.</th><th class="n">Sc.%</th><th class="n">Importo</th></tr></thead>
@@ -1723,7 +1723,7 @@ A.salvaArt = () => {
 A.ocrModal = () => modal('Carica DDT Fornitore con OCR (Demo)', `
   <div class="ocr">
     <div class="docimg" id="ocr-doc">
-      <b>ALFA DISTRIBUZIONE SRL</b><br>DDT N. F-9042 del 12/12/2026<br>Dest: NB Computers Srl<br>----------------<br>
+      <b>ALFA DISTRIBUZIONE SRL</b><br>DDT N. F-9042 del 12/12/2026<br>Dest: GestionaleToriniDemo S.r.l.<br>----------------<br>
       2x GPU-4070S (RTX 4070S)<br>4x PSU-850G (850W Gold)<br>3x SSD-NV-2T (NVMe 2TB)
     </div>
     <div>
@@ -1801,7 +1801,7 @@ A.salvaPerm = () => {
 A.apriBP = d => {
   const b = S.bustePaga.find(x => x.id === d.id);
   b.letto = true;
-  modal('Cedolino · ' + b.mese, `<div class="ddt"><h2>NB Computers S.r.l. — Prospetto Paga</h2><p>Dipendente: <b>${esc(U(b.uid).n)}</b><br>Periodo: <b>${esc(b.mese)}</b><br>Netto corrisposto: <b>${esc(b.netto)}</b></p><p class="small mut">Documento riservato visualizzato nell'area personale.</p></div>`, `<button class="btn pri" data-a="close">Chiudi</button>`);
+  modal('Cedolino · ' + b.mese, `<div class="ddt"><h2>GestionaleToriniDemo S.r.l. — Prospetto Paga</h2><p>Dipendente: <b>${esc(U(b.uid).n)}</b><br>Periodo: <b>${esc(b.mese)}</b><br>Netto corrisposto: <b>${esc(b.netto)}</b></p><p class="small mut">Documento riservato visualizzato nell'area personale.</p></div>`, `<button class="btn pri" data-a="close">Chiudi</button>`);
   render();
 };
 A.segnaLetta = d => {
@@ -1814,7 +1814,7 @@ A.toastDoc = () => toast('Download documento PDF simulato');
 A.expComm = () => {
   const pkg = {
     periodo: 'Dicembre 2026',
-    azienda: NB.nome,
+    azienda: AZIENDA.nome,
     permessi_e_ferie_approvati: S.permessi.filter(p => p.stato === 'Approvato').map(p => ({dipendente:U(p.uid).n, tipo:p.tipo, dal:p.dal, al:p.al})),
     ddt_emessi: S.ddt.map(d => ({numero:d.num, data:d.data, cliente:d.cli}))
   };
@@ -1849,7 +1849,7 @@ function palRun() {
 }
 A.palGo = d => { const x = (window.__pal||[])[+d.k]; if (!x) return; closeM(); go(x[2][0], x[2][1]); };
 
-/* ---------- Demo Guidata (per NB Computers) ---------- */
+/* ---------- Demo Guidata (per GestionaleToriniDemo) ---------- */
 const TOUR = [
   ['1. Commerciale · Preventivo Setup Custom', 'M. Bianchi apre un preventivo con sconto del 12%. Superando la soglia dell\'8%, il gestionale chiede automaticamente l\'ok del CEO.', () => { S.me = 'comm1'; go('preventivi', 'PV-2026-026'); }],
   ['2. CEO · Validatore Finale', 'N. Bartoli (CEO) vede in un solo posto preventivi fuori soglia, richieste tecniche e permessi. Con un click approva.', () => { S.me = 'ceo1'; go('approvazioni'); }],
@@ -1865,7 +1865,7 @@ function tourShow() {
   const x = TOUR[tourI];
   el.style.display = 'block';
   el.innerHTML = `<div class="pg"><b style="width:${(tourI+1)/TOUR.length*100}%"></b></div>
-    <div class="tn">Tour NB Computers · Passo ${tourI+1} di ${TOUR.length}</div>
+    <div class="tn">Tour GestionaleToriniDemo · Passo ${tourI+1} di ${TOUR.length}</div>
     <h3>${esc(x[0])}</h3><p>${esc(x[1])}</p>
     <div class="row"><button class="btn sm" data-a="tourEsci">Chiudi</button><span class="sp"></span>${tourI<TOUR.length-1?'<button class="btn pri sm" data-a="tourNext">Avanti →</button>':'<button class="btn ok sm" data-a="tourEsci">Fine ✓</button>'}</div>`;
 }
