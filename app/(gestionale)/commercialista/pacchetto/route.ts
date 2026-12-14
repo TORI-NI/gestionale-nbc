@@ -2,11 +2,9 @@ import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { ddt, permessi } from "@/db/schema";
 import { AZIENDA } from "@/lib/dominio";
-import { confiniMese, mese, oggi } from "@/lib/formato";
+import { confiniMese, oggi } from "@/lib/formato";
+import { creaPacchetto, formatoPacchetto } from "@/lib/pacchetto";
 import { richiediPersona } from "@/lib/sessione";
-
-// Le virgolette proteggono i separatori; l'apice iniziale evita che Excel esegua un testo come formula.
-const cella = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? "'" + v : v).replaceAll('"', '""')}"`;
 
 export async function GET(richiesta: Request) {
   await richiediPersona("/commercialista");
@@ -24,25 +22,13 @@ export async function GET(richiesta: Request) {
     db().select().from(ddt).where(and(gte(ddt.data, inizio), lt(ddt.data, fine))).orderBy(asc(ddt.numero)),
   ]);
 
-  const csv = p.get("formato") === "csv";
-  const corpo = csv
-    ? "﻿" +
-      [["Dipendente", "Tipo", "Dal", "Al"], ...assenze.map((a) => [a.persona.nome, a.tipo, a.dal, a.al])].map((r) => r.map(cella).join(";")).join("\r\n")
-    : JSON.stringify(
-        {
-          periodo: mese(periodo),
-          azienda: AZIENDA.nome,
-          permessi_e_ferie_approvati: assenze.map((a) => ({ dipendente: a.persona.nome, tipo: a.tipo, dal: a.dal, al: a.al })),
-          ddt_emessi: bolle.map((d) => ({ numero: d.numero, data: d.data, cliente: d.destinatario })),
-        },
-        null,
-        2,
-      );
+  const { corpo, tipo, nomeFile } = creaPacchetto(formatoPacchetto(p.get("formato")), {
+    periodo,
+    azienda: AZIENDA.nome,
+    assenze: assenze.map((a) => ({ dipendente: a.persona.nome, tipo: a.tipo, dal: a.dal, al: a.al })),
+    bolle: bolle.map((d) => ({ numero: d.numero, data: d.data, cliente: d.destinatario })),
+  });
   return new Response(corpo, {
-    headers: {
-      "content-type": csv ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
-      "content-disposition": `attachment; filename="pacchetto-${periodo}.${csv ? "csv" : "json"}"`,
-      "cache-control": "no-store",
-    },
+    headers: { "content-type": tipo, "content-disposition": `attachment; filename="${nomeFile}"`, "cache-control": "no-store" },
   });
 }
