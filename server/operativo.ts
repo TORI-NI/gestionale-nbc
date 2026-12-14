@@ -185,8 +185,11 @@ export async function registraSpedizione(dati: FormData) {
 
 /* ---------- Inventario ---------- */
 
+const MAX_RETTIFICA = 9999;
+
 export async function rettificaGiacenza(dati: FormData) {
-  return esegui(MAGAZZINO, z.object({ codice: testo("Articolo", 60), delta: z.enum(["-1", "1"]).transform(Number) }), dati, async ({ tx, io, dati }) => {
+  const delta = intero("Quantità", -MAX_RETTIFICA, MAX_RETTIFICA).refine((n) => n !== 0, "Quantità: serve un numero diverso da zero");
+  return esegui(MAGAZZINO, z.object({ codice: testo("Articolo", 60), delta }), dati, async ({ tx, io, dati }) => {
     const a = await muovi(tx, io, dati.codice, dati.delta, "Rettifica manuale");
     if (!a) throw new Avviso("La giacenza non può scendere sotto zero.");
     return `${a.nome}: ${a.qty} pz`;

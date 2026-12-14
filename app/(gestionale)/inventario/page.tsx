@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { CaricaBolla } from "@/components/bolla";
+import { QuantitaRapida } from "@/components/quantita";
 import { Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, ddt, movimenti, richiesteAcquisto, staff } from "@/db/schema";
@@ -63,6 +64,7 @@ async function Giacenze({ modifica }: { modifica: boolean }) {
               <Pulsante azione={rettificaGiacenza} dati={{ codice: a.codice, delta: 1 }} classe="btn sm">
                 <span aria-label={`Aggiungi un pezzo di ${a.nome}`}>+1</span>
               </Pulsante>
+              <QuantitaRapida azione={rettificaGiacenza} codice={a.codice} nome={a.nome} />
             </td>
           )}
         </tr>
