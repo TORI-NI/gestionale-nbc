@@ -1,6 +1,6 @@
-# Gestionale Bitrova Demo S.r.l. · webapp
+# Gestionale AziendaDemo · webapp
 
-Gestionale interno di Bitrova Demo S.r.l. (vendita computer, PC desktop assemblati su misura, installazione di componenti e software, assistenza tecnica). Nasce dal prototipo `index-8.html` nella cartella principale, di cui mantiene tutta la grafica, ed è scritto in React con il framework Next.js.
+Gestionale interno di AziendaDemo S.r.l. (vendita computer, PC desktop assemblati su misura, installazione di componenti e software, assistenza tecnica). Nasce dal prototipo `index-8.html` nella cartella principale, di cui mantiene tutta la grafica, ed è scritto in React con il framework Next.js.
 
 Il gestionale è **solo per dipendenti e titolare**: i clienti non hanno alcun accesso.
 
