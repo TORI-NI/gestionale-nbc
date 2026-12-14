@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { type Db, type Tx, apriDb } from "@/db";
-import { contatori, notifiche, staff, storico } from "@/db/schema";
+import { contatori, logAttivita, notifiche, staff, storico } from "@/db/schema";
 import { RUOLI, type Ruolo } from "@/lib/dominio";
 import type { Esito } from "@/lib/esito";
 import { type Persona, trovaPersona } from "@/lib/sessione";
@@ -50,6 +50,19 @@ async function rispondi(lavoro: () => Promise<Riuscita>): Promise<Esito> {
   }
 }
 
+/** Scrive solo il riepilogo dell'operazione, mai i dati inviati o i segreti. */
+async function registraAttivita(tx: Tx, io: Persona, risultato: Riuscita) {
+  const azione = (typeof risultato === "string" ? risultato : risultato.messaggio)?.trim();
+  if (azione) {
+    await tx.insert(logAttivita).values({
+      staffId: io.id,
+      nome: io.nome,
+      ruolo: io.ruolo,
+      azione,
+    });
+  }
+}
+
 /** Azione su dati: verifica persona, ruolo e campi, poi esegue tutto in una transazione. */
 export const esegui = <S extends z.ZodType>(
   ruoli: readonly Ruolo[],
@@ -60,10 +73,18 @@ export const esegui = <S extends z.ZodType>(
   rispondi(async () => {
     const c = await prepara(ruoli, schema, dati);
     try {
-      return await c.conn.transaction((tx) => fn({ tx, io: c.io, dati: c.dati }));
+      return await c.conn.transaction(async (tx) => {
+        const risultato = await fn({ tx, io: c.io, dati: c.dati });
+        await registraAttivita(tx, c.io, risultato);
+        return risultato;
+      });
     } catch (e) {
-      // la transazione è già annullata: queste notifiche si scrivono a parte
-      if (e instanceof Avviso) for (const n of e.notifica) await avvisa(c.conn, c.io, n.a, n.testo, n.href, { unaVolta: n.unaVolta });
+      // La transazione è già annullata: le notifiche vanno scritte a parte.
+      if (e instanceof Avviso) {
+        for (const n of e.notifica) {
+          await avvisa(c.conn, c.io, n.a, n.testo, n.href, { unaVolta: n.unaVolta });
+        }
+      }
       throw e;
     }
   });
@@ -74,7 +95,23 @@ export const eseguiEsterno = <S extends z.ZodType>(
   schema: S,
   dati: FormData,
   fn: (c: { conn: Db; io: Persona; dati: z.output<S> }) => Promise<Riuscita>,
-) => rispondi(async () => fn(await prepara(ruoli, schema, dati)));
+) =>
+  rispondi(async () => {
+    const c = await prepara(ruoli, schema, dati);
+    const risultato = await fn(c);
+    try {
+      await c.conn.insert(logAttivita).values({
+        staffId: c.io.id,
+        nome: c.io.nome,
+        ruolo: c.io.ruolo,
+        azione: (typeof risultato === "string" ? risultato : risultato.messaggio)?.trim() ?? "",
+      });
+    } catch (e) {
+      // Un errore del registro non deve annullare un'operazione esterna già completata.
+      console.error("Registrazione attività non riuscita", e);
+    }
+    return risultato;
+  });
 
 /* ---------- Campi dei moduli ---------- */
 
@@ -106,7 +143,7 @@ export const annota = (tx: Tx, io: Persona, dove: { clienteId: number } | { prev
 
 /**
  * Avvisa persone precise o tutti quelli con un certo ruolo, escluso chi ha compiuto l'azione.
- * Con `unaVolta` salta chi ha già lo stesso avviso non letto: un'operazione ritentata non riempie la campanella.
+ * Con `unaVolta` salta chi ha già lo stesso avviso non letto.
  */
 export async function avvisa(tx: Tx | Db, io: Persona, a: Destinatari, testo: string, href: string, { unaVolta = false } = {}) {
   const attive = await tx
