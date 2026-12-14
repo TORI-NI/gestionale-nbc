@@ -8,12 +8,12 @@ import { eventi, permessi } from "@/db/schema";
 import { TIPI_EVENTO } from "@/lib/dominio";
 import { aggiungiGiorni, giorno, giornoSettimana, lunedi, oggi, periodo } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
-import { creaEvento } from "@/server/aziendale";
+import { creaEvento, modificaEvento } from "@/server/aziendale";
 
 export const metadata: Metadata = { title: "Calendario condiviso" };
 
 export default async function Calendario({ searchParams }: { searchParams: Promise<{ dal?: string }> }) {
-  await richiediPersona("/calendario");
+  const io = await richiediPersona("/calendario");
   const { dal } = await searchParams;
   const valida = dal && /^\d{4}-\d{2}-\d{2}$/.test(dal) && !Number.isNaN(Date.parse(dal));
   const inizio = lunedi(valida ? dal : oggi());
@@ -85,6 +85,24 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
                     {e.persona.nome}
                     {e.cliente && ` · ${e.cliente.nome}`}
                   </div>
+                  {e.staffId === io.id && (
+                    <FinestraModulo titolo="Modifica evento" bottone="Modifica" classe="btn sm" nomeAccessibile={`Modifica evento: ${e.titolo}`} azione={modificaEvento} dati={{ id: e.id }} invia="Salva modifiche">
+                      <div className="grid g2">
+                        <Campo etichetta="Titolo *">
+                          <input className="in" name="titolo" required defaultValue={e.titolo} />
+                        </Campo>
+                        <Campo etichetta="Tipo">
+                          <Scelta name="tipo" voci={TIPI_EVENTO} defaultValue={e.tipo} />
+                        </Campo>
+                        <Campo etichetta="Data">
+                          <input className="in" type="date" name="data" required defaultValue={e.data} />
+                        </Campo>
+                        <Campo etichetta="Ora">
+                          <input className="in" type="time" name="ora" required defaultValue={e.ora.slice(0, 5)} />
+                        </Campo>
+                      </div>
+                    </FinestraModulo>
+                  )}
                 </div>
               ))}
               {qui.length === 0 && assenti.length === 0 && <div className="small mut">Nessun impegno</div>}
