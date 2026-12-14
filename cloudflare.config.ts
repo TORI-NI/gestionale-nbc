@@ -3,11 +3,8 @@ import { bindings, defineConfig, defineWorker } from "cf/config";
 export default defineConfig(({ mode }) => ({
   accountId: "e0c67b3b54a66a7b0d0ebf23e1d97485",
   worker: defineWorker({
-    name: "gestionale-nbc",
+    name: "gestionaletorinidemo",
     domains: ["gestionaletorinidemo.deadmedia.store"],
-    // Il vecchio indirizzo resta acceso solo per rimandare a quello nuovo: vedi proxy.ts
-    workersDev: true,
-    previewUrls: false,
     entrypoint: "vinext/server/fetch-handler",
     compatibilityDate: "2026-12-14",
     assets: {

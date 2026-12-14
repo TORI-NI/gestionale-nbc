@@ -24,7 +24,7 @@ Serve Node 22.23, 24.22, 26.12 o più recente e la CLI di Neon (`npm i -g neon`,
 
 ```sh
 npm install
-neon link                                    # progetto gestionale-nbc
+neon link                                    # progetto gestionaletorinidemo
 neon env pull --branch dev --file .env.local # poi completa con i valori di .env.example
 npm run dev                                  # http://localhost:3000
 ```
