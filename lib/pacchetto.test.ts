@@ -3,7 +3,7 @@ import { creaPacchetto, formatoPacchetto } from "./pacchetto";
 
 const dati = {
   periodo: "2026-12",
-  azienda: "NB Computers",
+  azienda: "GestionaleToriniDemo",
   assenze: [
     { dipendente: "L. Marini", tipo: "Ferie", dal: "2026-12-22", al: "2026-12-24" },
     { dipendente: "=HYPERLINK(\"x\")", tipo: "Permesso", dal: "2026-12-05", al: "2026-12-05" },
@@ -27,7 +27,7 @@ describe("creaPacchetto", () => {
     expect(p.tipo).toBe("application/json; charset=utf-8");
     const j = JSON.parse(p.corpo);
     expect(j.periodo).toBe("Dicembre 2026");
-    expect(j.azienda).toBe("NB Computers");
+    expect(j.azienda).toBe("GestionaleToriniDemo");
     expect(j.permessi_e_ferie_approvati).toHaveLength(2);
     expect(j.ddt_emessi).toEqual([{ numero: "DDT-2026-041", data: "2026-12-03", cliente: 'Alfa "Impianti"; Srl' }]);
   });

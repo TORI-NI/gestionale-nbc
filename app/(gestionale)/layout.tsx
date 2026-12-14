@@ -76,9 +76,9 @@ export default async function Layout({ children }: { children: React.ReactNode }
       <div className="app">
         <nav className="side" aria-label="Menu principale">
           <Link className="logo" href="/">
-            <i>NB</i>
+            <i>GT</i>
             <div>
-              NB Computers<small>Gestionale Setup &amp; Hardware</small>
+              GestionaleToriniDemo<small>Setup &amp; Hardware</small>
             </div>
           </Link>
           <MenuLaterale voci={voci} />

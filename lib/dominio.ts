@@ -35,10 +35,11 @@ export type StatoOrdine = (typeof STATI_ORDINE)[number];
 export const STATI_PERMESSO = ["In attesa", "Approvato", "Rifiutato"] as const;
 export const DECISIONI_MODIFICA = ["In attesa CEO", "Approvata", "Rifiutata"] as const;
 
+// Azienda inventata: nessun nome, indirizzo o partita IVA di aziende reali.
 export const AZIENDA = {
-  nome: "NB Computers S.r.l.",
-  indirizzo: "Via Pratese 210, 50145 Firenze",
-  piva: "07231180485",
+  nome: "GestionaleToriniDemo S.r.l.",
+  indirizzo: "Via dell'Esempio 1, 50100 Firenze",
+  piva: "00000000000",
 };
 
 /** Oltre questa percentuale di sconto il preventivo passa dal CEO. */

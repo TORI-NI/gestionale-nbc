@@ -8,7 +8,7 @@ const testo = Inter({ subsets: ["latin"], variable: "--font-testo", display: "sw
 const titoli = Space_Grotesk({ subsets: ["latin"], variable: "--font-titoli", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Gestionale NB Computers", template: "%s · Gestionale NB Computers" },
+  title: { default: "GestionaleToriniDemo", template: "%s · GestionaleToriniDemo" },
   robots: { index: false, follow: false },
 };
 

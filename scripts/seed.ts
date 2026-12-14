@@ -49,7 +49,7 @@ await db.transaction(async (tx) => {
     .insert(t.staff)
     .values(
       PERSONE.map(({ utente, ...p }) => {
-        const email = `${utente}@nbcomputers.example`; // dominio riservato: nessuna email può partire davvero
+        const email = `${utente}@gestionaletorinidemo.example`; // dominio riservato: nessuna email può partire davvero
         return { ...p, email, ferieResidue: 14, authUserId: account.get(email) ?? null };
       }),
     )
