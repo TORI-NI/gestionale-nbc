@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { puoVedere, subtotale, totali } from "./dominio";
+import { passoAcquisto, puoVedere, subtotale, totali } from "./dominio";
 
 const riga = (prezzo: number, costo: number, qty: number, sconto: number) => ({ prezzo, costo, qty, sconto });
 
@@ -30,4 +30,17 @@ describe("puoVedere", () => {
     expect(puoVedere("amm", "/")).toBe(true);
   });
   it("nega ciò che non conosce", () => expect(puoVedere("ceo", "/altro")).toBe(false));
+});
+
+describe("passoAcquisto", () => {
+  it("dice a chi tocca il prossimo passo di una richiesta di acquisto", () => {
+    expect(passoAcquisto("In attesa", "amm")).toBe("decidi");
+    expect(passoAcquisto("In attesa", "ceo")).toBe("decidi");
+    expect(passoAcquisto("In attesa", "mag")).toBeNull();
+    expect(passoAcquisto("Approvata", "mag")).toBe("ordina");
+    expect(passoAcquisto("Ordinata", "mag")).toBe("arrivo");
+    expect(passoAcquisto("Ordinata", "amm")).toBeNull();
+    expect(passoAcquisto("Arrivata", "ceo")).toBeNull();
+    expect(passoAcquisto("Rifiutata", "ceo")).toBeNull();
+  });
 });

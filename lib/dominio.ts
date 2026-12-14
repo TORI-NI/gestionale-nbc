@@ -35,6 +35,28 @@ export type StatoOrdine = (typeof STATI_ORDINE)[number];
 export const STATI_PERMESSO = ["In attesa", "Approvato", "Rifiutato"] as const;
 export const DECISIONI_MODIFICA = ["In attesa CEO", "Approvata", "Rifiutata"] as const;
 
+/* ---------- Richieste di acquisto ---------- */
+
+export const STATI_ACQUISTO = ["In attesa", "Approvata", "Ordinata", "Arrivata", "Rifiutata"] as const;
+export type StatoAcquisto = (typeof STATI_ACQUISTO)[number];
+
+/** Chi chiede l'acquisto (magazzino), chi lo approva, chi segna l'ordine al fornitore e chi registra l'arrivo. */
+export const RUOLI_ACQUISTO = {
+  richiedi: ["ceo", "mag"],
+  decidi: ["ceo", "amm"],
+  ordina: ["ceo", "amm", "mag"],
+  arrivo: ["ceo", "mag"],
+} as const satisfies Record<string, readonly Ruolo[]>;
+export type PassoAcquisto = Exclude<keyof typeof RUOLI_ACQUISTO, "richiedi">;
+
+const PASSO_DA_STATO: Partial<Record<StatoAcquisto, PassoAcquisto>> = { "In attesa": "decidi", Approvata: "ordina", Ordinata: "arrivo" };
+
+/** Il prossimo passo di una richiesta, se tocca a questo ruolo. */
+export function passoAcquisto(stato: StatoAcquisto, ruolo: Ruolo): PassoAcquisto | null {
+  const passo = PASSO_DA_STATO[stato];
+  return passo && (RUOLI_ACQUISTO[passo] as readonly Ruolo[]).includes(ruolo) ? passo : null;
+}
+
 // Azienda inventata: nessun nome, indirizzo o partita IVA di aziende reali.
 export const AZIENDA = {
   nome: "GestionaleToriniDemo S.r.l.",
@@ -55,7 +77,7 @@ export const SEZIONI = {
   "/preventivi": ["ceo", "comm", "tec"],
   "/calendario": RUOLI,
   "/ordini": ["ceo", "comm", "mag", "tec"],
-  "/inventario": ["ceo", "mag", "tec"],
+  "/inventario": ["ceo", "mag", "tec", "amm"],
   "/hr": ["ceo", "amm"],
   "/commercialista": ["ceo", "amm"],
   "/spazio": RUOLI,
@@ -107,5 +129,9 @@ const COLORE_STATO: Record<string, Colore> = {
   "Test & collaudo": "vio",
   "Pronto / Spedito": "grn",
   "In attesa": "amb",
+  Ordinata: "blu",
+  Arrivata: "grn",
+  Approvata: "grn",
+  Rifiutata: "red",
 };
 export const coloreStato = (stato: string): Colore => COLORE_STATO[stato] ?? "gry";
