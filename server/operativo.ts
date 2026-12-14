@@ -83,6 +83,8 @@ export async function aggiornaStatoOrdine(dati: FormData) {
 export async function segnaPronto(dati: FormData) {
   return esegui(OFFICINA, z.object({ id: idRiga, rigaId: idRiga, pronto: z.stringbool() }), dati, async ({ tx, io, dati }) => {
     await ordine(tx, io, dati.id);
+    const [r] = await tx.select().from(ordineRighe).where(and(eq(ordineRighe.id, dati.rigaId), eq(ordineRighe.ordineId, dati.id)));
+    if (dati.pronto && r?.mancanteIl) throw new Avviso(`${r.descrizione} è in attesa del pezzo: prima segna «Pezzo arrivato».`);
     await tx.update(ordineRighe).set({ pronto: dati.pronto }).where(and(eq(ordineRighe.id, dati.rigaId), eq(ordineRighe.ordineId, dati.id)));
     return dati.pronto ? "Componente pronto" : "Componente da completare";
   });
