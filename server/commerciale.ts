@@ -5,6 +5,7 @@ import type { Tx } from "@/db";
 import { articoli, clienti, ordineRighe, ordini, preventivi, preventivoRighe, trattative } from "@/db/schema";
 import { FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, totali, transizioneTrattativaConsentita } from "@/lib/dominio";
 import { cfValido, normalizzaCf, normalizzaPiva, pivaValida } from "@/lib/fiscale";
+import { datiMancanti, elencoMancanti } from "@/lib/cliente";
 import { oggi } from "@/lib/formato";
 import { puoModificareTrattativa } from "@/lib/permessi-trattative";
 import type { Persona } from "@/lib/sessione";
@@ -49,8 +50,26 @@ async function bloccaDoppioni(tx: Tx, { piva, codiceFiscale }: { piva: string; c
   });
 }
 
+/** #39: niente anagrafiche con solo nome ed email. */
+function richiediCompleto(a: Parameters<typeof datiMancanti>[0]) {
+  const mancanti = datiMancanti(a);
+  if (mancanti.length) throw new Avviso(`Anagrafica incompleta: ${elencoMancanti(mancanti)}.`);
+}
+
+/** #40: un preventivo si emette solo per un cliente con l'anagrafica completa. */
+async function richiediClientePerEmissione(tx: Tx, clienteId: number) {
+  const [c] = await tx.select().from(clienti).where(eq(clienti.id, clienteId));
+  const mancanti = datiMancanti(c);
+  if (!mancanti.length) return;
+  throw new Avviso(`Prima di emettere il preventivo completa l'anagrafica di ${c.nome}: ${elencoMancanti(mancanti)}.`, [], {
+    href: `/clienti/${c.codice}`,
+    testo: `Completa ${c.codice}`,
+  });
+}
+
 export async function creaCliente(dati: FormData) {
   return esegui(VENDITE, z.object({ ...anagrafica, tipo: z.enum(TIPI_CLIENTE) }), dati, async ({ tx, dati }) => {
+    richiediCompleto(dati);
     await bloccaDoppioni(tx, dati);
     const codice = "CL-" + cifre(await prossimo(tx, "CL"), 5);
     await tx.insert(clienti).values({ ...dati, codice });
@@ -60,6 +79,9 @@ export async function creaCliente(dati: FormData) {
 
 export async function salvaCliente(dati: FormData) {
   return esegui(VENDITE, z.object({ ...anagrafica, id: idRiga }), dati, async ({ tx, dati: { id, ...campi } }) => {
+    const [attuale] = await tx.select({ tipo: clienti.tipo }).from(clienti).where(eq(clienti.id, id));
+    if (!attuale) throw new Avviso("Cliente non trovato.");
+    richiediCompleto({ ...campi, tipo: attuale.tipo });
     await bloccaDoppioni(tx, campi, id);
     await tx.update(clienti).set(campi).where(eq(clienti.id, id));
     return "Anagrafica salvata";
@@ -196,6 +218,7 @@ export async function confermaPreventivo(dati: FormData) {
     const p = await preventivo(tx, dati.id, MODIFICABILI);
     const righe = await tx.select().from(preventivoRighe).where(eq(preventivoRighe.preventivoId, p.id));
     if (!righe.length) throw new Avviso("Aggiungi almeno una voce.");
+    await richiediClientePerEmissione(tx, p.clienteId);
     const versione = p.stato === "Rifiutato" ? p.versione + 1 : p.versione;
     const { scontoMassimo } = totali(righe);
 
@@ -225,6 +248,7 @@ export async function decidiPreventivo(dati: FormData) {
 export async function segnaInviato(dati: FormData) {
   return esegui(VENDITE, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
     const p = await preventivo(tx, dati.id, ["Approvato"]);
+    await richiediClientePerEmissione(tx, p.clienteId);
     const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
     await cambiaStato(tx, io, p.id, { stato: "Inviato" }, `PDF inviato via email a ${c.email}`);
     await annota(tx, io, { clienteId: c.id }, `Inviato preventivo ${p.codice} via email`);

@@ -28,19 +28,19 @@ export default async function Clienti() {
             <Campo etichetta="Email *">
               <input className="in" type="email" name="email" required placeholder="info@..." />
             </Campo>
-            <Campo etichetta="Telefono">
+            <Campo etichetta="Telefono *">
               <input className="in" name="telefono" placeholder="055 ..." />
             </Campo>
-            <Campo etichetta="Partita IVA">
+            <Campo etichetta="Partita IVA (aziende) *">
               <input className="in" name="piva" inputMode="numeric" placeholder="11 cifre" />
             </Campo>
-            <Campo etichetta="Codice fiscale">
+            <Campo etichetta="Codice fiscale (privati) *">
               <input className="in" name="codiceFiscale" style={{ textTransform: "uppercase" }} placeholder="16 caratteri (persona) o 11 cifre" />
             </Campo>
-            <Campo etichetta="Codice SDI / PEC">
+            <Campo etichetta="Codice SDI / PEC (aziende) *">
               <input className="in" name="sdi" />
             </Campo>
-            <Campo etichetta="Indirizzo consegna">
+            <Campo etichetta="Indirizzo consegna *">
               <input className="in" name="indirizzo" />
             </Campo>
           </div>
