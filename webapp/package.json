@@ -1,0 +1,24 @@
+{
+  "name": "gestionale-nb-computers",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gestionale Bitrova Demo S.r.l.: CRM, preventivi, ordini, magazzini, spedizioni e centralino AI",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "build:host": "next build && node scripts/prepara-host.mjs",
+    "start:host": "node .next/standalone/server.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "bcryptjs": "^3.0.3",
+    "next": "^16.5.1",
+    "nodemailer": "^10.6.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  }
+}

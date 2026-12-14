@@ -1,0 +1,41 @@
+# File che non devono mai andare su GitHub: ambienti locali, segreti, build e file del PC
+
+# ambienti isolati e dipendenze
+.venv/
+venv/
+env/
+node_modules/
+
+# build e cache
+.next/
+out/
+build/
+dist/
+.turbo/
+.cache/
+*.tsbuildinfo
+next-env.d.ts
+
+# segreti e configurazioni locali (resta solo il modello vuoto)
+.env
+.env.*
+!.env.local.example
+*.pem
+*.key
+
+# editor e sistema operativo
+.vscode/
+.idea/
+.claude/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# log e file temporanei
+*.log
+npm-debug.log*
+*.tmp
+
+# generato automaticamente da next dev
+AGENTS.md
