@@ -22,6 +22,10 @@ export function Kanban({ schede }: { schede: Scheda[] }) {
       mostra({ ok: false, messaggio: "Una trattativa conclusa non può essere spostata." });
       return;
     }
+    const origine = FASI.find((f) => f.id === scheda.fase)?.nome ?? scheda.fase;
+    const destinazione = FASI.find((f) => f.id === fase)?.nome;
+    if (!destinazione) return;
+    if (!window.confirm(`Confermi la modifica della trattativa «${scheda.titolo}»?\nCliente: ${scheda.cliente}\n${origine} → ${destinazione}`)) return;
     avvia(async () => {
       sposta({ id, fase });
       mostra(await spostaTrattativa(componi({ id, fase })).catch(() => ({ ok: false, messaggio: "Connessione interrotta. Controlla la rete e riprova." })));
