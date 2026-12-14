@@ -109,6 +109,8 @@ export const articoli = pgTable(
     soglia: integer("soglia").notNull().default(0),
     // un articolo disattivato sparisce da inventario e nuovi preventivi, ma resta nello storico
     attivo: boolean("attivo").notNull().default(true),
+    // codice a barre del produttore (EAN-8/13); facoltativo, ma mai uguale tra due articoli
+    ean: text("ean").unique(),
   },
   (t) => [check("articoli_qty_non_negativa", sql`${t.qty} >= 0`)],
 );

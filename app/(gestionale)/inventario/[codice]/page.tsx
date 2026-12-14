@@ -19,7 +19,7 @@ export default async function Articolo({ params }: { params: Promise<{ codice: s
 
   return (
     <>
-      <Testata briciole={`Inventario & DDT › ${a.codice}`} titolo={a.nome} indietro="/inventario" accanto={
+      <Testata briciole={`Inventario & DDT › ${a.codice}`} titolo={a.nome} indietro="/inventario" sotto={a.ean ? `Codice a barre ${a.ean}` : "Nessun codice a barre"} accanto={
           <>
             <Tag>{a.tipo}</Tag> {!a.attivo && <Tag colore="red">Disattivato</Tag>}
           </>

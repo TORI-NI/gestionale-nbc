@@ -5,15 +5,15 @@ import Link from "next/link";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { CaricaBolla } from "@/components/bolla";
 import { QuantitaRapida } from "@/components/quantita";
-import { Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
+import { Campo, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, ddt, movimenti, richiesteAcquisto, staff } from "@/db/schema";
 import { CATEGORIE_MAGAZZINO, RUOLI_ACQUISTO, type Ruolo, passoAcquisto } from "@/lib/dominio";
 import { euro, giorno, istante } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { decidiAcquisto, richiediAcquisto, segnaArrivato, segnaOrdinata } from "@/server/acquisti";
-import { creaArticolo, rettificaGiacenza } from "@/server/operativo";
-import { AttivaArticolo } from "@/components/articolo";
+import { rettificaGiacenza } from "@/server/operativo";
+import { AttivaArticolo, NuovoArticolo, Scansiona } from "@/components/articolo";
 
 export const metadata: Metadata = { title: "Inventario & DDT" };
 
@@ -60,8 +60,8 @@ function BarraFiltri({ filtri, mostrati, totale }: { filtri: Filtri; mostrati: n
         name="q"
         defaultValue={filtri.q}
         maxLength={60}
-        placeholder="Cerca per codice o nome (es. RTX, CPU-)"
-        aria-label="Cerca per codice o nome"
+        placeholder="Cerca per codice, nome o EAN (es. RTX, CPU-)"
+        aria-label="Cerca per codice, nome o codice a barre"
         style={{ flex: "1 1 260px", minWidth: 200 }}
       />
       <select className="in" name="cat" defaultValue={filtri.cat} aria-label="Categoria" style={{ flex: "0 0 190px" }}>
@@ -100,7 +100,7 @@ async function Giacenze({ modifica, filtri }: { modifica: boolean; filtri: Filtr
   const cerca = filtri.q.toLocaleLowerCase("it");
   const elenco = tutti.filter(
     (a) =>
-      (cerca === "" || a.codice.toLocaleLowerCase("it").includes(cerca) || a.nome.toLocaleLowerCase("it").includes(cerca)) &&
+      (cerca === "" || a.codice.toLocaleLowerCase("it").includes(cerca) || a.nome.toLocaleLowerCase("it").includes(cerca) || (a.ean ?? "").includes(cerca)) &&
       (filtri.cat === "" || a.tipo === filtri.cat) &&
       (!filtri.scorta || a.qty <= a.soglia),
   );
@@ -324,37 +324,14 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
   return (
     <>
       <Testata briciole="Inventario & DDT" titolo="Inventario, OCR & DDT">
+        <Scansiona />
         {modifica && (
           <>
             <CaricaBolla />
             <Link className="btn" href="/inventario/conteggio">
               Avvia inventario fisico
             </Link>
-            <FinestraModulo titolo="Nuovo articolo magazzino" bottone="+ Nuovo articolo" classe="btn pri" azione={creaArticolo} invia="Salva">
-              <div className="grid g2">
-                <Campo etichetta="Codice *">
-                  <input className="in" name="codice" required placeholder="Es. MON-32U" />
-                </Campo>
-                <Campo etichetta="Nome *">
-                  <input className="in" name="nome" required placeholder='Es. Monitor 32" 4K' />
-                </Campo>
-                <Campo etichetta="Categoria">
-                  <Scelta name="tipo" voci={CATEGORIE_MAGAZZINO} />
-                </Campo>
-                <Campo etichetta="Costo acquisto €">
-                  <input className="in" type="number" name="costo" min="0" step="0.01" required />
-                </Campo>
-                <Campo etichetta="Prezzo vendita €">
-                  <input className="in" type="number" name="prezzo" min="0" step="0.01" required />
-                </Campo>
-                <Campo etichetta="Quantità iniziale">
-                  <input className="in" type="number" name="qty" min="0" defaultValue="0" required />
-                </Campo>
-                <Campo etichetta="Soglia minima avviso">
-                  <input className="in" type="number" name="soglia" min="0" defaultValue="2" required />
-                </Campo>
-              </div>
-            </FinestraModulo>
+            <NuovoArticolo />
           </>
         )}
       </Testata>
