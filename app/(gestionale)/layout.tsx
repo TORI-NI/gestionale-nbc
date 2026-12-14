@@ -10,6 +10,7 @@ import { NOME_RUOLO, type StatoAcquisto, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { esci } from "@/server/accesso";
+import { controllaScadenze } from "@/server/scadenze";
 
 const MENU: [href: string, nome: string, icona: NomeIcona, sezione: string][] = [
   ["/", "Panoramica", "dash", ""],
@@ -72,6 +73,8 @@ async function conteggi(io: Persona): Promise<Record<string, number>> {
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const io = await richiediPersona();
+  // #37: prima di leggere la campanella, genera gli alert di scadenza dei preventivi di questa persona
+  await controllaScadenze(io).catch((errore) => console.error("controllaScadenze non riuscito", { persona: io.id, errore }));
   const [numeri, avvisi] = await Promise.all([
     conteggi(io),
     db().select().from(notifiche).where(eq(notifiche.staffId, io.id)).orderBy(desc(notifiche.creatoIl), desc(notifiche.id)).limit(20),

@@ -29,6 +29,7 @@ import {
   TIPI_CLIENTE,
   TIPI_EVENTO,
 } from "../lib/dominio";
+import { PRIORITA_ALERT } from "../lib/scadenze";
 
 const id = () => integer("id").primaryKey().generatedAlwaysAsIdentity();
 const euro = (nome: string) => numeric(nome, { precision: 12, scale: 2, mode: "number" });
@@ -45,6 +46,7 @@ export const statoModifica = pgEnum("stato_modifica", DECISIONI_MODIFICA);
 export const statoPermesso = pgEnum("stato_permesso", STATI_PERMESSO);
 export const statoAcquisto = pgEnum("stato_acquisto", STATI_ACQUISTO);
 export const tipoEvento = pgEnum("tipo_evento", TIPI_EVENTO);
+export const prioritaAlert = pgEnum("priorita_alert", PRIORITA_ALERT);
 export const corriere = pgEnum("corriere", CORRIERI);
 export const direzione = pgEnum("direzione", DIREZIONI_COMMERCIALISTA);
 
@@ -135,9 +137,16 @@ export const preventivi = pgTable(
     stato: statoPreventivo("stato").notNull().default("Bozza"),
     versione: integer("versione").notNull().default(1),
     motivoCeo: text("motivo_ceo").notNull().default(""),
+    // #37: scadenza con promemoria configurabile; l'alert si calcola da questi dati (lib/scadenze.ts)
+    scadenza: date("scadenza"),
+    promemoriaGiorni: integer("promemoria_giorni").notNull().default(3),
+    priorita: prioritaAlert("priorita").notNull().default("Media"),
+    notaScadenza: text("nota_scadenza").notNull().default(""),
+    // ultimo stato dell'alert già notificato al responsabile: evita di avvisare due volte
+    avvisoScadenza: text("avviso_scadenza").notNull().default(""),
     creatoIl: creatoIl(),
   },
-  (t) => [index().on(t.clienteId), index().on(t.stato)],
+  (t) => [index().on(t.clienteId), index().on(t.stato), check("preventivi_promemoria", sql`${t.promemoriaGiorni} between 0 and 60`)],
 );
 
 // Descrizione, prezzo e costo sono copiati dal catalogo quando si aggiunge la voce:
@@ -420,6 +429,7 @@ export const trattativeRel = relations(trattative, ({ one }) => ({
 }));
 export const preventiviRel = relations(preventivi, ({ one, many }) => ({
   cliente: one(clienti, { fields: [preventivi.clienteId], references: [clienti.id] }),
+  responsabile: one(staff, { fields: [preventivi.responsabileId], references: [staff.id] }),
   righe: many(preventivoRighe),
   storico: many(storico),
 }));

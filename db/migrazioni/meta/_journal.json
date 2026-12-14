@@ -43,6 +43,13 @@
       "when": 1797267984127,
       "tag": "0005_pezzi_mancanti_codice_fiscale",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797268495013,
+      "tag": "0006_scadenze_preventivi",
+      "breakpoints": true
     }
   ]
 }
