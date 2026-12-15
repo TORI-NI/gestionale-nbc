@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { AZIENDA } from "@/lib/dominio";
-import { caricaBolla } from "@/server/operativo";
+import { caricaBolla, chiAspetta } from "@/server/bolla";
 import { Finestra, componi, useAzione, useChiudi } from "./azioni";
 import { Icona } from "./icona";
 
@@ -18,6 +18,7 @@ const BOLLA = {
 function Lettura() {
   const chiudi = useChiudi();
   const [fase, setFase] = useState<"attesa" | "scansione" | "letta">("attesa");
+  const [serveA, setServeA] = useState<Record<string, string[]>>({});
   const [esegui, inCorso] = useAzione(caricaBolla);
   return (
     <div className="mdb ocr">
@@ -41,14 +42,22 @@ function Lettura() {
           <b>Documento di esempio.</b> «Scansiona» simula la lettura della bolla; «Carica» aggiorna davvero le giacenze.
         </p>
         <div role="status">{fase === "letta" && <div className="alert a-grn">✓ Riconosciuti {BOLLA.righe.length} articoli: {BOLLA.righe.map((r) => `+${r.qty} ${r.nome}`).join(", ")}</div>}</div>
+        {fase === "letta" &&
+          BOLLA.righe.map((r) => (
+            <div key={r.codice} className="small" style={{ marginTop: 6 }}>
+              <b>{r.nome}</b> · serve a: {serveA[r.codice]?.join(" · ") ?? <span className="mut">nessun ordine o richiesta in attesa</span>}
+            </div>
+          ))}
         <div className="row" style={{ marginTop: 12 }}>
           <button
             type="button"
             className="btn"
             disabled={fase !== "attesa"}
-            onClick={() => {
+            onClick={async () => {
               setFase("scansione");
-              setTimeout(() => setFase("letta"), 900);
+              const [voci] = await Promise.all([chiAspetta(BOLLA.righe.map((r) => r.codice)).catch(() => ({})), new Promise((fatto) => setTimeout(fatto, 900))]);
+              setServeA(voci);
+              setFase("letta");
             }}
           >
             <Icona nome="scan" /> Scansiona con OCR
