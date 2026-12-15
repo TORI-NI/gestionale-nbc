@@ -29,6 +29,7 @@ import {
   TIPI_CLIENTE,
   TIPI_EVENTO,
 } from "../lib/dominio";
+import { ESITI_ACCESSO } from "../lib/accessi";
 import { PRIORITA_ALERT } from "../lib/scadenze";
 
 const id = () => integer("id").primaryKey().generatedAlwaysAsIdentity();
@@ -49,6 +50,7 @@ export const tipoEvento = pgEnum("tipo_evento", TIPI_EVENTO);
 export const prioritaAlert = pgEnum("priorita_alert", PRIORITA_ALERT);
 export const corriere = pgEnum("corriere", CORRIERI);
 export const direzione = pgEnum("direzione", DIREZIONI_COMMERCIALISTA);
+export const esitoAccesso = pgEnum("esito_accesso", ESITI_ACCESSO);
 
 /* ---------- Persone ---------- */
 
@@ -67,6 +69,35 @@ export const staff = pgTable("staff", {
   ferieResidue: integer("ferie_residue").notNull().default(0),
   attivo: boolean("attivo").notNull().default(true),
 });
+
+/* ---------- Accessi (#63) ---------- */
+
+// Tentativi e blocchi per email, anche di indirizzi che non sono nel personale: così il messaggio
+// di blocco compare per qualunque email e non rivela quali account esistono.
+export const blocchiAccesso = pgTable("blocchi_accesso", {
+  email: text("email").primaryKey(),
+  tentativiFalliti: integer("tentativi_falliti").notNull().default(0),
+  bloccatoFinoA: istante("bloccato_fino_a"),
+  bloccatoPermanente: boolean("bloccato_permanente").notNull().default(false),
+  bloccatoIl: istante("bloccato_il"), // quando è scattato il blocco permanente
+  sbloccoRichiestoIl: istante("sblocco_richiesto_il"),
+  aggiornatoIl: istante("aggiornato_il").notNull().defaultNow(),
+});
+
+// Registro accessi: entrate, uscite, errori, blocchi, richieste e sblocchi. Mai le password.
+export const registroAccessi = pgTable(
+  "registro_accessi",
+  {
+    id: id(),
+    email: text("email").notNull(),
+    staffId: integer("staff_id").references(() => staff.id),
+    esito: esitoAccesso("esito").notNull(),
+    nota: text("nota").notNull().default(""),
+    ip: text("ip").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  (t) => [index().on(t.creatoIl, t.id), index().on(t.email, t.creatoIl)],
+);
 
 /* ---------- Commerciale ---------- */
 
@@ -485,4 +516,7 @@ export const comunicazioniLettureRel = relations(comunicazioniLetture, ({ one })
 export const storicoRel = relations(storico, ({ one }) => ({
   preventivo: one(preventivi, { fields: [storico.preventivoId], references: [preventivi.id] }),
   ordine: one(ordini, { fields: [storico.ordineId], references: [ordini.id] }),
+}));
+export const registroAccessiRel = relations(registroAccessi, ({ one }) => ({
+  persona: one(staff, { fields: [registroAccessi.staffId], references: [staff.id] }),
 }));

@@ -8,6 +8,8 @@ export type Esito = {
   segreto?: string;
   /** collegamento da mostrare con il messaggio, per esempio al cliente già esistente */
   link?: { href: string; testo: string };
+  /** accesso rifiutato per blocco permanente: la pagina di accesso offre «Richiedi sblocco» */
+  sblocco?: boolean;
 };
 
 export type Azione = (dati: FormData) => Promise<Esito>;

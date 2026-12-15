@@ -47,6 +47,7 @@ Tutti i ruoli hanno Calendario e “Il mio spazio”. I permessi esatti per sezi
 - **Scritture atomiche.** Le azioni applicative validano gli input con Zod e svolgono aggiornamenti collegati in transazioni PostgreSQL. Se un controllo fallisce, per esempio manca stock, ordine, movimenti e notifiche della transazione non vengono salvati a metà.
 - **Stati e numeri coerenti.** Stati e categorie condivisi sono enum PostgreSQL. I codici progressivi usano `contatori` dentro la transazione: un’operazione annullata non consuma il numero. Vincoli univoci impediscono, tra l’altro, di convertire due volte lo stesso preventivo in ordine.
 - **Storico e notifiche interne.** Passaggi significativi sono annotati in `storico`; le notifiche in-app indicano destinatario e collegamento all’azione. Gli avvisi di sotto scorta sono inviati al momento in cui la giacenza attraversa la soglia, evitando un messaggio per ogni movimento successivo.
+- **Accesso protetto (#63).** Dopo 5 password sbagliate l’account si ferma per 5 minuti («Troppi tentativi. Riprova tra 5 minuti.»); un nuovo errore entro 15 minuti dalla fine del blocco lo blocca in modo permanente, anche su Neon Auth. Dalla pagina di accesso la persona preme «Richiedi sblocco»: CEO e Amministrazione ricevono una notifica (e un’email, se il servizio è configurato) e in HR → «Accessi bloccati» il pulsante «Sblocca» si attiva solo dopo quella richiesta. I tentativi si contano per email, anche per indirizzi inesistenti, così le risposte non rivelano quali account esistono. Dopo 20 minuti senza clic o tasti la sessione si chiude, con avviso al 19° minuto; il server lo controlla anche a pagina chiusa tramite un cookie firmato. Ogni accesso, uscita, errore, blocco, richiesta e sblocco finisce nel «Registro accessi» in Log attività.
 - **Registro attività.** Le azioni concluse salvano un riepilogo, il nome e il ruolo di chi le ha eseguite. Il registro non copia password o dati dei moduli e raccoglie operazioni solo da quando è stato attivato: non ricostruisce il passato.
 - **Snapshot dei documenti commerciali.** Le righe di preventivo e l’intestazione del DDT conservano i dati usati quando sono stati creati. Così un cambio di listino o di anagrafica non riscrive retroattivamente un documento già preparato.
 
@@ -57,7 +58,8 @@ Tutti i ruoli hanno Calendario e “Il mio spazio”. I permessi esatti per sezi
 - **Cloudflare Workers** ospita l’app pubblicata. **Hyperdrive** gestisce il pool di connessioni verso Neon nel Worker; in locale l’app si connette direttamente usando `DATABASE_URL`.
 - **Vinext, Vite e React** eseguono l’applicazione con API e convenzioni Next.js. **Drizzle ORM** descrive lo schema e accede a PostgreSQL; **Drizzle Kit** genera e applica le migrazioni.
 - **Zod** valida i dati in ingresso alle azioni server; **Vitest** e **PGlite** sono usati dai test presenti nel repository.
-- **Nessun provider email, OCR, corriere, paghe o archiviazione documentale esterno** è collegato attualmente. PDF e pacchetti per lo Studio sono generati dall’app; l’invio o la conservazione dei file può richiedere operazioni esterne.
+- **Email**: solo la richiesta di sblocco account usa l’email, tramite Resend, e solo se sono impostati `RESEND_API_KEY` ed `EMAIL_MITTENTE` (in locale in `.env.local`, online come segreti del Worker). Senza, la richiesta arriva solo come notifica nel gestionale.
+- **Nessun provider OCR, corriere, paghe o archiviazione documentale esterno** è collegato attualmente. PDF e pacchetti per lo Studio sono generati dall’app; l’invio o la conservazione dei file può richiedere operazioni esterne.
 - Il lettore barcode usa il comportamento da tastiera di un lettore USB e i codici EAN-8/EAN-13 salvati nel catalogo; non c’è un SDK o servizio di scansione esterno.
 
 ## Database: tabelle e relazioni
@@ -98,7 +100,7 @@ erDiagram
 
 | Area | Tabelle | Relazioni principali |
 | --- | --- | --- |
-| Persone e accesso | `staff` | Associa una persona aziendale all’ID utente Neon Auth; è il riferimento per responsabili, tecnici, richiedenti e destinatari. |
+| Persone e accesso | `staff`, `blocchi_accesso`, `registro_accessi` | Associa una persona aziendale all’ID utente Neon Auth; è il riferimento per responsabili, tecnici, richiedenti e destinatari. `blocchi_accesso` conta tentativi e blocchi per email; `registro_accessi` registra entrate, uscite, errori, blocchi e sblocchi. |
 | Vendite | `clienti`, `trattative`, `preventivi`, `preventivo_righe` | Cliente → trattative e preventivi; responsabile → trattativa/preventivo; preventivo → righe → articoli. Il preventivo può generare al massimo un ordine. |
 | Ordini e spedizioni | `ordini`, `ordine_righe`, `richieste_modifica`, `ddt`, `ddt_righe` | Ordine → righe e richieste di modifica; ordine può collegarsi a un Tecnico, a un preventivo e a un DDT. DDT → righe. |
 | Catalogo e magazzino | `articoli`, `movimenti_magazzino`, `richieste_acquisto` | Gli articoli hanno categoria, codice EAN facoltativo e stato attivo; disattivare un articolo lo nasconde da inventario e nuovi preventivi senza cancellare i legami storici. Ogni movimento e richiesta si riferisce a un articolo e a una persona; i movimenti possono riferirsi anche a un ordine. La quantità corrente è su `articoli.qty`, i cambiamenti sono in `movimenti_magazzino`. |
