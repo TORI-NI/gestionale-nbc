@@ -7,9 +7,10 @@ import { Icona } from "@/components/icona";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, movimenti, ordineRighe, ordini, staff, storico } from "@/db/schema";
-import { AVVISI_MANCANTE, CORRIERI, MOTIVI_MANCANTE, STATI_ORDINE, disponibilita } from "@/lib/dominio";
+import { AVVISI_MANCANTE, CENTRALE, CORRIERI, MOTIVI_MANCANTE, STATI_ORDINE, disponibilita, nomeMagazzino } from "@/lib/dominio";
 import { giorno, istante } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
+import { giacenzeMagazzini, magazziniOrdini } from "@/server/magazzino";
 import { impostaArrivoPrevisto, inviaTaskPezzi, pezzoArrivato, segnalaMancante } from "@/server/mancanti";
 import { aggiornaStatoOrdine, assegnaOrdine, generaDdt, registraSpedizione, richiediModifica, salvaNoteTecniche, salvaSeriali, segnaPronto } from "@/server/operativo";
 
@@ -17,9 +18,13 @@ export const metadata: Metadata = { title: "Ordine" };
 
 type Impegno = { codice: string; qty: number; prelevato: boolean; chi?: string; quando: Date };
 
-/** Disponibilità a magazzino e altri ordini aperti che usano gli stessi articoli (#29). */
+/**
+ * Disponibilità a magazzino e altri ordini aperti che usano gli stessi articoli (#29),
+ * nel magazzino dell'ordine: il Centrale o il negozio dove sono stati trasferiti i pezzi (#76).
+ */
 async function impegni(o: { id: number; creatoIl: Date }, codici: string[]) {
-  if (!codici.length) return { giacenze: new Map<string, { qty: number; servizio: boolean }>(), prelievi: new Map<string, { chi: string; quando: Date }>(), altri: new Map<string, Impegno[]>() };
+  const dove = (await magazziniOrdini(db(), [o.id])).get(o.id) ?? CENTRALE;
+  if (!codici.length) return { dove, giacenze: new Map<string, { qty: number; servizio: boolean }>(), prelievi: new Map<string, { chi: string; quando: Date }>(), altri: new Map<string, Impegno[]>() };
   const prelievo = (ordineIds: number[]) =>
     db()
       .select({ ordineId: movimenti.ordineId, codice: movimenti.articoloCodice, chi: staff.nome, quando: movimenti.creatoIl })
@@ -27,8 +32,9 @@ async function impegni(o: { id: number; creatoIl: Date }, codici: string[]) {
       .innerJoin(staff, eq(staff.id, movimenti.staffId))
       .where(and(inArray(movimenti.ordineId, ordineIds), inArray(movimenti.articoloCodice, codici), lt(movimenti.delta, 0)))
       .orderBy(desc(movimenti.creatoIl));
-  const [arts, propri, altre] = await Promise.all([
-    db().select({ codice: articoli.codice, qty: articoli.qty, tipo: articoli.tipo }).from(articoli).where(inArray(articoli.codice, codici)),
+  const [arts, perMagazzino, propri, tutte] = await Promise.all([
+    db().select({ codice: articoli.codice, tipo: articoli.tipo }).from(articoli).where(inArray(articoli.codice, codici)),
+    giacenzeMagazzini(db(), codici),
     prelievo([o.id]),
     db()
       .select({ ordineId: ordini.id, codice: ordini.codice, articolo: ordineRighe.articoloCodice, qty: ordineRighe.qty, creatoIl: ordini.creatoIl, prelevatoIl: ordini.prelevatoIl })
@@ -37,8 +43,10 @@ async function impegni(o: { id: number; creatoIl: Date }, codici: string[]) {
       .where(and(inArray(ordineRighe.articoloCodice, codici), ne(ordini.id, o.id), ne(ordini.stato, "Pronto / Spedito")))
       .orderBy(asc(ordini.creatoIl), asc(ordini.id)),
   ]);
+  const magazziniAltri = await magazziniOrdini(db(), [...new Set(tutte.map((r) => r.ordineId))]);
+  const altre = tutte.filter((r) => (magazziniAltri.get(r.ordineId) ?? CENTRALE) === dove);
   const presi = altre.length ? await prelievo([...new Set(altre.map((r) => r.ordineId))]) : [];
-  const giacenze = new Map(arts.map((a) => [a.codice, { qty: a.qty, servizio: a.tipo === "Servizio" }]));
+  const giacenze = new Map(arts.map((a) => [a.codice, { qty: perMagazzino.get(a.codice)?.get(dove) ?? 0, servizio: a.tipo === "Servizio" }]));
   const prelievi = new Map<string, { chi: string; quando: Date }>();
   for (const m of propri) if (!prelievi.has(m.codice)) prelievi.set(m.codice, { chi: m.chi, quando: m.quando });
   const altri = new Map<string, Impegno[]>();
@@ -49,7 +57,7 @@ async function impegni(o: { id: number; creatoIl: Date }, codici: string[]) {
   }
   // prima chi ha già prelevato (dal più recente), poi gli ordini in coda
   for (const v of altri.values()) v.sort((a, b) => Number(b.prelevato) - Number(a.prelevato) || (a.prelevato ? b.quando.getTime() - a.quando.getTime() : 0));
-  return { giacenze, prelievi, altri };
+  return { dove, giacenze, prelievi, altri };
 }
 
 export default async function Ordine({ params }: { params: Promise<{ codice: string }> }) {
@@ -67,7 +75,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
   const tecnici = magazzino ? await db().select().from(staff).where(and(eq(staff.ruolo, "tec"), eq(staff.attivo, true))).orderBy(asc(staff.nome)) : [];
   const attuale = STATI_ORDINE.indexOf(o.stato);
   const concluso = o.stato === "Pronto / Spedito";
-  const { giacenze, prelievi, altri } = await impegni(o, [...new Set(o.righe.map((r) => r.articoloCodice))]);
+  const { dove, giacenze, prelievi, altri } = await impegni(o, [...new Set(o.righe.map((r) => r.articoloCodice))]);
   const inAttesa = o.righe.filter((r) => r.mancanteIl);
   const prima = (i: Impegno) => !i.prelevato && i.quando.getTime() <= o.creatoIl.getTime();
 
@@ -229,7 +237,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
                           {istante(preso.quando)} · {preso.chi}
                         </div>
                       )}
-                      {d.stato !== "Servizio" && <div className="small mut">a magazzino {o.prelevatoIl && !r.mancanteIl ? "ancora " : ""}<b>{a?.qty ?? 0} pz</b></div>}
+                      {d.stato !== "Servizio" && <div className="small mut">{dove === CENTRALE ? "a magazzino" : `in ${nomeMagazzino(dove)}`} {o.prelevatoIl && !r.mancanteIl ? "ancora " : ""}<b>{a?.qty ?? 0} pz</b></div>}
                     </td>
                     <td className="small">
                       {usi.length === 0

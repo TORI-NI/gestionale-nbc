@@ -3,12 +3,13 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db";
 import { articoli, clienti, ddt, ddtRighe, movimenti, ordineRighe, ordini, preventivi, richiesteModifica, staff } from "@/db/schema";
-import { CATEGORIE_MAGAZZINO, CORRIERI, STATI_ORDINE, TIPI_ARTICOLO } from "@/lib/dominio";
+import { CATEGORIE_MAGAZZINO, CENTRALE, CORRIERI, STATI_ORDINE, TIPI_ARTICOLO, nomeMagazzino } from "@/lib/dominio";
 import { eanValido, normalizzaEan } from "@/lib/ean";
 import { oggi } from "@/lib/formato";
+import { causaleIn } from "@/lib/magazzini";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, esegui, facoltativo, idRiga, importo, intero, prossimo, salvaSeNonCambiato, testo, versioneLetta } from "./esegui";
-import { muovi } from "./magazzino";
+import { giacenzeMagazzini, magazziniOrdini, muovi } from "./magazzino";
 
 const MAGAZZINO = ["ceo", "mag"] as const;
 const OFFICINA = ["ceo", "mag", "tec"] as const;
@@ -23,26 +24,33 @@ async function ordine(tx: Tx, io: Persona, id: number): Promise<Ordine> {
   return o;
 }
 
-/** Scarica i pezzi dal magazzino, una volta sola, quando l'ordine esce da «Da preparare». */
+/**
+ * Scarica i pezzi dal magazzino, una volta sola, quando l'ordine esce da «Da preparare».
+ * I pezzi escono dal magazzino dell'ordine (#76): il Centrale, o il negozio dove sono stati trasferiti.
+ */
 async function preleva(tx: Tx, io: Persona, o: Ordine) {
   if (o.prelevatoIl) return;
   const righe = await tx
-    .select({ codice: ordineRighe.articoloCodice, nome: articoli.nome, qty: ordineRighe.qty, disponibili: articoli.qty })
+    .select({ codice: ordineRighe.articoloCodice, nome: articoli.nome, qty: ordineRighe.qty })
     .from(ordineRighe)
     .innerJoin(articoli, eq(articoli.codice, ordineRighe.articoloCodice))
     .where(and(eq(ordineRighe.ordineId, o.id), sql`${articoli.tipo} <> 'Servizio'`))
     .orderBy(articoli.codice) // ordine fisso: due prelievi contemporanei non si bloccano a vicenda
     .for("update", { of: articoli });
-  const mancanti = righe.filter((r) => r.disponibili < r.qty);
+  const dove = (await magazziniOrdini(tx, [o.id])).get(o.id) ?? CENTRALE;
+  const giacenze = await giacenzeMagazzini(tx, righe.map((r) => r.codice));
+  const presenti = (codice: string) => giacenze.get(codice)?.get(dove) ?? 0;
+  const mancanti = righe.filter((r) => presenti(r.codice) < r.qty);
   if (mancanti.length) {
-    const elenco = mancanti.map((r) => `${r.nome} (servono ${r.qty}, disponibili ${r.disponibili})`).join(", ");
-    throw new Avviso(`Giacenza insufficiente: ${elenco}`, [
-      { a: { ruoli: ["comm", "ceo"] }, testo: `${o.codice} bloccato, mancano pezzi: ${elenco}`, href: `/ordini/${o.codice}`, unaVolta: true },
+    const elenco = mancanti.map((r) => `${r.nome} (servono ${r.qty}, disponibili ${presenti(r.codice)})`).join(", ");
+    const dovePezzi = dove === CENTRALE ? "" : ` in ${nomeMagazzino(dove)}`;
+    throw new Avviso(`Giacenza insufficiente${dovePezzi}: ${elenco}`, [
+      { a: { ruoli: ["comm", "ceo"] }, testo: `${o.codice} bloccato, mancano pezzi${dovePezzi}: ${elenco}`, href: `/ordini/${o.codice}`, unaVolta: true },
     ]);
   }
-  for (const r of righe) await muovi(tx, io, r.codice, -r.qty, `Prelievo per ${o.codice}`, o.id);
+  for (const r of righe) await muovi(tx, io, r.codice, -r.qty, causaleIn(dove, `Prelievo per ${o.codice}`), o.id);
   await tx.update(ordini).set({ prelevatoIl: new Date() }).where(eq(ordini.id, o.id));
-  await annota(tx, io, { ordineId: o.id }, "Pezzi prelevati dal magazzino");
+  await annota(tx, io, { ordineId: o.id }, dove === CENTRALE ? "Pezzi prelevati dal magazzino" : `Pezzi prelevati da ${nomeMagazzino(dove)}`);
 }
 
 /* ---------- Ordini ---------- */

@@ -31,6 +31,20 @@ export const CATEGORIE_MAGAZZINO = TIPI_ARTICOLO.filter((t) => t !== "Servizio")
 export const TIPI_EVENTO = ["Appuntamento", "Installazione", "Consegna", "Amministrazione"] as const;
 export const TIPI_PERMESSO = ["Permesso (2 ore)", "Permesso (4 ore)", "Ferie (1 giorno)", "Ferie (più giorni)"] as const;
 export const CORRIERI = ["BRT", "DHL", "GLS", "UPS", "Ritiro in sede"] as const;
+
+/**
+ * Magazzini dell'attività (#76). Il codice finisce nella causale dei movimenti e non si cambia mai;
+ * nome e indirizzo sì. Le giacenze di ogni magazzino si calcolano dai movimenti (lib/magazzini.ts).
+ */
+export const CENTRALE = "CENTRALE";
+export const MAGAZZINI = [
+  { codice: CENTRALE, nome: "Magazzino centrale", indirizzo: "Via dell'Esempio 1, 50100 Firenze", collegatoA: null },
+  { codice: "NEG-FI", nome: "Negozio Firenze", indirizzo: "Via dei Negozi 10, 50100 Firenze", collegatoA: CENTRALE },
+  { codice: "NEG-PO", nome: "Negozio Prato", indirizzo: "Via dei Negozi 20, 59100 Prato", collegatoA: CENTRALE },
+] as const;
+export type CodiceMagazzino = (typeof MAGAZZINI)[number]["codice"];
+export const CODICI_MAGAZZINO = MAGAZZINI.map((m) => m.codice) as [CodiceMagazzino, ...CodiceMagazzino[]];
+export const nomeMagazzino = (codice: string) => MAGAZZINI.find((m) => m.codice === codice)?.nome ?? codice;
 export const DIREZIONI_COMMERCIALISTA = ["Inviato", "Ricevuto"] as const;
 
 export const FASI = [
