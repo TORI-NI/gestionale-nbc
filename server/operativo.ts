@@ -269,32 +269,3 @@ export async function impostaArticoloAttivo(dati: FormData) {
     return `${a.nome} ${a.attivo ? "riattivato" : "disattivato"}`;
   });
 }
-
-const righeBolla = z
-  .string()
-  .transform((s, ctx) => {
-    try {
-      return JSON.parse(s);
-    } catch {
-      ctx.addIssue("Righe della bolla non valide");
-      return z.NEVER;
-    }
-  })
-  .pipe(z.array(z.object({ codice: testo("Articolo", 60), qty: intero("Quantità", 1, 9999) })).min(1).max(200));
-
-// La lettura del documento è simulata nell'interfaccia; il carico in magazzino è reale.
-export async function caricaBolla(dati: FormData) {
-  return esegui(MAGAZZINO, z.object({ numero: testo("Numero bolla", 60), righe: righeBolla }), dati, async ({ tx, io, dati }) => {
-    const causale = `Carico DDT fornitore ${dati.numero}`;
-    // il blocco vale fino a fine transazione: due carichi della stessa bolla non passano insieme
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${causale}))`);
-    const [giaCaricata] = await tx.select({ id: movimenti.id }).from(movimenti).where(eq(movimenti.causale, causale)).limit(1);
-    if (giaCaricata) throw new Avviso(`La bolla ${dati.numero} è già stata caricata.`);
-    let pezzi = 0;
-    for (const r of dati.righe) {
-      if (!(await muovi(tx, io, r.codice, r.qty, causale))) throw new Avviso(`Articolo ${r.codice} non presente in catalogo.`);
-      pezzi += r.qty;
-    }
-    return `Inventario aggiornato da scansione OCR (+${pezzi} pezzi)`;
-  });
-}
