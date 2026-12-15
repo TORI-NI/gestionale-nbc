@@ -41,7 +41,7 @@ await db.transaction(async (tx) => {
   // I collegamenti agli account di accesso sopravvivono al ripristino.
   const account = new Map((await tx.select().from(t.staff)).map((s) => [s.email, s.authUserId]));
 
-  await tx.execute(sql`truncate staff, clienti, trattative, articoli, preventivi, preventivo_righe, ordini, ordine_righe,
+  await tx.execute(sql`truncate staff, clienti, richieste_cliente, trattative, articoli, preventivi, preventivo_righe, ordini, ordine_righe,
     richieste_modifica, ddt, ddt_righe, movimenti_magazzino, eventi, permessi, buste_paga, documenti, comunicazioni,
     comunicazioni_letture, commercialista_log, notifiche, storico, contatori restart identity cascade`);
 
@@ -61,10 +61,10 @@ await db.transaction(async (tx) => {
     await tx
       .insert(t.clienti)
       .values([
-        { codice: "CL-00101", tipo: "Azienda", nome: "Studio Architettura Rossi Srl", piva: "04512780489", sdi: "M5UXCR1", telefono: "055 214 8890", email: "acquisti@studiorossi.example", indirizzo: "Via Cavour 42, Firenze" },
-        { codice: "CL-00102", tipo: "Azienda", nome: "Studio Legale Ferri", piva: "05820010485", sdi: "KRRH6B9", telefono: "055 240 1188", email: "segreteria@studioferri.example", indirizzo: "Viale Matteotti 8, Firenze" },
-        { codice: "CL-00103", tipo: "Privato", nome: "Lorenzo Conti (Creator)", sdi: "0000000", telefono: "347 889 1204", email: "lorenzo.conti@mail.example", indirizzo: "Via Romana 15, Prato" },
-        { codice: "CL-00104", tipo: "Azienda", nome: "Officina Meccanica Delta Snc", piva: "06173320489", sdi: "USAL8PV", telefono: "055 881 4400", email: "info@officinadelta.example", indirizzo: "Via Pratese 99, Campi Bisenzio" },
+        { codice: "CL-00101", tipo: "Azienda", nome: "Studio Architettura Rossi Srl", piva: "04512780489", sdi: "M5UXCR1", telefono: "055 214 8890", email: "acquisti@studiorossi.example", indirizzo: "Via Cavour 42, Firenze", canale: "Telefono" },
+        { codice: "CL-00102", tipo: "Azienda", nome: "Studio Legale Ferri", piva: "05820010485", sdi: "KRRH6B9", telefono: "055 240 1188", email: "segreteria@studioferri.example", indirizzo: "Viale Matteotti 8, Firenze", canale: "Passaparola" },
+        { codice: "CL-00103", tipo: "Privato", nome: "Lorenzo Conti (Creator)", sdi: "0000000", telefono: "347 889 1204", email: "lorenzo.conti@mail.example", indirizzo: "Via Romana 15, Prato", canale: "Sito web" },
+        { codice: "CL-00104", tipo: "Azienda", nome: "Officina Meccanica Delta Snc", piva: "06173320489", sdi: "USAL8PV", telefono: "055 881 4400", email: "info@officinadelta.example", indirizzo: "Via Pratese 99, Campi Bisenzio", canale: "Negozio" },
       ])
       .returning()
   ).map((c) => c.id);

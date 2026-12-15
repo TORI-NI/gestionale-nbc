@@ -28,6 +28,8 @@ import {
   TIPI_ARTICOLO,
   TIPI_CLIENTE,
   TIPI_EVENTO,
+  TIPI_RICHIESTA_CLIENTE,
+  TUTTI_CANALI_CLIENTE,
 } from "../lib/dominio";
 import { ESITI_ACCESSO } from "../lib/accessi";
 import { PRIORITA_ALERT } from "../lib/scadenze";
@@ -40,6 +42,8 @@ const creatoIl = () => istante("creato_il").notNull().defaultNow();
 export const ruolo = pgEnum("ruolo", RUOLI);
 export const tipoArticolo = pgEnum("tipo_articolo", TIPI_ARTICOLO);
 export const tipoCliente = pgEnum("tipo_cliente", TIPI_CLIENTE);
+export const canaleCliente = pgEnum("canale_cliente", TUTTI_CANALI_CLIENTE);
+export const tipoRichiestaCliente = pgEnum("tipo_richiesta_cliente", TIPI_RICHIESTA_CLIENTE);
 export const faseTrattativa = pgEnum("fase_trattativa", FASI.map((f) => f.id) as [string, ...string[]]);
 export const statoPreventivo = pgEnum("stato_preventivo", STATI_PREVENTIVO);
 export const statoOrdine = pgEnum("stato_ordine", STATI_ORDINE);
@@ -115,12 +119,37 @@ export const clienti = pgTable(
     telefono: text("telefono").notNull().default(""),
     email: text("email").notNull(),
     indirizzo: text("indirizzo").notNull().default(""),
+    // #64: da dove arriva il cliente; i clienti già presenti restano «Non indicato»
+    canale: canaleCliente("canale").notNull().default("Non indicato"),
+    // #64: disattivazione logica (RF17), il cliente non si cancella mai
+    disattivatoIl: istante("disattivato_il"),
+    disattivatoDaId: integer("disattivato_da_id").references(() => staff.id),
+    motivoDisattivazione: text("motivo_disattivazione").notNull().default(""),
     creatoIl: creatoIl(),
   },
   (t) => [
     uniqueIndex("clienti_piva_unica").on(t.piva).where(sql`${t.piva} <> ''`),
     uniqueIndex("clienti_codice_fiscale_unico").on(t.codiceFiscale).where(sql`${t.codiceFiscale} <> ''`),
   ],
+);
+
+/** #64: l'Amministrazione chiede di disattivare un cliente, un commerciale di riattivarlo; decide il CEO. */
+export const richiesteCliente = pgTable(
+  "richieste_cliente",
+  {
+    id: id(),
+    clienteId: integer("cliente_id").notNull().references(() => clienti.id),
+    tipo: tipoRichiestaCliente("tipo").notNull(),
+    richiedenteId: integer("richiedente_id").notNull().references(() => staff.id),
+    motivo: text("motivo").notNull(),
+    stato: statoModifica("stato").notNull().default("In attesa CEO"),
+    decisoDaId: integer("deciso_da_id").references(() => staff.id),
+    decisoIl: istante("deciso_il"),
+    commento: text("commento").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  // una sola richiesta in attesa per cliente
+  (t) => [uniqueIndex("richieste_cliente_una_aperta").on(t.clienteId).where(sql`${t.stato} = 'In attesa CEO'`)],
 );
 
 export const trattative = pgTable(
@@ -454,6 +483,14 @@ export const logAttivita = pgTable(
 
 /* ---------- Relazioni per db.query ---------- */
 
+export const clientiRel = relations(clienti, ({ one }) => ({
+  disattivatoDa: one(staff, { fields: [clienti.disattivatoDaId], references: [staff.id] }),
+}));
+export const richiesteClienteRel = relations(richiesteCliente, ({ one }) => ({
+  cliente: one(clienti, { fields: [richiesteCliente.clienteId], references: [clienti.id] }),
+  richiedente: one(staff, { fields: [richiesteCliente.richiedenteId], references: [staff.id] }),
+  decisoDa: one(staff, { fields: [richiesteCliente.decisoDaId], references: [staff.id] }),
+}));
 export const trattativeRel = relations(trattative, ({ one }) => ({
   cliente: one(clienti, { fields: [trattative.clienteId], references: [clienti.id] }),
   responsabile: one(staff, { fields: [trattative.responsabileId], references: [staff.id] }),

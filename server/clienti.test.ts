@@ -28,7 +28,7 @@ const come = (chi: keyof typeof persone) => {
 const PIVA = "01234567897";
 const CF = "RSSMRA80A01H501U";
 // #39: oltre ai dati fiscali servono telefono, indirizzo e (per le aziende) SDI o PEC
-const contatti = { telefono: "055 123456", indirizzo: "Via Roma 1, Firenze" };
+const contatti = { telefono: "055 123456", indirizzo: "Via Roma 1, Firenze", canale: "Telefono" };
 const azienda = { tipo: "Azienda", nome: "Prova Srl", email: "prova@esempio.it", piva: PIVA, sdi: "M5UXCR1", ...contatti };
 const privato = { tipo: "Privato", nome: "Mario Rossi", email: "mario@esempio.it", codiceFiscale: CF, ...contatti };
 const tutti = () => db.select().from(clienti).orderBy(clienti.id);
