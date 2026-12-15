@@ -121,6 +121,8 @@ export const clienti = pgTable(
     indirizzo: text("indirizzo").notNull().default(""),
     // #64: da dove arriva il cliente; i clienti già presenti restano «Non indicato»
     canale: canaleCliente("canale").notNull().default("Non indicato"),
+    // #61: commerciale di riferimento: cura anagrafica e recapiti
+    responsabileId: integer("responsabile_id").notNull().references(() => staff.id),
     // #64: disattivazione logica (RF17), il cliente non si cancella mai
     disattivatoIl: istante("disattivato_il"),
     disattivatoDaId: integer("disattivato_da_id").references(() => staff.id),
@@ -150,6 +152,25 @@ export const richiesteCliente = pgTable(
   },
   // una sola richiesta in attesa per cliente
   (t) => [uniqueIndex("richieste_cliente_una_aperta").on(t.clienteId).where(sql`${t.stato} = 'In attesa CEO'`)],
+);
+
+/** #61: cambio di partita IVA o codice fiscale di un cliente con ordini, in attesa del CEO. */
+export const modificheFiscali = pgTable(
+  "modifiche_fiscali",
+  {
+    id: id(),
+    clienteId: integer("cliente_id").notNull().references(() => clienti.id),
+    campo: text("campo").notNull(), // "piva" o "codiceFiscale"
+    prima: text("prima").notNull(),
+    nuovo: text("nuovo").notNull(),
+    richiedenteId: integer("richiedente_id").notNull().references(() => staff.id),
+    stato: statoModifica("stato").notNull().default("In attesa CEO"),
+    decisoDaId: integer("deciso_da_id").references(() => staff.id),
+    decisoIl: istante("deciso_il"),
+    commento: text("commento").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  (t) => [uniqueIndex("modifiche_fiscali_una_aperta").on(t.clienteId, t.campo).where(sql`${t.stato} = 'In attesa CEO'`)],
 );
 
 export const trattative = pgTable(
@@ -228,6 +249,25 @@ export const preventivoRighe = pgTable(
     check("preventivo_righe_qty", sql`${t.qty} >= 1`),
     check("preventivo_righe_sconto", sql`${t.sconto} between 0 and 100`),
   ],
+);
+
+/** #61: nuova scadenza oltre i 30 giorni o di un preventivo scaduto, in attesa del CEO. */
+export const richiesteProroga = pgTable(
+  "richieste_proroga",
+  {
+    id: id(),
+    preventivoId: integer("preventivo_id").notNull().references(() => preventivi.id),
+    scadenzaPrima: date("scadenza_prima"),
+    scadenzaNuova: date("scadenza_nuova").notNull(),
+    motivo: text("motivo").notNull().default(""),
+    richiedenteId: integer("richiedente_id").notNull().references(() => staff.id),
+    stato: statoModifica("stato").notNull().default("In attesa CEO"),
+    decisoDaId: integer("deciso_da_id").references(() => staff.id),
+    decisoIl: istante("deciso_il"),
+    commento: text("commento").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  (t) => [uniqueIndex("richieste_proroga_una_aperta").on(t.preventivoId).where(sql`${t.stato} = 'In attesa CEO'`)],
 );
 
 /* ---------- Operativo ---------- */
@@ -485,6 +525,15 @@ export const logAttivita = pgTable(
 
 export const clientiRel = relations(clienti, ({ one }) => ({
   disattivatoDa: one(staff, { fields: [clienti.disattivatoDaId], references: [staff.id] }),
+  responsabile: one(staff, { fields: [clienti.responsabileId], references: [staff.id] }),
+}));
+export const modificheFiscaliRel = relations(modificheFiscali, ({ one }) => ({
+  cliente: one(clienti, { fields: [modificheFiscali.clienteId], references: [clienti.id] }),
+  richiedente: one(staff, { fields: [modificheFiscali.richiedenteId], references: [staff.id] }),
+}));
+export const richiesteProrogaRel = relations(richiesteProroga, ({ one }) => ({
+  preventivo: one(preventivi, { fields: [richiesteProroga.preventivoId], references: [preventivi.id] }),
+  richiedente: one(staff, { fields: [richiesteProroga.richiedenteId], references: [staff.id] }),
 }));
 export const richiesteClienteRel = relations(richiesteCliente, ({ one }) => ({
   cliente: one(clienti, { fields: [richiesteCliente.clienteId], references: [clienti.id] }),

@@ -64,6 +64,13 @@
       "when": 1797348652009,
       "tag": "0008_stato_clienti",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797353402028,
+      "tag": "0010_permessi_commerciali",
+      "breakpoints": true
     }
   ]
 }

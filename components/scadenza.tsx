@@ -4,6 +4,7 @@ import type { preventivi } from "@/db/schema";
 import type { Colore } from "@/lib/dominio";
 import { giorno, oggi } from "@/lib/formato";
 import { PRIORITA_ALERT, type StatoAlert, statoScadenza } from "@/lib/scadenze";
+import { GIORNI_PROROGA } from "@/lib/permessi-commerciali";
 import { salvaScadenza } from "@/server/commerciale";
 
 type Preventivo = typeof preventivi.$inferSelect;
@@ -44,6 +45,9 @@ export function RiquadroScadenza({ p, modificabile }: { p: Preventivo; modificab
             </div>
             <Campo etichetta="Note per il follow-up">
               <textarea className="in" name="notaScadenza" rows={3} maxLength={1000} defaultValue={p.notaScadenza} placeholder="Es. Richiamare il titolare dopo le 17" />
+            </Campo>
+            <Campo etichetta="Motivo della proroga" aiuto={`Oltre ${GIORNI_PROROGA} giorni dalla data del preventivo, o se è già scaduto, la nuova data va approvata dal CEO.`}>
+              <input className="in" name="motivo" maxLength={500} />
             </Campo>
           </FinestraModulo>
         )}

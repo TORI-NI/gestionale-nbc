@@ -10,7 +10,7 @@ vi.mock("@/db", () => ({ apriDb: () => ambiente.db, db: () => ambiente.db }));
 vi.mock("@/lib/sessione", () => ({ trovaPersona: async () => ambiente.io }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const { chiediDisattivazione, chiediRiattivazione, creaPreventivo, creaTrattativa, decidiRichiestaCliente, disattivaCliente, riattivaCliente, salvaCliente } = await import("./commerciale");
+const { chiediDisattivazione, chiediRiattivazione, creaPreventivo, creaTrattativa, decidiRichiestaCliente, disattivaCliente, riattivaCliente, salvaAnagrafica, salvaDatiFiscali } = await import("./commerciale");
 
 let db: DbProva;
 let persone: Record<"comm" | "amm" | "ceo", Persona>;
@@ -37,7 +37,7 @@ beforeEach(async () => {
   };
   [cliente] = await db
     .insert(clienti)
-    .values({ codice: "CL-00001", tipo: "Azienda", nome: "Prova Srl", email: "p@esempio.it", telefono: "055 1", indirizzo: "Via Roma 1", piva: "01234567897", sdi: "M5UXCR1", canale: "Telefono" })
+    .values({ codice: "CL-00001", tipo: "Azienda", nome: "Prova Srl", email: "p@esempio.it", telefono: "055 1", indirizzo: "Via Roma 1", piva: "01234567897", sdi: "M5UXCR1", canale: "Telefono", responsabileId: persone.comm.id })
     .returning();
 }, 60_000);
 
@@ -110,10 +110,11 @@ describe("disattivazione del cliente da parte del CEO (#64)", () => {
     expect(await rileggi()).toMatchObject({ disattivatoIl: null, disattivatoDaId: null, motivoDisattivazione: "" });
   });
 
-  it("l'Amministrazione può modificare l'anagrafica, il tecnico no", async () => {
+  it("l'Amministrazione può modificare anagrafica e dati fiscali", async () => {
     come("amm");
-    expect(await salvaCliente(modulo({ id: cliente.id, nome: cliente.nome, email: cliente.email, telefono: "055 2", indirizzo: cliente.indirizzo, piva: cliente.piva, sdi: "ABCDEFG" }))).toMatchObject({ ok: true });
-    expect((await rileggi()).sdi).toBe("ABCDEFG");
+    expect(await salvaAnagrafica(modulo({ id: cliente.id, nome: cliente.nome, email: cliente.email, telefono: "055 2", indirizzo: cliente.indirizzo }))).toMatchObject({ ok: true });
+    expect(await salvaDatiFiscali(modulo({ id: cliente.id, piva: cliente.piva, sdi: "ABCDEFG" }))).toMatchObject({ ok: true });
+    expect(await rileggi()).toMatchObject({ telefono: "055 2", sdi: "ABCDEFG" });
   });
 });
 

@@ -6,7 +6,7 @@ import type { NomeIcona } from "@/components/icona";
 import { ControlloInattivita } from "@/components/inattivita";
 import { Avatar } from "@/components/ui";
 import { db } from "@/db";
-import { blocchiAccesso, bustePaga, comunicazioni, comunicazioniLetture, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteModifica } from "@/db/schema";
+import { blocchiAccesso, bustePaga, comunicazioni, comunicazioniLetture, modificheFiscali, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteModifica, richiesteProroga } from "@/db/schema";
 import { NOME_RUOLO, type StatoAcquisto, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
@@ -34,11 +34,14 @@ async function conteggi(io: Persona): Promise<Record<string, number>> {
   const n = (q: Promise<{ n: number }[]>) => q.then(([r]) => r.n);
   const perRuolo = {
     ceo: async () => {
-      const [p, m] = await Promise.all([
+      const [p, m, pr, f] = await Promise.all([
         n(conn.select({ n: count() }).from(preventivi).where(eq(preventivi.stato, "In approvazione CEO"))),
         n(conn.select({ n: count() }).from(richiesteModifica).where(eq(richiesteModifica.stato, "In attesa CEO"))),
+        // #61: proroghe delle scadenze e cambi di dati fiscali
+        n(conn.select({ n: count() }).from(richiesteProroga).where(eq(richiesteProroga.stato, "In attesa CEO"))),
+        n(conn.select({ n: count() }).from(modificheFiscali).where(eq(modificheFiscali.stato, "In attesa CEO"))),
       ]);
-      return { "/approvazioni": p + m, "/hr": (await permessiInAttesa()) + (await sblocchiRichiesti()), "/inventario": await acquisti(["In attesa"]) };
+      return { "/approvazioni": p + m + pr + f, "/hr": (await permessiInAttesa()) + (await sblocchiRichiesti()), "/inventario": await acquisti(["In attesa"]) };
     },
     comm: async () => ({}),
     mag: async () => ({

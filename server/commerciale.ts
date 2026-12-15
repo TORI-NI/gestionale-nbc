@@ -2,13 +2,24 @@
 import { and, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db";
-import { articoli, clienti, ordineRighe, ordini, preventivi, preventivoRighe, richiesteCliente, trattative } from "@/db/schema";
+import { articoli, clienti, modificheFiscali, ordineRighe, ordini, preventivi, preventivoRighe, richiesteCliente, richiesteProroga, staff, trattative } from "@/db/schema";
 import { CANALE_NON_INDICATO, CANALI_CLIENTE, FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, type TipoRichiestaCliente, TUTTI_CANALI_CLIENTE, totali, transizioneTrattativaConsentita } from "@/lib/dominio";
 import { cfValido, normalizzaCf, normalizzaPiva, pivaValida } from "@/lib/fiscale";
 import { datiMancanti, elencoMancanti } from "@/lib/cliente";
-import { aggiungiGiorni, oggi } from "@/lib/formato";
+import { aggiungiGiorni, giorno, isoData, oggi } from "@/lib/formato";
 import { GIORNI_SCADENZA, PRIORITA_ALERT } from "@/lib/scadenze";
 import { puoModificareTrattativa } from "@/lib/permessi-trattative";
+import {
+  type CampoFiscale,
+  DATI_FISCALI,
+  SOLO_CONSULTAZIONE,
+  puoModificareAnagrafica,
+  puoModificareDatiFiscali,
+  puoModificarePreventivo,
+  regolaScadenza,
+  scaduto,
+  serveApprovazioneFiscale,
+} from "@/lib/permessi-commerciali";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
 
@@ -83,28 +94,137 @@ export async function creaCliente(dati: FormData) {
     telefono: testo("Telefono", 40),
     canale: z.enum(CANALI_CLIENTE, "Canale: scegli da dove arriva il cliente"),
   });
-  return esegui(VENDITE, schema, dati, async ({ tx, dati }) => {
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
     await bloccaDoppioni(tx, dati);
     const codice = "CL-" + cifre(await prossimo(tx, "CL"), 5);
-    await tx.insert(clienti).values({ ...dati, codice });
+    // #61: chi crea il cliente ne diventa il commerciale di riferimento
+    await tx.insert(clienti).values({ ...dati, codice, responsabileId: io.id });
     const mancanti = datiMancanti(dati);
     return { messaggio: mancanti.length ? `Cliente aggiunto, da completare: ${elencoMancanti(mancanti)}` : "Cliente aggiunto", vai: `/clienti/${codice}` };
   });
 }
 
-export async function salvaCliente(dati: FormData) {
-  const schema = z.object({ ...anagrafica, id: idRiga, canale: z.enum(TUTTI_CANALI_CLIENTE, "Canale non valido").optional() });
-  return esegui(CLIENTI, schema, dati, async ({ tx, dati: { id, ...campi } }) => {
-    const [attuale] = await tx.select().from(clienti).where(eq(clienti.id, id)).for("update");
-    if (!attuale) throw new Avviso("Cliente non trovato.");
+type Cliente = typeof clienti.$inferSelect;
+
+async function clientePerModifica(tx: Tx, id: number) {
+  const [c] = await tx.select().from(clienti).where(eq(clienti.id, id)).for("update");
+  if (!c) throw new Avviso("Cliente non trovato.");
+  return c;
+}
+
+/** Messaggio dopo il salvataggio, con i dati obbligatori che mancano ancora (#39, #64). */
+function esitoAnagrafica(prima: Cliente, dopo: Cliente) {
+  const mancanti = datiMancanti(dopo);
+  if (datiMancanti(prima).length && !mancanti.length) return `Anagrafica di ${prima.codice} completa: il cliente è attivo`;
+  return mancanti.length ? `Anagrafica di ${prima.codice} salvata, da completare: ${elencoMancanti(mancanti)}` : "Anagrafica salvata";
+}
+
+/** «Telefono: «055 1» → «055 2»; Email: …» per lo storico: valore prima e dopo (#61). */
+const differenze = <T extends Record<string, unknown>>(prima: T, dopo: Partial<T>, etichette: Partial<Record<keyof T, string>>) =>
+  (Object.keys(etichette) as (keyof T)[])
+    .filter((k) => dopo[k] !== undefined && dopo[k] !== prima[k])
+    .map((k) => `${etichette[k]}: «${prima[k] || "vuoto"}» → «${dopo[k] || "vuoto"}»`)
+    .join("; ");
+
+const ETICHETTE_ANAGRAFICA = { nome: "Nome", telefono: "Telefono", email: "Email", indirizzo: "Indirizzo", canale: "Canale" } as const;
+
+/** #61: nome, recapiti, indirizzo e canale. Commerciale di riferimento, Amministrazione e CEO. */
+export async function salvaAnagrafica(dati: FormData) {
+  const { nome, telefono, email, indirizzo } = anagrafica;
+  const schema = z.object({ nome, telefono, email, indirizzo, id: idRiga, canale: z.enum(TUTTI_CANALI_CLIENTE, "Canale non valido").optional() });
+  return esegui(CLIENTI, schema, dati, async ({ tx, io, dati: { id, ...campi } }) => {
+    const attuale = await clientePerModifica(tx, id);
+    if (!puoModificareAnagrafica(io.ruolo, io.id, attuale.responsabileId)) throw new Avviso("Cliente di un altro commerciale: puoi consultarlo e aggiungere note, non cambiarne i dati.");
     // «Non indicato» resta solo ai clienti registrati prima del campo canale
     if (campi.canale === CANALE_NON_INDICATO && attuale.canale !== CANALE_NON_INDICATO) throw new Avviso("Canale: scegli da dove arriva il cliente.");
-    await bloccaDoppioni(tx, campi, id);
     await tx.update(clienti).set(campi).where(eq(clienti.id, id));
-    const prima = datiMancanti(attuale).length;
-    const dopo = datiMancanti({ ...campi, tipo: attuale.tipo });
-    if (prima && !dopo.length) return `Anagrafica di ${attuale.codice} completa: il cliente è attivo`;
-    return dopo.length ? `Anagrafica di ${attuale.codice} salvata, da completare: ${elencoMancanti(dopo)}` : "Anagrafica salvata";
+    const cambi = differenze(attuale, campi, ETICHETTE_ANAGRAFICA);
+    if (cambi) await annota(tx, io, { clienteId: id }, `Anagrafica modificata da ${io.nome}. ${cambi}`);
+    return esitoAnagrafica(attuale, { ...attuale, ...campi });
+  });
+}
+
+/**
+ * #61: partita IVA, codice fiscale e SDI/PEC. Li modificano Amministrazione e CEO (il commerciale solo
+ * quando crea il cliente). Il commerciale di riferimento viene avvisato e lo storico tiene prima e dopo.
+ * Partita IVA o codice fiscale di un cliente con ordini restano in attesa del CEO.
+ */
+export async function salvaDatiFiscali(dati: FormData) {
+  const { piva, codiceFiscale, sdi } = anagrafica;
+  return esegui(CLIENTI, z.object({ id: idRiga, piva, codiceFiscale, sdi }), dati, async ({ tx, io, dati: { id, ...campi } }) => {
+    if (!puoModificareDatiFiscali(io.ruolo)) throw new Avviso("I dati fiscali li modifica l'Amministrazione: chiedile di aggiornarli.");
+    const attuale = await clientePerModifica(tx, id);
+    const cambiati = (Object.keys(DATI_FISCALI) as CampoFiscale[]).filter((k) => campi[k] !== attuale[k]);
+    if (!cambiati.length) return "Dati fiscali invariati";
+    await bloccaDoppioni(tx, campi, id);
+    const haOrdini = (await tx.select({ id: ordini.id }).from(ordini).where(eq(ordini.clienteId, id)).limit(1)).length > 0;
+    const daApprovare = cambiati.filter((k) => serveApprovazioneFiscale(io.ruolo, k, haOrdini));
+    const subito = cambiati.filter((k) => !daApprovare.includes(k));
+    const scheda = `/clienti/${attuale.codice}`;
+
+    if (subito.length) {
+      const nuovi = Object.fromEntries(subito.map((k) => [k, campi[k]]));
+      await tx.update(clienti).set(nuovi).where(eq(clienti.id, id));
+      await annota(tx, io, { clienteId: id }, `Dati fiscali modificati da ${io.nome}. ${differenze(attuale, nuovi, DATI_FISCALI)}`);
+      const quali = subito.map((k) => DATI_FISCALI[k]).join(", ");
+      await avvisa(tx, io, { persone: [attuale.responsabileId] }, `${io.nome} ha cambiato ${quali} di ${attuale.nome} (${attuale.codice})`, scheda);
+    }
+    for (const campo of daApprovare) {
+      const [aperta] = await tx.select().from(modificheFiscali).where(and(eq(modificheFiscali.clienteId, id), eq(modificheFiscali.campo, campo), eq(modificheFiscali.stato, "In attesa CEO")));
+      if (aperta) throw new Avviso(`Per ${attuale.nome} c'è già un cambio di ${DATI_FISCALI[campo]} in attesa del CEO.`);
+      await tx.insert(modificheFiscali).values({ clienteId: id, campo, prima: attuale[campo], nuovo: campi[campo], richiedenteId: io.id });
+      await annota(tx, io, { clienteId: id }, `Cambio chiesto al CEO da ${io.nome} (il cliente ha già ordini). ${differenze(attuale, { [campo]: campi[campo] }, DATI_FISCALI)}`);
+      await avvisa(tx, io, { ruoli: ["ceo"] }, `Cambio di ${DATI_FISCALI[campo]} di ${attuale.nome} (${attuale.codice}) da approvare`, "/approvazioni");
+    }
+    if (!daApprovare.length) return esitoAnagrafica(attuale, { ...attuale, ...campi });
+    const attesa = `${daApprovare.map((k) => DATI_FISCALI[k]).join(" e ")} in attesa del CEO: il cliente ha già ordini`;
+    return subito.length ? `Dati fiscali di ${attuale.codice} salvati; ${attesa}` : `${attesa[0].toUpperCase()}${attesa.slice(1)}`;
+  });
+}
+
+/** Il CEO approva o rifiuta il cambio di partita IVA o codice fiscale (#61). */
+export async function decidiModificaFiscale(dati: FormData) {
+  const schema = z.object({ id: idRiga, esito: z.enum(["Approvata", "Rifiutata"]), commento: facoltativo(500) });
+  return esegui(["ceo"], schema, dati, async ({ tx, io, dati }) => {
+    const [m] = await tx.select().from(modificheFiscali).where(eq(modificheFiscali.id, dati.id)).for("update");
+    if (!m) throw new Avviso("Richiesta non trovata.");
+    if (m.stato !== "In attesa CEO") throw new Avviso(`La richiesta è già «${m.stato}»: ricarica la pagina.`);
+    const si = dati.esito === "Approvata";
+    if (!si && !dati.commento) throw new Avviso("Per rifiutare scrivi un commento per chi ha chiesto il cambio.");
+    const c = await clientePerModifica(tx, m.clienteId);
+    const campo = m.campo as CampoFiscale;
+    const cambio = differenze(c, { [campo]: m.nuovo }, DATI_FISCALI) || `${DATI_FISCALI[campo]}: «${m.nuovo}»`;
+    if (si) {
+      await bloccaDoppioni(tx, { piva: "", codiceFiscale: "", [campo]: m.nuovo }, c.id);
+      await tx.update(clienti).set({ [campo]: m.nuovo }).where(eq(clienti.id, c.id));
+      await annota(tx, io, { clienteId: c.id }, `Cambio approvato dal CEO ${io.nome}. ${cambio}`);
+    } else {
+      await annota(tx, io, { clienteId: c.id }, `Cambio rifiutato dal CEO ${io.nome}: ${dati.commento}. ${cambio}`);
+    }
+    await tx.update(modificheFiscali).set({ stato: dati.esito, decisoDaId: io.id, decisoIl: new Date(), commento: dati.commento }).where(eq(modificheFiscali.id, m.id));
+    const esito = si ? "approvato dal CEO" : `rifiutato dal CEO: ${dati.commento}`;
+    await avvisa(tx, io, { persone: [m.richiedenteId, c.responsabileId] }, `Cambio di ${DATI_FISCALI[campo]} di ${c.nome} (${c.codice}) ${esito}`, `/clienti/${c.codice}`);
+    return `Cambio di ${DATI_FISCALI[campo]} di ${c.codice} ${si ? "approvato" : "rifiutato"}`;
+  });
+}
+
+/** Commerciale (o CEO) attivo a cui assegnare un cliente o un preventivo. */
+async function commercialeAttivo(tx: Tx, id: number) {
+  const [p] = await tx.select().from(staff).where(and(eq(staff.id, id), eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"])));
+  if (!p) throw new Avviso("Seleziona un commerciale attivo.");
+  return p;
+}
+
+/** #61: il CEO cambia il commerciale di riferimento del cliente. */
+export async function assegnaResponsabileCliente(dati: FormData) {
+  return esegui(["ceo"], z.object({ id: idRiga, responsabileId: idRiga }), dati, async ({ tx, io, dati }) => {
+    const c = await clientePerModifica(tx, dati.id);
+    const nuovo = await commercialeAttivo(tx, dati.responsabileId);
+    if (c.responsabileId === nuovo.id) return "Commerciale invariato";
+    await tx.update(clienti).set({ responsabileId: nuovo.id }).where(eq(clienti.id, c.id));
+    await annota(tx, io, { clienteId: c.id }, `Commerciale di riferimento cambiato dal CEO: ora è ${nuovo.nome}`);
+    await avvisa(tx, io, { persone: [nuovo.id] }, `Ora sei il commerciale di riferimento di ${c.nome} (${c.codice})`, `/clienti/${c.codice}`);
+    return `Cliente ${c.codice} assegnato a ${nuovo.nome}`;
   });
 }
 
@@ -309,10 +429,12 @@ const MODELLI = {
 
 const MODIFICABILI: StatoPreventivo[] = ["Bozza", "Rifiutato"];
 
-async function preventivo(tx: Tx, id: number, stati: StatoPreventivo[]) {
+/** Preventivo bloccato per la modifica; #61: solo il responsabile o il CEO. */
+async function preventivo(tx: Tx, io: Persona, id: number, stati: StatoPreventivo[]) {
   // for update: due persone non possono cambiare stato allo stesso preventivo insieme
   const [p] = await tx.select().from(preventivi).where(eq(preventivi.id, id)).for("update");
   if (!p) throw new Avviso("Preventivo non trovato.");
+  if (!puoModificarePreventivo(io.ruolo, io.id, p.responsabileId)) throw new Avviso(SOLO_CONSULTAZIONE);
   if (!stati.includes(p.stato)) throw new Avviso(`Il preventivo ${p.codice} ora è «${p.stato}»: ricarica la pagina.`);
   return p;
 }
@@ -344,8 +466,8 @@ export async function creaPreventivo(dati: FormData) {
 }
 
 export async function aggiungiVoce(dati: FormData) {
-  return esegui(VENDITE, z.object({ id: idRiga, codice: testo("Articolo", 60) }), dati, async ({ tx, dati }) => {
-    await preventivo(tx, dati.id, MODIFICABILI);
+  return esegui(VENDITE, z.object({ id: idRiga, codice: testo("Articolo", 60) }), dati, async ({ tx, io, dati }) => {
+    await preventivo(tx, io, dati.id, MODIFICABILI);
     const [a] = await tx.select().from(articoli).where(eq(articoli.codice, dati.codice));
     if (!a) throw new Avviso("Articolo non trovato.");
     if (!a.attivo) throw new Avviso("Articolo disattivato: non si può aggiungere ai preventivi.");
@@ -367,8 +489,8 @@ export async function salvaVoce(dati: FormData) {
     qty: intero("Quantità", 1, 9999).optional(),
     sconto: z.coerce.number({ error: "Sconto: numero non valido" }).min(0, "Sconto: minimo 0%").max(50, "Sconto: massimo 50%").optional(),
   });
-  return esegui(VENDITE, schema, dati, async ({ tx, dati }) => {
-    await preventivo(tx, dati.id, MODIFICABILI);
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
+    await preventivo(tx, io, dati.id, MODIFICABILI);
     if (dati.qty === undefined && dati.sconto === undefined) throw new Avviso("Nessuna modifica da salvare.");
     await tx
       .update(preventivoRighe)
@@ -379,8 +501,8 @@ export async function salvaVoce(dati: FormData) {
 }
 
 export async function rimuoviVoce(dati: FormData) {
-  return esegui(VENDITE, z.object({ id: idRiga, rigaId: idRiga }), dati, async ({ tx, dati }) => {
-    await preventivo(tx, dati.id, MODIFICABILI);
+  return esegui(VENDITE, z.object({ id: idRiga, rigaId: idRiga }), dati, async ({ tx, io, dati }) => {
+    await preventivo(tx, io, dati.id, MODIFICABILI);
     await tx.delete(preventivoRighe).where(and(eq(preventivoRighe.id, dati.rigaId), eq(preventivoRighe.preventivoId, dati.id)));
     return "Voce rimossa";
   });
@@ -388,7 +510,7 @@ export async function rimuoviVoce(dati: FormData) {
 
 export async function confermaPreventivo(dati: FormData) {
   return esegui(VENDITE, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
-    const p = await preventivo(tx, dati.id, MODIFICABILI);
+    const p = await preventivo(tx, io, dati.id, MODIFICABILI);
     const righe = await tx.select().from(preventivoRighe).where(eq(preventivoRighe.preventivoId, p.id));
     if (!righe.length) throw new Avviso("Aggiungi almeno una voce.");
     await richiediClientePerEmissione(tx, p.clienteId);
@@ -409,7 +531,7 @@ export async function confermaPreventivo(dati: FormData) {
 
 export async function decidiPreventivo(dati: FormData) {
   return esegui(["ceo"], z.object({ id: idRiga, esito: z.enum(["Approvato", "Rifiutato"]) }), dati, async ({ tx, io, dati }) => {
-    const p = await preventivo(tx, dati.id, ["In approvazione CEO"]);
+    const p = await preventivo(tx, io, dati.id, ["In approvazione CEO"]);
     const si = dati.esito === "Approvato";
     await cambiaStato(tx, io, p.id, { stato: dati.esito }, si ? `Approvato dal CEO ${io.nome}` : "Rifiutato dal CEO: margine o sconto non autorizzato");
     await avvisa(tx, io, { persone: [p.responsabileId] }, si ? `Preventivo ${p.codice} approvato dal CEO: pronto per l'invio` : `Preventivo ${p.codice} respinto dal CEO`, `/preventivi/${p.codice}`);
@@ -420,7 +542,7 @@ export async function decidiPreventivo(dati: FormData) {
 // Registra l'invio fatto a mano: l'app non spedisce email ai clienti.
 export async function segnaInviato(dati: FormData) {
   return esegui(VENDITE, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
-    const p = await preventivo(tx, dati.id, ["Approvato"]);
+    const p = await preventivo(tx, io, dati.id, ["Approvato"]);
     await richiediClientePerEmissione(tx, p.clienteId);
     const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
     await cambiaStato(tx, io, p.id, { stato: "Inviato" }, `PDF inviato via email a ${c.email}`);
@@ -431,7 +553,8 @@ export async function segnaInviato(dati: FormData) {
 
 export async function accettaPreventivo(dati: FormData) {
   return esegui(VENDITE, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
-    const p = await preventivo(tx, dati.id, ["Inviato"]);
+    const p = await preventivo(tx, io, dati.id, ["Inviato"]);
+    if (scaduto(p.scadenza, oggi())) throw new Avviso(`Preventivo scaduto il ${giorno(p.scadenza!)}: chiedi al CEO di prorogarlo.`);
     const righe = await tx.select().from(preventivoRighe).where(eq(preventivoRighe.preventivoId, p.id)).orderBy(preventivoRighe.id);
     const codice = `OC-${await prossimo(tx, "OC")}`;
     const [o] = await tx.insert(ordini).values({ codice, preventivoId: p.id, clienteId: p.clienteId, titolo: p.titolo }).returning();
@@ -443,7 +566,11 @@ export async function accettaPreventivo(dati: FormData) {
   });
 }
 
-/** #37: scadenza, preavviso, priorità e note dell'alert di un preventivo. */
+/**
+ * #37: scadenza, preavviso, priorità e note dell'alert di un preventivo.
+ * #61: solo il responsabile o il CEO; oltre 30 giorni dalla data del preventivo, o se è già scaduto,
+ * la nuova data va al CEO (gli altri campi si salvano subito). Ogni cambio di data resta nello storico.
+ */
 export async function salvaScadenza(dati: FormData) {
   const schema = z.object({
     id: idRiga,
@@ -451,13 +578,64 @@ export async function salvaScadenza(dati: FormData) {
     promemoriaGiorni: intero("Avviso giorni prima", 0, 60),
     priorita: z.enum(PRIORITA_ALERT, "Priorità non valida"),
     notaScadenza: facoltativo(1000),
+    motivo: facoltativo(500),
   });
-  return esegui(VENDITE, schema, dati, async ({ tx, dati: { id, ...campi } }) => {
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati: { id, scadenza, motivo, ...campi } }) => {
     const [p] = await tx.select().from(preventivi).where(eq(preventivi.id, id)).for("update");
     if (!p) throw new Avviso("Preventivo non trovato.");
+    const regola = regolaScadenza({ ruolo: io.ruolo, utenteId: io.id, responsabileId: p.responsabileId, creatoIl: isoData(p.creatoIl), scadenzaAttuale: p.scadenza, nuovaScadenza: scadenza, oggi: oggi() });
+    if (regola === "non autorizzato") throw new Avviso(SOLO_CONSULTAZIONE);
+    const nuovaData = regola === "consentita" && p.scadenza !== scadenza;
     // nuova data o nuovo preavviso: l'alert ricomincia e avviserà di nuovo al momento giusto
-    const ripartire = p.scadenza !== campi.scadenza || p.promemoriaGiorni !== campi.promemoriaGiorni;
-    await tx.update(preventivi).set({ ...campi, ...(ripartire ? { avvisoScadenza: "" } : {}) }).where(eq(preventivi.id, id));
-    return `Scadenza di ${p.codice} aggiornata`;
+    const ripartire = nuovaData || p.promemoriaGiorni !== campi.promemoriaGiorni;
+    await tx.update(preventivi).set({ ...campi, ...(nuovaData && { scadenza }), ...(ripartire && { avvisoScadenza: "" }) }).where(eq(preventivi.id, id));
+    if (nuovaData) await annota(tx, io, { preventivoId: id }, `Scadenza cambiata da ${dataOVuoto(p.scadenza)} a ${giorno(scadenza)}`);
+    if (regola === "consentita") return `Scadenza di ${p.codice} aggiornata`;
+
+    const [aperta] = await tx.select().from(richiesteProroga).where(and(eq(richiesteProroga.preventivoId, id), eq(richiesteProroga.stato, "In attesa CEO")));
+    if (aperta) throw new Avviso(`Per ${p.codice} c'è già una proroga al ${giorno(aperta.scadenzaNuova)} in attesa del CEO.`);
+    await tx.insert(richiesteProroga).values({ preventivoId: id, scadenzaPrima: p.scadenza, scadenzaNuova: scadenza, motivo, richiedenteId: io.id });
+    await annota(tx, io, { preventivoId: id }, `Proroga chiesta al CEO: da ${dataOVuoto(p.scadenza)} a ${giorno(scadenza)}${motivo && `. Motivo: ${motivo}`}`);
+    await avvisa(tx, io, { ruoli: ["ceo"] }, `Proroga del preventivo ${p.codice} al ${giorno(scadenza)} da approvare`, "/approvazioni");
+    return `Nuova scadenza di ${p.codice} inviata al CEO per l'approvazione`;
+  });
+}
+
+const dataOVuoto = (d: string | null) => (d ? giorno(d) : "nessuna");
+
+/** Il CEO approva o rifiuta una proroga (#61). */
+export async function decidiProroga(dati: FormData) {
+  const schema = z.object({ id: idRiga, esito: z.enum(["Approvata", "Rifiutata"]), commento: facoltativo(500) });
+  return esegui(["ceo"], schema, dati, async ({ tx, io, dati }) => {
+    const [r] = await tx.select().from(richiesteProroga).where(eq(richiesteProroga.id, dati.id)).for("update");
+    if (!r) throw new Avviso("Richiesta non trovata.");
+    if (r.stato !== "In attesa CEO") throw new Avviso(`La richiesta è già «${r.stato}»: ricarica la pagina.`);
+    const si = dati.esito === "Approvata";
+    if (!si && !dati.commento) throw new Avviso("Per rifiutare scrivi un commento per chi ha chiesto la proroga.");
+    const [p] = await tx.select().from(preventivi).where(eq(preventivi.id, r.preventivoId)).for("update");
+    if (si) {
+      await tx.update(preventivi).set({ scadenza: r.scadenzaNuova, avvisoScadenza: "" }).where(eq(preventivi.id, p.id));
+      await annota(tx, io, { preventivoId: p.id }, `Proroga approvata dal CEO ${io.nome}: scadenza cambiata da ${dataOVuoto(p.scadenza)} a ${giorno(r.scadenzaNuova)}`);
+    } else {
+      await annota(tx, io, { preventivoId: p.id }, `Proroga al ${giorno(r.scadenzaNuova)} rifiutata dal CEO ${io.nome}: ${dati.commento}`);
+    }
+    await tx.update(richiesteProroga).set({ stato: dati.esito, decisoDaId: io.id, decisoIl: new Date(), commento: dati.commento }).where(eq(richiesteProroga.id, r.id));
+    const esito = si ? "approvata dal CEO" : `rifiutata dal CEO: ${dati.commento}`;
+    await avvisa(tx, io, { persone: [r.richiedenteId] }, `Proroga del preventivo ${p.codice} al ${giorno(r.scadenzaNuova)} ${esito}`, `/preventivi/${p.codice}`);
+    return `Proroga di ${p.codice} ${si ? "approvata" : "rifiutata"}`;
+  });
+}
+
+/** #61: il CEO riassegna un preventivo a un altro commerciale, come le trattative (#44). */
+export async function assegnaResponsabilePreventivo(dati: FormData) {
+  return esegui(["ceo"], z.object({ id: idRiga, responsabileId: idRiga }), dati, async ({ tx, io, dati }) => {
+    const [p] = await tx.select().from(preventivi).where(eq(preventivi.id, dati.id)).for("update");
+    if (!p) throw new Avviso("Preventivo non trovato.");
+    const nuovo = await commercialeAttivo(tx, dati.responsabileId);
+    if (p.responsabileId === nuovo.id) return "Responsabile invariato";
+    await tx.update(preventivi).set({ responsabileId: nuovo.id }).where(eq(preventivi.id, p.id));
+    await annota(tx, io, { preventivoId: p.id }, `Preventivo riassegnato dal CEO a ${nuovo.nome}`);
+    await avvisa(tx, io, { persone: [nuovo.id] }, `Ora sei il responsabile del preventivo ${p.codice}`, `/preventivi/${p.codice}`);
+    return `Preventivo ${p.codice} assegnato a ${nuovo.nome}`;
   });
 }

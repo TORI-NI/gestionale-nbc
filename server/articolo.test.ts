@@ -22,7 +22,7 @@ beforeEach(async () => {
 describe("scheda articolo (#28)", () => {
   it("mostra solo i movimenti dell'articolo, dal più recente, con chi e ordine collegato", async () => {
     const mag = await aggiungiPersona(db, "G. Russo", "mag");
-    const [c] = await db.insert(clienti).values({ codice: "CL-1", tipo: "Azienda", nome: "Cliente", email: "c@prova.example" }).returning();
+    const [c] = await db.insert(clienti).values({ codice: "CL-1", tipo: "Azienda", nome: "Cliente", email: "c@prova.example", responsabileId: mag.id }).returning();
     const [o] = await db.insert(ordini).values({ codice: "OC-410", clienteId: c.id, titolo: "Upgrade" }).returning();
     await db.insert(movimenti).values([
       { articoloCodice: "GPU-4070S", delta: 5, causale: "Carico iniziale", staffId: mag.id },
