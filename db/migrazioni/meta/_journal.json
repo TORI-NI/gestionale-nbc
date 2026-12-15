@@ -64,6 +64,13 @@
       "when": 1797348652009,
       "tag": "0008_stato_clienti",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797351765524,
+      "tag": "0009_salvataggi_contemporanei",
+      "breakpoints": true
     }
   ]
 }

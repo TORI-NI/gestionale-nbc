@@ -137,7 +137,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
                 </td>
                 <td className="n">
                   {modificabile ? (
-                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id }} nome="qty" valore={r.qty} etichetta={`Quantità di ${r.descrizione}`} className="in stretto" type="number" min="1" />
+                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="qty" valore={r.qty} etichetta={`Quantità di ${r.descrizione}`} className="in stretto" type="number" min="1" />
                   ) : (
                     r.qty
                   )}
@@ -145,7 +145,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
                 <td className="n">{euro(r.prezzo)}</td>
                 <td className="n">
                   {modificabile ? (
-                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id }} nome="sconto" valore={r.sconto} etichetta={`Sconto su ${r.descrizione}`} className="in stretto" type="number" min="0" max="50" step="0.5" />
+                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="sconto" valore={r.sconto} etichetta={`Sconto su ${r.descrizione}`} className="in stretto" type="number" min="0" max="50" step="0.5" />
                   ) : (
                     `${r.sconto}%`
                   )}

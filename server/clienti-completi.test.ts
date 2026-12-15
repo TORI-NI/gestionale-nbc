@@ -58,14 +58,15 @@ describe("registrazione veloce del cliente (#39, #64)", () => {
   it("l'anagrafica si salva anche incompleta, e completandola il cliente diventa attivo", async () => {
     await creaCliente(modulo(azienda));
     const [c] = await db.select().from(clienti);
-    expect(await salvaCliente(modulo({ ...azienda, id: c.id, sdi: "" }))).toMatchObject({ ok: true, messaggio: "Anagrafica di CL-00001 salvata, da completare: manca Codice SDI o PEC" });
-    expect(await salvaCliente(modulo({ ...azienda, id: c.id }))).toMatchObject({ ok: true, messaggio: "Anagrafica di CL-00001 completa: il cliente è attivo" });
+    expect(await salvaCliente(modulo({ ...azienda, id: c.id, sdi: "", aggiornatoIl: c.aggiornatoIl.toISOString() }))).toMatchObject({ ok: true, messaggio: "Anagrafica di CL-00001 salvata, da completare: manca Codice SDI o PEC" });
+    const [aggiornato] = await db.select().from(clienti);
+    expect(await salvaCliente(modulo({ ...azienda, id: c.id, aggiornatoIl: aggiornato.aggiornatoIl.toISOString() }))).toMatchObject({ ok: true, messaggio: "Anagrafica di CL-00001 completa: il cliente è attivo" });
   });
 
   it("«Non indicato» resta solo ai clienti registrati prima del canale", async () => {
     await creaCliente(modulo(azienda));
     const [c] = await db.select().from(clienti);
-    expect(await salvaCliente(modulo({ ...azienda, id: c.id, canale: "Non indicato" }))).toMatchObject({ ok: false, messaggio: "Canale: scegli da dove arriva il cliente." });
+    expect(await salvaCliente(modulo({ ...azienda, id: c.id, canale: "Non indicato", aggiornatoIl: c.aggiornatoIl.toISOString() }))).toMatchObject({ ok: false, messaggio: "Canale: scegli da dove arriva il cliente." });
   });
 });
 
@@ -83,7 +84,7 @@ describe("preventivo solo con cliente completo (#40)", () => {
 
   it("completata l'anagrafica, il preventivo si conferma", async () => {
     const { c, p } = await bozzaPer({ piva: "01234567897" });
-    await salvaCliente(modulo({ ...azienda, id: c.id, nome: c.nome, email: c.email }));
+    await salvaCliente(modulo({ ...azienda, id: c.id, nome: c.nome, email: c.email, aggiornatoIl: c.aggiornatoIl.toISOString() }));
     expect(await confermaPreventivo(modulo({ id: p.id }))).toMatchObject({ ok: true });
     expect(await stato()).toBe("Approvato");
     expect((await db.select().from(clienti).where(eq(clienti.id, c.id)))[0].sdi).toBe("M5UXCR1");

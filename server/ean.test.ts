@@ -20,7 +20,11 @@ const modulo = (campi: Record<string, string | number>) => {
   return fd;
 };
 const nuovo = (codice: string, ean: string) => creaArticolo(modulo({ codice, nome: `Articolo ${codice}`, tipo: "Periferica", costo: 10, prezzo: 20, qty: 1, soglia: 0, ean }));
-const modifica = (codice: string, ean: string) => modificaArticolo(modulo({ codice, nome: `Articolo ${codice}`, tipo: "Periferica", costo: 10, prezzo: 20, soglia: 0, ean }));
+// #62: come dalla scheda appena aperta, con la versione dell'articolo letta adesso
+const modifica = async (codice: string, ean: string) => {
+  const [a] = await db.select().from(articoli).where(eq(articoli.codice, codice));
+  return modificaArticolo(modulo({ codice, nome: `Articolo ${codice}`, tipo: "Periferica", costo: 10, prezzo: 20, soglia: 0, ean, aggiornatoIl: a.aggiornatoIl.toISOString() }));
+};
 const eanDi = async (codice: string) => (await db.select().from(articoli).where(eq(articoli.codice, codice)))[0].ean;
 
 beforeEach(async () => {

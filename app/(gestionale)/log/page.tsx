@@ -1,6 +1,7 @@
 import { and, count, desc, eq, gte, ilike, lt, or } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SalvataggiFermati } from "@/components/salvataggi-fermati";
 import { Schede, Tabella, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { logAttivita, staff } from "@/db/schema";
@@ -19,7 +20,7 @@ const SCHEDE: [string, string][] = [
 ];
 
 export default async function LogAttivita({ searchParams }: { searchParams: Promise<Filtri> }) {
-  await richiediPersona("/log");
+  const io = await richiediPersona("/log");
   const p = await searchParams;
   if (p.tab === "accessi") {
     return (
@@ -69,6 +70,7 @@ export default async function LogAttivita({ searchParams }: { searchParams: Prom
   return (
     <>
       <Testata briciole="Amministrazione & HR" titolo="Log attività" sotto="Registro delle modifiche effettuate nel gestionale" />
+      <SalvataggiFermati io={io} />
       <Schede base="/log" attiva="attivita" voci={SCHEDE} />
       <form method="get" className="card" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 16 }}>
         <label className="f"><span>Ricerca</span><input className="in" name="q" defaultValue={q} placeholder="Azione o dipendente" /></label>
