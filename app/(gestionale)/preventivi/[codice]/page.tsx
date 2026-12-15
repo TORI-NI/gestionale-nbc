@@ -1,17 +1,17 @@
 import { asc, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { CampoAuto, Modulo, Pulsante } from "@/components/azioni";
+import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
 import { Icona } from "@/components/icona";
 import { AnagraficaIncompleta } from "@/components/cliente";
 import { RiquadroScadenza } from "@/components/scadenza";
-import { Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
+import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { articoli, preventivi, preventivoRighe, storico } from "@/db/schema";
+import { articoli, clienti, preventivi, preventivoRighe, storico } from "@/db/schema";
 import { SOGLIA_SCONTO, puoVedere, subtotale, totali } from "@/lib/dominio";
 import { euro } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
-import { accettaPreventivo, aggiungiVoce, confermaPreventivo, decidiPreventivo, rimuoviVoce, salvaVoce, segnaInviato } from "@/server/commerciale";
+import { accettaPreventivo, aggiungiVoce, confermaPreventivo, decidiPreventivo, duplicaPreventivo, rimuoviVoce, salvaVoce, segnaInviato } from "@/server/commerciale";
 
 export const metadata: Metadata = { title: "Preventivo" };
 
@@ -25,6 +25,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
 
   const vende = puoVedere(io.ruolo, "/clienti");
   const modificabile = vende && (p.stato === "Bozza" || p.stato === "Rifiutato");
+  const elencoClienti = vende ? await db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).orderBy(asc(clienti.nome)) : [];
   const catalogo = modificabile ? await db().select().from(articoli).where(eq(articoli.attivo, true)).orderBy(asc(articoli.tipo), asc(articoli.nome)) : [];
   const t = totali(p.righe);
   const oltre = t.scontoMassimo > SOGLIA_SCONTO;
@@ -66,6 +67,29 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
           <Pulsante azione={accettaPreventivo} dati={{ id: p.id }} classe="btn ok" icona="check">
             Cliente ha accettato → Crea Ordine
           </Pulsante>
+        )}
+        {vende && (
+          <FinestraModulo
+            titolo={`Duplica ${p.codice}`}
+            bottone="Duplica"
+            nomeAccessibile={`Duplica il preventivo ${p.codice} in una nuova bozza`}
+            azione={duplicaPreventivo}
+            dati={{ id: p.id }}
+            invia="Crea bozza"
+          >
+            <p className="nota">Si crea una nuova bozza con un codice nuovo e le stesse voci, quantità e sconti. Questo preventivo non cambia.</p>
+            <div className="grid g2">
+              <Campo etichetta="Cliente">
+                <Scelta name="clienteId" defaultValue={p.clienteId} voci={elencoClienti.map((c) => ({ valore: c.id, testo: c.nome }))} />
+              </Campo>
+              <Campo etichetta="Titolo proposta">
+                <input className="in" name="titolo" required maxLength={200} defaultValue={p.titolo} />
+              </Campo>
+            </div>
+            <label className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, cursor: "pointer" }}>
+              <input type="checkbox" name="aggiornaPrezzi" value="1" defaultChecked /> Aggiorna prezzi e costi al listino attuale
+            </label>
+          </FinestraModulo>
         )}
         <a className="btn" href={`/stampa/preventivi/${p.codice}`} target="_blank">
           <Icona nome="print" /> Stampa / PDF

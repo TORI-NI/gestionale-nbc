@@ -1,4 +1,4 @@
-import { asc, desc } from "drizzle-orm";
+import { asc, desc, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
@@ -6,7 +6,7 @@ import { EtichetteScadenza } from "@/components/scadenza";
 import { Stato, Tabella, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti, preventivi } from "@/db/schema";
-import { puoVedere, totali } from "@/lib/dominio";
+import { totali } from "@/lib/dominio";
 import { euro, giorno } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
 
@@ -14,10 +14,12 @@ export const metadata: Metadata = { title: "Preventivi" };
 
 export default async function Preventivi() {
   const io = await richiediPersona("/preventivi");
-  const vende = puoVedere(io.ruolo, "/clienti");
+  // l'Amministrazione vede i clienti (#64) ma non crea preventivi
+  const vende = io.ruolo === "ceo" || io.ruolo === "comm";
   const [elenco, anagrafiche] = await Promise.all([
     db().query.preventivi.findMany({ with: { cliente: true, righe: true }, orderBy: desc(preventivi.id) }),
-    vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).orderBy(asc(clienti.nome)) : [],
+    // #64: i clienti disattivati non ricevono nuovi preventivi
+    vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(isNull(clienti.disattivatoIl)).orderBy(asc(clienti.nome)) : [],
   ]);
   return (
     <>

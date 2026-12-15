@@ -1,34 +1,104 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Modulo } from "@/components/azioni";
-import { AnagraficaIncompleta } from "@/components/cliente";
+import { FinestraModulo, Modulo } from "@/components/azioni";
+import { BarraCompletezza, StatoCliente } from "@/components/cliente";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
-import { Campo, Cronologia, Stato, Tag, Testata } from "@/components/ui";
+import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { clienti, ordini, preventivi, storico } from "@/db/schema";
+import { clienti, ordini, preventivi, richiesteCliente, staff, storico } from "@/db/schema";
+import { CANALE_NON_INDICATO, CANALI_CLIENTE, puoVedere } from "@/lib/dominio";
+import { istante } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
-import { aggiungiNota, salvaCliente } from "@/server/commerciale";
+import { aggiungiNota, chiediDisattivazione, chiediRiattivazione, disattivaCliente, riattivaCliente, salvaCliente } from "@/server/commerciale";
 
 export const metadata: Metadata = { title: "Cliente" };
 
 export default async function Cliente({ params }: { params: Promise<{ codice: string }> }) {
-  await richiediPersona("/clienti");
+  const io = await richiediPersona("/clienti");
   const [c] = await db().select().from(clienti).where(eq(clienti.codice, (await params).codice));
   if (!c) notFound();
-  const [pv, od, note] = await Promise.all([
+  const [pv, od, note, [inAttesa], [disattivatoDa]] = await Promise.all([
     db().select().from(preventivi).where(eq(preventivi.clienteId, c.id)).orderBy(desc(preventivi.id)),
     db().select().from(ordini).where(eq(ordini.clienteId, c.id)).orderBy(desc(ordini.id)),
     db().select().from(storico).where(eq(storico.clienteId, c.id)).orderBy(desc(storico.creatoIl), desc(storico.id)),
+    db()
+      .select()
+      .from(richiesteCliente)
+      .where(and(eq(richiesteCliente.clienteId, c.id), eq(richiesteCliente.stato, "In attesa CEO"))),
+    c.disattivatoDaId ? db().select({ nome: staff.nome }).from(staff).where(eq(staff.id, c.disattivatoDaId)) : [],
   ]);
+  const vende = io.ruolo === "ceo" || io.ruolo === "comm";
+  const canali = c.canale === CANALE_NON_INDICATO ? [CANALE_NON_INDICATO, ...CANALI_CLIENTE] : CANALI_CLIENTE;
 
   return (
     <>
-      <Testata briciole={`Clienti › ${c.nome}`} titolo={c.nome} indietro="/clienti" accanto={<Tag colore={c.tipo === "Azienda" ? "vio" : "blu"}>{c.tipo}</Tag>}>
-        <NuovoPreventivo clienti={[c]} />
+      <Testata
+        briciole={`Clienti › ${c.nome}`}
+        titolo={c.nome}
+        indietro="/clienti"
+        accanto={
+          <>
+            <Tag colore={c.tipo === "Azienda" ? "vio" : "blu"}>{c.tipo}</Tag> <StatoCliente cliente={c} />
+          </>
+        }
+      >
+        {vende && !c.disattivatoIl && <NuovoPreventivo clienti={[c]} />}
+        {io.ruolo === "ceo" && !c.disattivatoIl && (
+          <FinestraModulo titolo={`Disattiva ${c.nome}`} bottone="Disattiva cliente" classe="btn dang" azione={disattivaCliente} dati={{ id: c.id }} invia="Disattiva">
+            <p className="small mut" style={{ marginTop: 0 }}>
+              Il cliente non viene cancellato: resta nello storico con preventivi e ordini, ma non si può scegliere per nuove trattative o preventivi. Serve che non abbia trattative, ordini o preventivi aperti.
+            </p>
+            <Campo etichetta="Motivo *">
+              <textarea className="in" name="motivo" required rows={3} />
+            </Campo>
+          </FinestraModulo>
+        )}
+        {io.ruolo === "amm" && !c.disattivatoIl && !inAttesa && (
+          <FinestraModulo titolo={`Chiedi di disattivare ${c.nome}`} bottone="Chiedi disattivazione" classe="btn" azione={chiediDisattivazione} dati={{ id: c.id }} invia="Invia al CEO">
+            <p className="small mut" style={{ marginTop: 0 }}>
+              La richiesta arriva al CEO in Approvazioni. Il cliente resta attivo finché il CEO non approva.
+            </p>
+            <Campo etichetta="Motivo *">
+              <textarea className="in" name="motivo" required rows={3} />
+            </Campo>
+          </FinestraModulo>
+        )}
       </Testata>
-      <AnagraficaIncompleta cliente={c} />
+      {inAttesa && (
+        <div className="alert a-vio" role="status">
+          <span>
+            <b>{inAttesa.tipo} richiesta al CEO</b> il {istante(inAttesa.creatoIl)}. Motivo: {inAttesa.motivo}
+          </span>
+        </div>
+      )}
+      {c.disattivatoIl && (
+        <div className="alert a-red" role="status" style={{ justifyContent: "space-between" }}>
+          <span>
+            <b>Cliente disattivato</b> il {istante(c.disattivatoIl)}
+            {disattivatoDa && ` da ${disattivatoDa.nome}`}. Motivo: {c.motivoDisattivazione}
+          </span>
+          {io.ruolo === "ceo" && (
+            <FinestraModulo titolo={`Riattiva ${c.nome}`} bottone="Riattiva" classe="btn sm" azione={riattivaCliente} dati={{ id: c.id }} invia="Riattiva">
+              <Campo etichetta="Motivo *">
+                <textarea className="in" name="motivo" required rows={3} />
+              </Campo>
+            </FinestraModulo>
+          )}
+          {io.ruolo === "comm" && !inAttesa && (
+            <FinestraModulo titolo={`Chiedi di riattivare ${c.nome}`} bottone="Chiedi riattivazione" classe="btn sm" azione={chiediRiattivazione} dati={{ id: c.id }} invia="Invia al CEO">
+              <p className="small mut" style={{ marginTop: 0 }}>
+                La richiesta arriva al CEO in Approvazioni: solo il CEO riattiva un cliente.
+              </p>
+              <Campo etichetta="Motivo *">
+                <textarea className="in" name="motivo" required rows={3} />
+              </Campo>
+            </FinestraModulo>
+          )}
+        </div>
+      )}
+      <BarraCompletezza cliente={c} />
       <div className="grid side2">
         <div className="card">
           <h2>Anagrafica cliente</h2>
@@ -40,6 +110,9 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
               </Campo>
               <Campo etichetta="Telefono *">
                 <input className="in" name="telefono" defaultValue={c.telefono} />
+              </Campo>
+              <Campo etichetta="Canale di provenienza">
+                <Scelta name="canale" voci={canali} defaultValue={c.canale} />
               </Campo>
               <Campo etichetta="Email (per l'invio dei preventivi) *">
                 <input className="in" type="email" name="email" defaultValue={c.email} required />
@@ -75,9 +148,13 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
           {pv.length === 0 && <div className="small mut">Nessun preventivo</div>}
           {pv.map((p) => (
             <div key={p.id} className="chk">
-              <Link href={`/preventivi/${p.codice}`}>
+              {puoVedere(io.ruolo, "/preventivi") ? (
+                <Link href={`/preventivi/${p.codice}`}>
+                  <b>{p.codice}</b>
+                </Link>
+              ) : (
                 <b>{p.codice}</b>
-              </Link>
+              )}
               <span className="sp" />
               <Stato valore={p.stato} />
             </div>
@@ -86,9 +163,13 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
           {od.length === 0 && <div className="small mut">Nessun ordine</div>}
           {od.map((o) => (
             <div key={o.id} className="chk">
-              <Link href={`/ordini/${o.codice}`}>
+              {puoVedere(io.ruolo, "/ordini") ? (
+                <Link href={`/ordini/${o.codice}`}>
+                  <b>{o.codice}</b>
+                </Link>
+              ) : (
                 <b>{o.codice}</b>
-              </Link>
+              )}
               <span className="sp" />
               <Stato valore={o.stato} />
             </div>

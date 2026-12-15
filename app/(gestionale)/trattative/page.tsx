@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import { FinestraModulo } from "@/components/azioni";
 import { Kanban } from "@/components/trattative";
@@ -16,7 +16,8 @@ export default async function Trattative() {
   const io = await richiediPersona("/trattative");
   const [elenco, anagrafiche, responsabili] = await Promise.all([
     db().query.trattative.findMany({ with: { cliente: true, responsabile: { columns: { nome: true, ruolo: true } } }, orderBy: desc(trattative.id) }),
-    db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).orderBy(asc(clienti.nome)),
+    // #64: i clienti disattivati non ricevono nuove trattative
+    db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(isNull(clienti.disattivatoIl)).orderBy(asc(clienti.nome)),
     io.ruolo === "ceo" ? db().select({ id: staff.id, nome: staff.nome }).from(staff).where(and(eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"]))).orderBy(asc(staff.nome)) : Promise.resolve([]),
   ]);
   const attive = elenco.filter((t) => t.fase !== "vinta" && t.fase !== "persa").reduce((s, t) => s + t.valore, 0);

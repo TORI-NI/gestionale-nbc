@@ -3,16 +3,20 @@ import { redirect } from "next/navigation";
 import { ModuloAccesso } from "@/components/accesso";
 import { Arte } from "@/components/arte";
 import { db } from "@/db";
+import { sessioneInattiva } from "@/lib/attivita";
 import { auth } from "@/lib/auth";
 import { trovaPersona } from "@/lib/sessione";
 import { esci } from "@/server/accesso";
 
 export const metadata: Metadata = { title: "Accedi" };
 
-export default async function Pagina() {
+export default async function Pagina({ searchParams }: { searchParams: Promise<{ scaduta?: string }> }) {
   const { data } = await auth().getSession();
-  const persona = data?.user ? await trovaPersona(db()) : null;
+  // sessione ancora presente ma ferma da più di 20 minuti (#63): si rientra con la password
+  const inattiva = data?.user ? await sessioneInattiva(data.user.id) : false;
+  const persona = data?.user && !inattiva ? await trovaPersona(db()) : null;
   if (persona) redirect("/");
+  const scaduta = inattiva || (await searchParams).scaduta === "1";
 
   return (
     <div className="login">
@@ -37,7 +41,7 @@ export default async function Pagina() {
       <main className="form">
         <div className="box">
           <h1 style={{ marginBottom: 6 }}>Accedi al gestionale</h1>
-          {data?.user ? (
+          {data?.user && !inattiva ? (
             <>
               <p className="alert a-red">L&apos;account {data.user.email} non è abilitato. Rivolgiti all&apos;Amministrazione.</p>
               <form action={esci}>
@@ -48,6 +52,11 @@ export default async function Pagina() {
             </>
           ) : (
             <>
+              {scaduta && (
+                <p className="alert a-amb" role="status">
+                  Sessione chiusa dopo 20 minuti di inattività. Accedi di nuovo per continuare.
+                </p>
+              )}
               <p className="mut small" style={{ margin: "0 0 16px" }}>
                 Account e password li rilascia l&apos;Amministrazione.
               </p>

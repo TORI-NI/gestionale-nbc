@@ -28,7 +28,10 @@ import {
   TIPI_ARTICOLO,
   TIPI_CLIENTE,
   TIPI_EVENTO,
+  TIPI_RICHIESTA_CLIENTE,
+  TUTTI_CANALI_CLIENTE,
 } from "../lib/dominio";
+import { ESITI_ACCESSO } from "../lib/accessi";
 import { PRIORITA_ALERT } from "../lib/scadenze";
 
 const id = () => integer("id").primaryKey().generatedAlwaysAsIdentity();
@@ -47,6 +50,8 @@ const ultimaModifica = () => ({
 export const ruolo = pgEnum("ruolo", RUOLI);
 export const tipoArticolo = pgEnum("tipo_articolo", TIPI_ARTICOLO);
 export const tipoCliente = pgEnum("tipo_cliente", TIPI_CLIENTE);
+export const canaleCliente = pgEnum("canale_cliente", TUTTI_CANALI_CLIENTE);
+export const tipoRichiestaCliente = pgEnum("tipo_richiesta_cliente", TIPI_RICHIESTA_CLIENTE);
 export const faseTrattativa = pgEnum("fase_trattativa", FASI.map((f) => f.id) as [string, ...string[]]);
 export const statoPreventivo = pgEnum("stato_preventivo", STATI_PREVENTIVO);
 export const statoOrdine = pgEnum("stato_ordine", STATI_ORDINE);
@@ -57,6 +62,7 @@ export const tipoEvento = pgEnum("tipo_evento", TIPI_EVENTO);
 export const prioritaAlert = pgEnum("priorita_alert", PRIORITA_ALERT);
 export const corriere = pgEnum("corriere", CORRIERI);
 export const direzione = pgEnum("direzione", DIREZIONI_COMMERCIALISTA);
+export const esitoAccesso = pgEnum("esito_accesso", ESITI_ACCESSO);
 
 /* ---------- Persone ---------- */
 
@@ -78,6 +84,35 @@ export const staff = pgTable("staff", {
   attivo: boolean("attivo").notNull().default(true),
 });
 
+/* ---------- Accessi (#63) ---------- */
+
+// Tentativi e blocchi per email, anche di indirizzi che non sono nel personale: così il messaggio
+// di blocco compare per qualunque email e non rivela quali account esistono.
+export const blocchiAccesso = pgTable("blocchi_accesso", {
+  email: text("email").primaryKey(),
+  tentativiFalliti: integer("tentativi_falliti").notNull().default(0),
+  bloccatoFinoA: istante("bloccato_fino_a"),
+  bloccatoPermanente: boolean("bloccato_permanente").notNull().default(false),
+  bloccatoIl: istante("bloccato_il"), // quando è scattato il blocco permanente
+  sbloccoRichiestoIl: istante("sblocco_richiesto_il"),
+  aggiornatoIl: istante("aggiornato_il").notNull().defaultNow(),
+});
+
+// Registro accessi: entrate, uscite, errori, blocchi, richieste e sblocchi. Mai le password.
+export const registroAccessi = pgTable(
+  "registro_accessi",
+  {
+    id: id(),
+    email: text("email").notNull(),
+    staffId: integer("staff_id").references(() => staff.id),
+    esito: esitoAccesso("esito").notNull(),
+    nota: text("nota").notNull().default(""),
+    ip: text("ip").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  (t) => [index().on(t.creatoIl, t.id), index().on(t.email, t.creatoIl)],
+);
+
 /* ---------- Commerciale ---------- */
 
 // Omonimi ammessi; partita IVA e codice fiscale invece sono unici (vuoto = non indicato).
@@ -94,6 +129,12 @@ export const clienti = pgTable(
     telefono: text("telefono").notNull().default(""),
     email: text("email").notNull(),
     indirizzo: text("indirizzo").notNull().default(""),
+    // #64: da dove arriva il cliente; i clienti già presenti restano «Non indicato»
+    canale: canaleCliente("canale").notNull().default("Non indicato"),
+    // #64: disattivazione logica (RF17), il cliente non si cancella mai
+    disattivatoIl: istante("disattivato_il"),
+    disattivatoDaId: integer("disattivato_da_id").references(() => staff.id),
+    motivoDisattivazione: text("motivo_disattivazione").notNull().default(""),
     creatoIl: creatoIl(),
     ...ultimaModifica(),
   },
@@ -101,6 +142,25 @@ export const clienti = pgTable(
     uniqueIndex("clienti_piva_unica").on(t.piva).where(sql`${t.piva} <> ''`),
     uniqueIndex("clienti_codice_fiscale_unico").on(t.codiceFiscale).where(sql`${t.codiceFiscale} <> ''`),
   ],
+);
+
+/** #64: l'Amministrazione chiede di disattivare un cliente, un commerciale di riattivarlo; decide il CEO. */
+export const richiesteCliente = pgTable(
+  "richieste_cliente",
+  {
+    id: id(),
+    clienteId: integer("cliente_id").notNull().references(() => clienti.id),
+    tipo: tipoRichiestaCliente("tipo").notNull(),
+    richiedenteId: integer("richiedente_id").notNull().references(() => staff.id),
+    motivo: text("motivo").notNull(),
+    stato: statoModifica("stato").notNull().default("In attesa CEO"),
+    decisoDaId: integer("deciso_da_id").references(() => staff.id),
+    decisoIl: istante("deciso_il"),
+    commento: text("commento").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  // una sola richiesta in attesa per cliente
+  (t) => [uniqueIndex("richieste_cliente_una_aperta").on(t.clienteId).where(sql`${t.stato} = 'In attesa CEO'`)],
 );
 
 export const trattative = pgTable(
@@ -462,6 +522,14 @@ export const salvataggiFermati = pgTable(
 
 /* ---------- Relazioni per db.query ---------- */
 
+export const clientiRel = relations(clienti, ({ one }) => ({
+  disattivatoDa: one(staff, { fields: [clienti.disattivatoDaId], references: [staff.id] }),
+}));
+export const richiesteClienteRel = relations(richiesteCliente, ({ one }) => ({
+  cliente: one(clienti, { fields: [richiesteCliente.clienteId], references: [clienti.id] }),
+  richiedente: one(staff, { fields: [richiesteCliente.richiedenteId], references: [staff.id] }),
+  decisoDa: one(staff, { fields: [richiesteCliente.decisoDaId], references: [staff.id] }),
+}));
 export const trattativeRel = relations(trattative, ({ one }) => ({
   cliente: one(clienti, { fields: [trattative.clienteId], references: [clienti.id] }),
   responsabile: one(staff, { fields: [trattative.responsabileId], references: [staff.id] }),
@@ -524,4 +592,7 @@ export const comunicazioniLettureRel = relations(comunicazioniLetture, ({ one })
 export const storicoRel = relations(storico, ({ one }) => ({
   preventivo: one(preventivi, { fields: [storico.preventivoId], references: [preventivi.id] }),
   ordine: one(ordini, { fields: [storico.ordineId], references: [ordini.id] }),
+}));
+export const registroAccessiRel = relations(registroAccessi, ({ one }) => ({
+  persona: one(staff, { fields: [registroAccessi.staffId], references: [staff.id] }),
 }));
