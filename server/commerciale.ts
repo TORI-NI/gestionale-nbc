@@ -10,6 +10,7 @@ import { aggiungiGiorni, oggi } from "@/lib/formato";
 import { GIORNI_SCADENZA, PRIORITA_ALERT } from "@/lib/scadenze";
 import { puoModificareTrattativa } from "@/lib/permessi-trattative";
 import { duplicaPreventivo as duplica } from "./duplica";
+import { PREFISSO_MODELLO, eliminaModello as elimina, salvaComeModello, vociDaModello } from "./modelli";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
 
@@ -153,22 +154,36 @@ const cambiaStato = async (tx: Tx, io: Persona, id: number, campi: Partial<typeo
 };
 
 export async function creaPreventivo(dati: FormData) {
-  const schema = z.object({ clienteId: idRiga, modello: z.enum(["custom", "peri", "vuoto"]), titolo: testo("Titolo proposta") });
+  const schema = z.object({
+    clienteId: idRiga,
+    // modelli fissi (custom, peri, vuoto) oppure un modello salvato: «m-<id>» (#70)
+    modello: z.string().regex(/^(custom|peri|vuoto|m-\d+)$/, "Modello non valido"),
+    titolo: testo("Titolo proposta"),
+  });
   return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
     const anno = oggi().slice(0, 4);
     const codice = `PV-${anno}-${cifre(await prossimo(tx, `PV-${anno}`), 3)}`;
     const [p] = await tx.insert(preventivi).values({ codice, clienteId: dati.clienteId, responsabileId: io.id, titolo: dati.titolo, scadenza: aggiungiGiorni(oggi(), GIORNI_SCADENZA) }).returning();
-    const voci = MODELLI[dati.modello];
-    if (voci.length) {
-      const trovati = await tx.select().from(articoli).where(and(inArray(articoli.codice, voci.map(([c]) => c)), eq(articoli.attivo, true)));
-      const righe = voci.flatMap(([c, qty]) => {
-        const a = trovati.find((x) => x.codice === c);
-        return a ? [{ preventivoId: p.id, articoloCodice: c, descrizione: a.nome, prezzo: a.prezzo, costo: a.costo, qty }] : [];
-      });
-      if (righe.length) await tx.insert(preventivoRighe).values(righe);
+    let nota = "Preventivo creato";
+    let avvisoSaltati = "";
+    if (dati.modello.startsWith(PREFISSO_MODELLO)) {
+      const { modello, voci, saltati } = await vociDaModello(tx, Number(dati.modello.slice(PREFISSO_MODELLO.length)));
+      if (voci.length) await tx.insert(preventivoRighe).values(voci.map((v) => ({ ...v, preventivoId: p.id })));
+      nota = `Preventivo creato dal modello «${modello.nome}»${saltati.length ? ` · non copiati perché disattivati: ${saltati.join(", ")}` : ""}`;
+      if (saltati.length) avvisoSaltati = ` (${saltati.length} ${saltati.length === 1 ? "articolo disattivato non copiato" : "articoli disattivati non copiati"})`;
+    } else {
+      const voci = MODELLI[dati.modello as keyof typeof MODELLI];
+      if (voci.length) {
+        const trovati = await tx.select().from(articoli).where(and(inArray(articoli.codice, voci.map(([c]) => c)), eq(articoli.attivo, true)));
+        const righe = voci.flatMap(([c, qty]) => {
+          const a = trovati.find((x) => x.codice === c);
+          return a ? [{ preventivoId: p.id, articoloCodice: c, descrizione: a.nome, prezzo: a.prezzo, costo: a.costo, qty }] : [];
+        });
+        if (righe.length) await tx.insert(preventivoRighe).values(righe);
+      }
     }
-    await annota(tx, io, { preventivoId: p.id }, "Preventivo creato");
-    return { messaggio: `Preventivo ${codice} creato`, vai: `/preventivi/${codice}` };
+    await annota(tx, io, { preventivoId: p.id }, nota);
+    return { messaggio: `Preventivo ${codice} creato${avvisoSaltati}`, vai: `/preventivi/${codice}` };
   });
 }
 
@@ -309,5 +324,22 @@ export async function duplicaPreventivo(dati: FormData) {
       vociSaltate ? `${vociSaltate} ${vociSaltate === 1 ? "voce non copiata perché disattivata" : "voci non copiate perché disattivate"}` : "",
     ].filter(Boolean);
     return { messaggio: `Bozza ${codice} creata${note.length ? ` (${note.join(", ")})` : ""}`, vai: `/preventivi/${codice}` };
+  });
+}
+
+/* ---------- Modelli salvati (#70) ---------- */
+
+export async function salvaModello(dati: FormData) {
+  const schema = z.object({ id: idRiga, nome: testo("Nome del modello", 80), descrizione: facoltativo(300) });
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
+    const m = await salvaComeModello(tx, io, { preventivoId: dati.id, nome: dati.nome, descrizione: dati.descrizione });
+    return `Modello «${m.nome}» salvato con ${m.voci} ${m.voci === 1 ? "voce" : "voci"}`;
+  });
+}
+
+export async function eliminaModello(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
+    const nome = await elimina(tx, io, dati.id);
+    return `Modello «${nome}» eliminato`;
   });
 }

@@ -170,6 +170,32 @@ export const preventivoRighe = pgTable(
   ],
 );
 
+// #70: modelli di preventivo salvati dal commerciale. Si salvano solo articolo, quantità e sconto:
+// descrizione e prezzi si prendono dal listino quando il modello viene usato.
+export const modelliPreventivo = pgTable("modelli_preventivo", {
+  id: id(),
+  nome: text("nome").notNull().unique(),
+  descrizione: text("descrizione").notNull().default(""),
+  creatoDa: integer("creato_da").notNull().references(() => staff.id),
+  creatoIl: creatoIl(),
+});
+
+export const modelloRighe = pgTable(
+  "modello_righe",
+  {
+    id: id(),
+    modelloId: integer("modello_id").notNull().references(() => modelliPreventivo.id, { onDelete: "cascade" }),
+    articoloCodice: text("articolo_codice").notNull().references(() => articoli.codice),
+    qty: integer("qty").notNull(),
+    sconto: numeric("sconto", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex().on(t.modelloId, t.articoloCodice),
+    check("modello_righe_qty", sql`${t.qty} >= 1`),
+    check("modello_righe_sconto", sql`${t.sconto} between 0 and 100`),
+  ],
+);
+
 /* ---------- Operativo ---------- */
 
 export const ordini = pgTable(
@@ -435,6 +461,13 @@ export const preventiviRel = relations(preventivi, ({ one, many }) => ({
 }));
 export const preventivoRigheRel = relations(preventivoRighe, ({ one }) => ({
   preventivo: one(preventivi, { fields: [preventivoRighe.preventivoId], references: [preventivi.id] }),
+}));
+export const modelliPreventivoRel = relations(modelliPreventivo, ({ one, many }) => ({
+  autore: one(staff, { fields: [modelliPreventivo.creatoDa], references: [staff.id] }),
+  righe: many(modelloRighe),
+}));
+export const modelloRigheRel = relations(modelloRighe, ({ one }) => ({
+  modello: one(modelliPreventivo, { fields: [modelloRighe.modelloId], references: [modelliPreventivo.id] }),
 }));
 export const ordiniRel = relations(ordini, ({ one, many }) => ({
   cliente: one(clienti, { fields: [ordini.clienteId], references: [clienti.id] }),

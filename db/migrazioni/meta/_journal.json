@@ -50,6 +50,13 @@
       "when": 1797268495013,
       "tag": "0006_scadenze_preventivi",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797355810184,
+      "tag": "0007_modelli_preventivo",
+      "breakpoints": true
     }
   ]
 }
