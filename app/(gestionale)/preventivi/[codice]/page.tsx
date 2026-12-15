@@ -12,7 +12,7 @@ import { SOGLIA_SCONTO, puoVedere, subtotale, totali } from "@/lib/dominio";
 import { euro, giorno, oggi } from "@/lib/formato";
 import { SOLO_CONSULTAZIONE, puoModificarePreventivo, scaduto } from "@/lib/permessi-commerciali";
 import { richiediPersona } from "@/lib/sessione";
-import { accettaPreventivo, aggiungiVoce, assegnaResponsabilePreventivo, confermaPreventivo, decidiPreventivo, duplicaPreventivo, rimuoviVoce, salvaVoce, segnaInviato } from "@/server/commerciale";
+import { accettaPreventivo, aggiungiVoce, assegnaResponsabilePreventivo, confermaPreventivo, decidiPreventivo, duplicaPreventivo, rimuoviVoce, salvaModello, salvaVoce, segnaInviato } from "@/server/commerciale";
 
 export const metadata: Metadata = { title: "Preventivo" };
 
@@ -97,6 +97,26 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
             <label className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, cursor: "pointer" }}>
               <input type="checkbox" name="aggiornaPrezzi" value="1" defaultChecked /> Aggiorna prezzi e costi al listino attuale
             </label>
+          </FinestraModulo>
+        )}
+        {vende && p.righe.length > 0 && (
+          <FinestraModulo
+            titolo={`Salva ${p.codice} come modello`}
+            bottone="Salva come modello"
+            nomeAccessibile={`Salva le voci del preventivo ${p.codice} come modello riutilizzabile`}
+            azione={salvaModello}
+            dati={{ id: p.id }}
+            invia="Salva modello"
+          >
+            <p className="nota">Si salvano articoli, quantità e sconti. Quando userai il modello, prezzi e descrizioni saranno quelli del listino di quel giorno.</p>
+            <Campo etichetta="Nome del modello">
+              <input className="in" name="nome" required maxLength={80} placeholder="Es. PC gaming base" />
+            </Campo>
+            <div style={{ marginTop: 10 }}>
+              <Campo etichetta="Descrizione (facoltativa)">
+                <input className="in" name="descrizione" maxLength={300} placeholder="Per chi è pensato, note…" />
+              </Campo>
+            </div>
           </FinestraModulo>
         )}
         <a className="btn" href={`/stampa/preventivi/${p.codice}`} target="_blank">

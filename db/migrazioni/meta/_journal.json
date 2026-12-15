@@ -78,6 +78,13 @@
       "when": 1797353402028,
       "tag": "0010_permessi_commerciali",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797355810184,
+      "tag": "0011_modelli_preventivo",
+      "breakpoints": true
     }
   ]
 }
