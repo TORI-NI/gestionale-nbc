@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -7,12 +7,15 @@ import { CaricaBolla } from "@/components/bolla";
 import { QuantitaRapida } from "@/components/quantita";
 import { Campo, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { articoli, ddt, movimenti, richiesteAcquisto, staff } from "@/db/schema";
-import { CATEGORIE_MAGAZZINO, RUOLI_ACQUISTO, type Ruolo, passoAcquisto } from "@/lib/dominio";
+import { articoli, ddt, movimenti, ordineRighe, ordini, richiesteAcquisto, staff } from "@/db/schema";
+import { CATEGORIE_MAGAZZINO, CENTRALE, MAGAZZINI, RUOLI_ACQUISTO, type Ruolo, passoAcquisto } from "@/lib/dominio";
 import { euro, giorno, istante } from "@/lib/formato";
+import { statoMagazzino } from "@/lib/magazzini";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { decidiAcquisto, richiediAcquisto, segnaArrivato, segnaOrdinata } from "@/server/acquisti";
+import { giacenzeMagazzini, magazziniOrdini } from "@/server/magazzino";
 import { rettificaGiacenza } from "@/server/operativo";
+import { trasferisciPezzi } from "@/server/trasferimenti";
 import { AttivaArticolo, NuovoArticolo, Scansiona } from "@/components/articolo";
 
 export const metadata: Metadata = { title: "Inventario & DDT" };
@@ -149,6 +152,121 @@ async function Giacenze({ modifica, filtri }: { modifica: boolean; filtri: Filtr
         </tr>
       ))}
     </Tabella>
+    </>
+  );
+}
+
+/* ---------- Magazzini collegati al Centrale (#76) ---------- */
+
+const Trasferisci = ({ articoli: elenco }: { articoli: { codice: string; nome: string }[] }) => (
+  <FinestraModulo titolo="Trasferisci pezzi tra magazzini" bottone="Trasferisci" classe="btn sm pri" azione={trasferisciPezzi} invia="Trasferisci">
+    <p className="nota">Il totale non cambia: i pezzi escono da un magazzino ed entrano nell&apos;altro. Con un ordine, il prelievo per l&apos;assemblaggio avverrà nel magazzino di arrivo.</p>
+    <div className="grid g2">
+      <Campo etichetta="Articolo *">
+        <select className="in" name="codice" required>
+          {elenco.map((a) => (
+            <option key={a.codice} value={a.codice}>
+              {a.nome} · {a.codice}
+            </option>
+          ))}
+        </select>
+      </Campo>
+      <Campo etichetta="Quantità *">
+        <input className="in" type="number" name="qty" min="1" max="9999" required defaultValue={1} />
+      </Campo>
+      <Campo etichetta="Da *">
+        <select className="in" name="da" required defaultValue={CENTRALE}>
+          {MAGAZZINI.map((m) => (
+            <option key={m.codice} value={m.codice}>
+              {m.nome}
+            </option>
+          ))}
+        </select>
+      </Campo>
+      <Campo etichetta="A *">
+        <select className="in" name="a" required defaultValue={MAGAZZINI[1].codice}>
+          {MAGAZZINI.map((m) => (
+            <option key={m.codice} value={m.codice}>
+              {m.nome}
+            </option>
+          ))}
+        </select>
+      </Campo>
+      <Campo etichetta="Per l'ordine" aiuto="Facoltativo, es. OC-410: deve essere ancora da preparare">
+        <input className="in" name="ordine" maxLength={20} />
+      </Campo>
+    </div>
+  </FinestraModulo>
+);
+
+async function Magazzini({ modifica, mag, mancanti }: { modifica: boolean; mag: string; mancanti: boolean }) {
+  const elenco = await db()
+    .select({ codice: articoli.codice, nome: articoli.nome })
+    .from(articoli)
+    .where(and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true)))
+    .orderBy(asc(articoli.tipo), asc(articoli.nome));
+  // pezzi che servono agli ordini ancora da preparare, nel magazzino di ciascun ordine
+  const daPreparare = await db()
+    .select({ ordineId: ordineRighe.ordineId, codice: ordineRighe.articoloCodice, qty: ordineRighe.qty })
+    .from(ordineRighe)
+    .innerJoin(ordini, eq(ordini.id, ordineRighe.ordineId))
+    .where(isNull(ordini.prelevatoIl));
+  const [giacenze, dove] = await Promise.all([giacenzeMagazzini(db(), elenco.map((a) => a.codice)), magazziniOrdini(db(), [...new Set(daPreparare.map((r) => r.ordineId))])]);
+  const servono = (codice: string, m: string) => daPreparare.filter((r) => r.codice === codice && (dove.get(r.ordineId) ?? CENTRALE) === m).reduce((n, r) => n + r.qty, 0);
+  const colonne = MAGAZZINI.filter((m) => !mag || m.codice === mag);
+  const righe = elenco
+    .map((a) => ({ ...a, celle: colonne.map((m) => ({ m, qty: giacenze.get(a.codice)?.get(m.codice) ?? 0, servono: servono(a.codice, m.codice) })) }))
+    .filter((a) => !mancanti || a.celle.some((c) => c.servono > c.qty));
+  return (
+    <>
+      <form method="get" action="/inventario" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", margin: "0 0 14px" }}>
+        <input type="hidden" name="tab" value="magazzini" />
+        <select className="in" name="mag" defaultValue={mag} aria-label="Magazzino" style={{ flex: "0 0 220px" }}>
+          <option value="">Tutti i magazzini</option>
+          {MAGAZZINI.map((m) => (
+            <option key={m.codice} value={m.codice}>
+              {m.nome}
+            </option>
+          ))}
+        </select>
+        <label className="small" style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+          <input type="checkbox" name="mancanti" value="1" defaultChecked={mancanti} /> Solo mancanti
+        </label>
+        <button type="submit" className="btn sm pri">
+          Filtra
+        </button>
+        <span style={{ marginLeft: "auto" }}>{modifica && <Trasferisci articoli={elenco} />}</span>
+      </form>
+      <Tabella colonne={["Articolo", ...colonne.map((m) => (m.collegatoA ? `${m.nome} → ${MAGAZZINI.find((c) => c.codice === m.collegatoA)?.nome}` : m.nome))]}>
+        {righe.length === 0 && (
+          <tr>
+            <td colSpan={colonne.length + 1} className="empty">
+              {mancanti ? "Nessun pezzo mancante." : "Nessun articolo in magazzino."}
+            </td>
+          </tr>
+        )}
+        {righe.map((a) => (
+          <tr key={a.codice}>
+            <td>
+              <Link href={`/inventario/${encodeURIComponent(a.codice)}`}>
+                <b>{a.nome}</b>
+              </Link>
+              <div className="small mut">{a.codice}</div>
+            </td>
+            {a.celle.map(({ m, qty, servono }) => {
+              const s = statoMagazzino(qty, servono);
+              return (
+                <td key={m.codice}>
+                  <Tag colore={s.colore}>
+                    {qty} pz · {s.stato}
+                  </Tag>
+                  {servono > 0 && <div className="small mut">servono {servono} pz agli ordini da preparare</div>}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </Tabella>
     </>
   );
 }
@@ -313,7 +431,7 @@ async function Documenti() {
   );
 }
 
-export default async function Inventario({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; cat?: string; scorta?: string; disattivati?: string }> }) {
+export default async function Inventario({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; cat?: string; scorta?: string; disattivati?: string; mag?: string; mancanti?: string }> }) {
   const io = await richiediPersona("/inventario");
   // l'Amministrazione entra in Inventario per approvare gli acquisti
   const parametri = await searchParams;
@@ -340,6 +458,7 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
         attiva={tab}
         voci={[
           ["giacenze", "Giacenze magazzino"],
+          ["magazzini", "Magazzini"],
           ["movimenti", "Movimenti"],
           ["acquisti", "Richieste di acquisto"],
           ["ddt", "Documenti di Trasporto (DDT)"],
@@ -347,6 +466,8 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
       />
       {tab === "ddt" ? (
         <Documenti />
+      ) : tab === "magazzini" ? (
+        <Magazzini modifica={modifica} mag={MAGAZZINI.some((m) => m.codice === parametri.mag) ? parametri.mag! : ""} mancanti={parametri.mancanti === "1"} />
       ) : tab === "movimenti" ? (
         <Movimenti />
       ) : tab === "acquisti" ? (
