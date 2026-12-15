@@ -22,6 +22,9 @@ const modulo = (campi: Record<string, string | number>) => {
 };
 const articolo = async (codice: string) => (await db.select().from(articoli).where(eq(articoli.codice, codice)))[0];
 const MACBOOK = { codice: "215", nome: "MacBook", tipo: "Computer", costo: 1500, prezzo: 1899, soglia: 1 };
+/** Modifica dalla scheda appena aperta: con la versione dell'articolo letta adesso (#62). */
+const modifica = async (campi: Record<string, string | number>) =>
+  modificaArticolo(modulo({ ...campi, aggiornatoIl: (await articolo("215")).aggiornatoIl.toISOString() }));
 
 beforeEach(async () => {
   db = await creaDbProva();
@@ -44,26 +47,26 @@ describe("categoria Computer (#11)", () => {
 
 describe("modificare un articolo (#22)", () => {
   it("corregge nome, categoria, costo, prezzo e soglia senza toccare codice e giacenza", async () => {
-    expect(await modificaArticolo(modulo(MACBOOK))).toMatchObject({ ok: true, messaggio: "Articolo MacBook aggiornato" });
+    expect(await modifica(MACBOOK)).toMatchObject({ ok: true, messaggio: "Articolo MacBook aggiornato" });
     expect(await articolo("215")).toMatchObject({ codice: "215", nome: "MacBook", tipo: "Computer", costo: 1500, prezzo: 1899, soglia: 1, qty: 3 });
     expect(await db.select().from(movimenti)).toHaveLength(0);
   });
 
   it("non trasforma un articolo di magazzino in un servizio", async () => {
-    expect(await modificaArticolo(modulo({ ...MACBOOK, tipo: "Servizio" }))).toMatchObject({ ok: false });
+    expect(await modifica({ ...MACBOOK, tipo: "Servizio" })).toMatchObject({ ok: false });
     expect((await articolo("215")).tipo).toBe("Componente");
   });
 
   it("rifiuta un codice inesistente e i campi non validi", async () => {
-    expect(await modificaArticolo(modulo({ ...MACBOOK, codice: "NON-ESISTE" }))).toEqual({ ok: false, messaggio: "Articolo non trovato." });
-    expect(await modificaArticolo(modulo({ ...MACBOOK, nome: " " }))).toMatchObject({ ok: false });
-    expect(await modificaArticolo(modulo({ ...MACBOOK, prezzo: -1 }))).toMatchObject({ ok: false });
+    expect(await modifica({ ...MACBOOK, codice: "NON-ESISTE" })).toEqual({ ok: false, messaggio: "Articolo non trovato." });
+    expect(await modifica({ ...MACBOOK, nome: " " })).toMatchObject({ ok: false });
+    expect(await modifica({ ...MACBOOK, prezzo: -1 })).toMatchObject({ ok: false });
     expect((await articolo("215")).nome).toBe("MacBok");
   });
 
   it("solo il magazzino e il CEO possono modificare", async () => {
     ambiente.io = persone.comm;
-    expect(await modificaArticolo(modulo(MACBOOK))).toMatchObject({ ok: false });
+    expect(await modifica(MACBOOK)).toMatchObject({ ok: false });
     expect((await articolo("215")).nome).toBe("MacBok");
   });
 });
@@ -85,7 +88,7 @@ describe("disattivare e riattivare un articolo (#22)", () => {
   });
 
   it("un articolo disattivato non si può aggiungere a un preventivo", async () => {
-    const [c] = await db.insert(clienti).values({ codice: "CL-1", tipo: "Azienda", nome: "Cliente", email: "c@prova.example" }).returning();
+    const [c] = await db.insert(clienti).values({ codice: "CL-1", tipo: "Azienda", nome: "Cliente", email: "c@prova.example", responsabileId: persone.comm.id }).returning();
     const [p] = await db.insert(preventivi).values({ codice: "PV-1", clienteId: c.id, responsabileId: persone.comm.id, titolo: "Prova" }).returning();
     await impostaArticoloAttivo(modulo({ codice: "215", attivo: "false" }));
     ambiente.io = persone.comm;

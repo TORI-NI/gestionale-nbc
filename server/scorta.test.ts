@@ -27,7 +27,7 @@ const avvisiDi = async (chi: keyof typeof persone) => db.select().from(notifiche
 const giacenza = async (codice: string) => (await db.select().from(articoli).where(eq(articoli.codice, codice)))[0].qty;
 
 async function creaOrdine(righe: { codice: string; qty: number }[]) {
-  const [c] = await db.insert(clienti).values({ codice: "CL-1", tipo: "Azienda", nome: "Cliente Prova", email: "c@prova.example" }).returning();
+  const [c] = await db.insert(clienti).values({ codice: "CL-1", tipo: "Azienda", nome: "Cliente Prova", email: "c@prova.example", responsabileId: persone.comm.id }).returning();
   const [o] = await db.insert(ordini).values({ codice: "ORD-001", clienteId: c.id, titolo: "Workstation" }).returning();
   await db.insert(ordineRighe).values(righe.map((r) => ({ ordineId: o.id, articoloCodice: r.codice, descrizione: r.codice, qty: r.qty })));
   return o.id;

@@ -1,11 +1,13 @@
 import "server-only";
-import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { type SQL, and, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
+import type { PgColumn, PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { type Db, type Tx, apriDb } from "@/db";
-import { contatori, logAttivita, notifiche, staff, storico } from "@/db/schema";
+import { contatori, logAttivita, notifiche, salvataggiFermati, staff, storico } from "@/db/schema";
 import { RUOLI, type Ruolo } from "@/lib/dominio";
 import type { Esito } from "@/lib/esito";
+import { istante } from "@/lib/formato";
 import { type Persona, trovaPersona } from "@/lib/sessione";
 
 type Destinatari = { ruoli?: Ruolo[]; persone?: number[]; tutti?: true };
@@ -13,13 +15,14 @@ type Notifica = { a: Destinatari; testo: string; href: string; unaVolta?: boolea
 
 /**
  * Errore previsto: il messaggio viene mostrato così com'è a chi usa l'app.
- * `notifica` parte anche se l'operazione viene annullata (es. ordine bloccato per pezzi mancanti).
+ * `notifica` e `dopo` partono anche se l'operazione viene annullata (es. ordine bloccato per pezzi mancanti).
  */
 export class Avviso extends Error {
   constructor(
     messaggio: string,
     readonly notifica: Notifica[] = [],
     readonly link?: Esito["link"],
+    readonly dopo?: (conn: Db) => Promise<unknown>,
   ) {
     super(messaggio);
   }
@@ -85,6 +88,7 @@ export const esegui = <S extends z.ZodType>(
         for (const n of e.notifica) {
           await avvisa(c.conn, c.io, n.a, n.testo, n.href, { unaVolta: n.unaVolta });
         }
+        await e.dopo?.(c.conn);
       }
       throw e;
     }
@@ -167,4 +171,69 @@ export async function avvisa(tx: Tx | Db, io: Persona, a: Destinatari, testo: st
     );
   const destinatari = attive.filter((p) => p.id !== io.id);
   if (destinatari.length) await tx.insert(notifiche).values(destinatari.map((p) => ({ staffId: p.id, testo, href })));
+}
+
+/* ---------- Salvataggi contemporanei (#62) ---------- */
+
+/** Chi riceve l'avviso quando un salvataggio viene fermato: solo l'amministrazione, non i colleghi coinvolti. */
+export const AMMINISTRATORI: Ruolo[] = ["ceo", "amm"];
+
+export const SCHEDA_CAMBIATA = "Questa scheda è stata modificata nel frattempo. Ricarica la pagina e ripeti la modifica.";
+
+/**
+ * Campi nascosti dei moduli di modifica: `aggiornatoIl` letto all'apertura della scheda e,
+ * solo per l'avviso all'amministratore, i nomi dei campi che la persona ha toccato.
+ */
+export const versioneLetta = {
+  aggiornatoIl: z.iso.datetime({ offset: true, error: "La pagina non è aggiornata: ricaricala e ripeti la modifica." }).transform((v) => new Date(v)),
+  cambiati: facoltativo(1000),
+};
+
+type ConVersione = PgTable & { aggiornatoIl: PgColumn; aggiornatoDaId: PgColumn };
+
+/**
+ * Salva solo se nessun altro ha salvato la scheda dopo che è stata aperta (`aggiornatoIl` ancora uguale):
+ * nessuna sovrascrittura silenziosa. Altrimenti non cambia nulla, chiede di ricaricare e avvisa l'amministrazione.
+ * Un salvataggio alla volta: il secondo aspetta il primo e poi trova la versione cambiata.
+ */
+export async function salvaSeNonCambiato<T extends ConVersione>(
+  tx: Tx,
+  io: Persona,
+  tabella: T,
+  dove: SQL | undefined,
+  letta: { aggiornatoIl: Date; cambiati: string },
+  campi: PgUpdateSetSource<T>,
+  scheda: { nome: string; href: string },
+) {
+  const firma = {
+    // sempre dopo la versione precedente, anche con due salvataggi nello stesso millisecondo
+    aggiornatoIl: sql`greatest(now(), ${tabella.aggiornatoIl} + interval '1 millisecond')`,
+    aggiornatoDaId: io.id,
+  };
+  const salvate = await tx
+    .update(tabella)
+    .set({ ...campi, ...firma } as PgUpdateSetSource<T>)
+    .where(and(dove, eq(tabella.aggiornatoIl, letta.aggiornatoIl)))
+    .returning({ salvata: sql<number>`1` });
+  if (salvate.length) return;
+
+  const [ora] = (await tx
+    .select({ il: tabella.aggiornatoIl, daId: tabella.aggiornatoDaId })
+    .from(tabella as PgTable)
+    .where(dove)) as { il: Date; daId: number | null }[];
+  if (!ora) throw new Avviso("Scheda non trovata: forse è stata eliminata. Ricarica la pagina.");
+  const [primo] = ora.daId ? await tx.select({ nome: staff.nome }).from(staff).where(eq(staff.id, ora.daId)) : [];
+  const testo =
+    `Salvataggio fermato su ${scheda.nome}: ${primo?.nome ?? "un'altra persona"} aveva già salvato (${istante(ora.il)}), ` +
+    `${io.nome} ha provato a salvare dopo (${istante(new Date())})` +
+    (letta.cambiati ? ` cambiando ${letta.cambiati.replaceAll(",", ", ")}.` : ".");
+  // la transazione si annulla: il salvataggio fermato si registra a parte, per la risposta del CEO
+  const registra = async (conn: Db) => {
+    const [f] = await conn
+      .insert(salvataggiFermati)
+      .values({ scheda: scheda.nome, href: scheda.href, primoId: ora.daId, primoIl: ora.il, secondoId: io.id, campi: letta.cambiati })
+      .returning({ id: salvataggiFermati.id });
+    await avvisa(conn, io, { ruoli: AMMINISTRATORI }, testo, `/log#salvataggio-${f.id}`);
+  };
+  throw new Avviso(SCHEDA_CAMBIATA, [], { href: scheda.href, testo: "Ricarica" }, registra);
 }

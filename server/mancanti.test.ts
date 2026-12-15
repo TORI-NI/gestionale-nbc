@@ -47,7 +47,7 @@ beforeEach(async () => {
     { codice: "GPU-4070S", nome: "NVIDIA RTX 4070 Super 12 GB", tipo: "Componente", costo: 520, prezzo: 659, qty: 0, soglia: 2 },
     { codice: "RAM-32-D5", nome: "RAM 32 GB DDR5", tipo: "Componente", costo: 90, prezzo: 129, qty: 11, soglia: 4 },
   ]);
-  const [c] = await db.insert(clienti).values({ codice: "CL-001", tipo: "Azienda", nome: "Studio Demo Rossi", email: "demo@prova.example" }).returning();
+  const [c] = await db.insert(clienti).values({ codice: "CL-001", tipo: "Azienda", nome: "Studio Demo Rossi", email: "demo@prova.example", responsabileId: persone.comm.id }).returning();
   const [o] = await db
     .insert(ordini)
     .values({ codice: "OC-410", clienteId: c.id, titolo: "Workstation grafica", stato: "In assemblaggio", tecnicoId: persone.tec.id, prelevatoIl: new Date() })

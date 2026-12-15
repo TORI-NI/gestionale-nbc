@@ -1,5 +1,5 @@
 {
-  "id": "d2c9aea2-afb6-4ed1-8ce1-223325890c02",
+  "id": "916bc3e1-4767-4f9a-ab89-9ceddf84ceaf",
   "prevId": "d253b321-7a31-4d10-94bc-a2e7fab614e1",
   "version": "7",
   "dialect": "postgresql",
@@ -86,6 +86,64 @@
           "value": "\"articoli\".\"qty\" >= 0"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.blocchi_accesso": {
+      "name": "blocchi_accesso",
+      "schema": "",
+      "columns": {
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tentativi_falliti": {
+          "name": "tentativi_falliti",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "bloccato_fino_a": {
+          "name": "bloccato_fino_a",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bloccato_permanente": {
+          "name": "bloccato_permanente",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "bloccato_il": {
+          "name": "bloccato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sblocco_richiesto_il": {
+          "name": "sblocco_richiesto_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "aggiornato_il": {
+          "name": "aggiornato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.buste_paga": {
@@ -999,197 +1057,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.modelli_preventivo": {
-      "name": "modelli_preventivo",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "modelli_preventivo_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "nome": {
-          "name": "nome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "descrizione": {
-          "name": "descrizione",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "creato_da": {
-          "name": "creato_da",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "creato_il": {
-          "name": "creato_il",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "modelli_preventivo_creato_da_staff_id_fk": {
-          "name": "modelli_preventivo_creato_da_staff_id_fk",
-          "tableFrom": "modelli_preventivo",
-          "tableTo": "staff",
-          "columnsFrom": [
-            "creato_da"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "modelli_preventivo_nome_unique": {
-          "name": "modelli_preventivo_nome_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "nome"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.modello_righe": {
-      "name": "modello_righe",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "modello_righe_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "modello_id": {
-          "name": "modello_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "articolo_codice": {
-          "name": "articolo_codice",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "qty": {
-          "name": "qty",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sconto": {
-          "name": "sconto",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        }
-      },
-      "indexes": {
-        "modello_righe_modello_id_articolo_codice_index": {
-          "name": "modello_righe_modello_id_articolo_codice_index",
-          "columns": [
-            {
-              "expression": "modello_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "articolo_codice",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "modello_righe_modello_id_modelli_preventivo_id_fk": {
-          "name": "modello_righe_modello_id_modelli_preventivo_id_fk",
-          "tableFrom": "modello_righe",
-          "tableTo": "modelli_preventivo",
-          "columnsFrom": [
-            "modello_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "modello_righe_articolo_codice_articoli_codice_fk": {
-          "name": "modello_righe_articolo_codice_articoli_codice_fk",
-          "tableFrom": "modello_righe",
-          "tableTo": "articoli",
-          "columnsFrom": [
-            "articolo_codice"
-          ],
-          "columnsTo": [
-            "codice"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "modello_righe_qty": {
-          "name": "modello_righe_qty",
-          "value": "\"modello_righe\".\"qty\" >= 1"
-        },
-        "modello_righe_sconto": {
-          "name": "modello_righe_sconto",
-          "value": "\"modello_righe\".\"sconto\" between 0 and 100"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.movimenti_magazzino": {
@@ -2252,6 +2119,133 @@
       },
       "isRLSEnabled": false
     },
+    "public.registro_accessi": {
+      "name": "registro_accessi",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "registro_accessi_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "esito": {
+          "name": "esito",
+          "type": "esito_accesso",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nota": {
+          "name": "nota",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "ip": {
+          "name": "ip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "creato_il": {
+          "name": "creato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "registro_accessi_creato_il_id_index": {
+          "name": "registro_accessi_creato_il_id_index",
+          "columns": [
+            {
+              "expression": "creato_il",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "registro_accessi_email_creato_il_index": {
+          "name": "registro_accessi_email_creato_il_index",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "creato_il",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "registro_accessi_staff_id_staff_id_fk": {
+          "name": "registro_accessi_staff_id_staff_id_fk",
+          "tableFrom": "registro_accessi",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.richieste_acquisto": {
       "name": "richieste_acquisto",
       "schema": "",
@@ -2950,6 +2944,21 @@
       "values": [
         "Inviato",
         "Ricevuto"
+      ]
+    },
+    "public.esito_accesso": {
+      "name": "esito_accesso",
+      "schema": "public",
+      "values": [
+        "Accesso",
+        "Uscita",
+        "Sessione scaduta",
+        "Password errata",
+        "Rifiutato: account bloccato",
+        "Blocco temporaneo",
+        "Blocco permanente",
+        "Richiesta sblocco",
+        "Sblocco"
       ]
     },
     "public.fase_trattativa": {

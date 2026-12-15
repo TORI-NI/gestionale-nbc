@@ -8,7 +8,7 @@ type Articolo = typeof articoli.$inferSelect;
 
 /** Correzione dei dati di un articolo: il codice e la giacenza non si cambiano da qui. */
 export const ModificaArticolo = ({ a }: { a: Articolo }) => (
-  <FinestraModulo titolo={`Modifica · ${a.codice}`} bottone="Modifica" nomeAccessibile={`Modifica ${a.nome}`} azione={modificaArticolo} dati={{ codice: a.codice }} invia="Salva modifiche">
+  <FinestraModulo titolo={`Modifica · ${a.codice}`} bottone="Modifica" nomeAccessibile={`Modifica ${a.nome}`} azione={modificaArticolo} dati={{ codice: a.codice, aggiornatoIl: a.aggiornatoIl.toISOString() }} invia="Salva modifiche">
     <p className="nota">Il codice non si cambia perché lo usano preventivi, ordini e movimenti. La giacenza si corregge con i movimenti.</p>
     <div className="grid g2">
       <Campo etichetta="Nome *">

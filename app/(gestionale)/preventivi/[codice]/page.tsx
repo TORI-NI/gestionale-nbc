@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
@@ -7,11 +7,12 @@ import { AnagraficaIncompleta } from "@/components/cliente";
 import { RiquadroScadenza } from "@/components/scadenza";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { articoli, clienti, preventivi, preventivoRighe, storico } from "@/db/schema";
+import { articoli, clienti, preventivi, preventivoRighe, richiesteProroga, staff, storico } from "@/db/schema";
 import { SOGLIA_SCONTO, puoVedere, subtotale, totali } from "@/lib/dominio";
-import { euro } from "@/lib/formato";
+import { euro, giorno, oggi } from "@/lib/formato";
+import { SOLO_CONSULTAZIONE, puoModificarePreventivo, scaduto } from "@/lib/permessi-commerciali";
 import { richiediPersona } from "@/lib/sessione";
-import { accettaPreventivo, aggiungiVoce, confermaPreventivo, decidiPreventivo, duplicaPreventivo, rimuoviVoce, salvaModello, salvaVoce, segnaInviato } from "@/server/commerciale";
+import { accettaPreventivo, aggiungiVoce, assegnaResponsabilePreventivo, confermaPreventivo, decidiPreventivo, duplicaPreventivo, rimuoviVoce, salvaModello, salvaVoce, segnaInviato } from "@/server/commerciale";
 
 export const metadata: Metadata = { title: "Preventivo" };
 
@@ -19,12 +20,19 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
   const io = await richiediPersona("/preventivi");
   const p = await db().query.preventivi.findFirst({
     where: eq(preventivi.codice, (await params).codice),
-    with: { cliente: true, righe: { orderBy: asc(preventivoRighe.id) }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
+    with: { cliente: true, responsabile: { columns: { nome: true } }, righe: { orderBy: asc(preventivoRighe.id) }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
   });
   if (!p) notFound();
 
   const vende = puoVedere(io.ruolo, "/clienti");
-  const modificabile = vende && (p.stato === "Bozza" || p.stato === "Rifiutato");
+  // #61: solo il responsabile o il CEO; gli altri commerciali lo consultano
+  const suo = puoModificarePreventivo(io.ruolo, io.id, p.responsabileId);
+  const modificabile = suo && (p.stato === "Bozza" || p.stato === "Rifiutato");
+  const scadutoOra = p.stato === "Inviato" && scaduto(p.scadenza, oggi());
+  const [[proroga], commerciali] = await Promise.all([
+    db().select().from(richiesteProroga).where(and(eq(richiesteProroga.preventivoId, p.id), eq(richiesteProroga.stato, "In attesa CEO"))),
+    io.ruolo === "ceo" ? db().select({ id: staff.id, nome: staff.nome }).from(staff).where(and(eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"]))) : [],
+  ]);
   const elencoClienti = vende ? await db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).orderBy(asc(clienti.nome)) : [];
   const catalogo = modificabile ? await db().select().from(articoli).where(eq(articoli.attivo, true)).orderBy(asc(articoli.tipo), asc(articoli.nome)) : [];
   const t = totali(p.righe);
@@ -58,12 +66,12 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
             </Pulsante>
           </>
         )}
-        {p.stato === "Approvato" && vende && (
+        {p.stato === "Approvato" && suo && (
           <Pulsante azione={segnaInviato} dati={{ id: p.id }} classe="btn pri" icona="mail">
             Segna inviato via Email
           </Pulsante>
         )}
-        {p.stato === "Inviato" && vende && (
+        {p.stato === "Inviato" && suo && !scadutoOra && (
           <Pulsante azione={accettaPreventivo} dati={{ id: p.id }} classe="btn ok" icona="check">
             Cliente ha accettato → Crea Ordine
           </Pulsante>
@@ -116,7 +124,32 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
         </a>
       </Testata>
       {(modificabile || p.stato === "Approvato") && <AnagraficaIncompleta cliente={p.cliente} perPreventivo />}
-      <RiquadroScadenza p={p} modificabile={vende && p.stato !== "Accettato"} />
+      {io.ruolo === "comm" && !suo && <div className="alert a-amb">{SOLO_CONSULTAZIONE}</div>}
+      {scadutoOra && (
+        <div className="alert a-red" role="status">
+          <span>
+            <b>Preventivo scaduto il {giorno(p.scadenza!)}:</b> non si può registrare l&apos;accettazione. Chiedi al CEO di prorogarlo da «Modifica scadenza».
+          </span>
+        </div>
+      )}
+      {proroga && (
+        <div className="alert a-vio" role="status">
+          <span>
+            <b>Proroga al {giorno(proroga.scadenzaNuova)}</b> in attesa del CEO{proroga.motivo && `. Motivo: ${proroga.motivo}`}
+          </span>
+        </div>
+      )}
+      <div className="small" style={{ marginBottom: 10 }}>
+        Responsabile: <b>{p.responsabile.nome}</b>{" "}
+        {io.ruolo === "ceo" && p.stato !== "Accettato" && (
+          <FinestraModulo titolo={`Responsabile di ${p.codice}`} bottone="Cambia commerciale" classe="btn sm" azione={assegnaResponsabilePreventivo} dati={{ id: p.id }} invia="Conferma">
+            <Campo etichetta="Nuovo responsabile *">
+              <Scelta name="responsabileId" voci={commerciali.map((s) => ({ valore: s.id, testo: s.nome }))} defaultValue={p.responsabileId} />
+            </Campo>
+          </FinestraModulo>
+        )}
+      </div>
+      <RiquadroScadenza p={p} modificabile={suo && p.stato !== "Accettato"} />
 
       {p.stato === "In approvazione CEO" && (
         <div className="alert a-amb">
@@ -157,7 +190,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
                 </td>
                 <td className="n">
                   {modificabile ? (
-                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id }} nome="qty" valore={r.qty} etichetta={`Quantità di ${r.descrizione}`} className="in stretto" type="number" min="1" />
+                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="qty" valore={r.qty} etichetta={`Quantità di ${r.descrizione}`} className="in stretto" type="number" min="1" />
                   ) : (
                     r.qty
                   )}
@@ -165,7 +198,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
                 <td className="n">{euro(r.prezzo)}</td>
                 <td className="n">
                   {modificabile ? (
-                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id }} nome="sconto" valore={r.sconto} etichetta={`Sconto su ${r.descrizione}`} className="in stretto" type="number" min="0" max="50" step="0.5" />
+                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="sconto" valore={r.sconto} etichetta={`Sconto su ${r.descrizione}`} className="in stretto" type="number" min="0" max="50" step="0.5" />
                   ) : (
                     `${r.sconto}%`
                   )}

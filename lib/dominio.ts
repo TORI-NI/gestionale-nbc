@@ -12,6 +12,19 @@ export const NOME_RUOLO: Record<Ruolo, string> = {
 };
 
 export const TIPI_CLIENTE = ["Azienda", "Privato"] as const;
+
+/** Da dove arriva il cliente (#64). «Non indicato» vale solo per i clienti registrati prima di questo campo. */
+export const CANALI_CLIENTE = ["Telefono", "Email", "WhatsApp", "Negozio", "Sito web", "Passaparola", "Altro"] as const;
+export const CANALE_NON_INDICATO = "Non indicato";
+export const TUTTI_CANALI_CLIENTE = [...CANALI_CLIENTE, CANALE_NON_INDICATO] as const;
+
+/** Stato del cliente (#64): si calcola dai dati, non si salva. */
+export const STATI_CLIENTE = ["Da completare", "Attivo", "Disattivato"] as const;
+export type StatoCliente = (typeof STATI_CLIENTE)[number];
+
+/** Richieste al CEO sullo stato del cliente (#64): l'Amministrazione chiede di disattivare, un commerciale di riattivare. */
+export const TIPI_RICHIESTA_CLIENTE = ["Disattivazione", "Riattivazione"] as const;
+export type TipoRichiestaCliente = (typeof TIPI_RICHIESTA_CLIENTE)[number];
 export const TIPI_ARTICOLO = ["Componente", "Periferica", "Software", "Computer", "Servizio"] as const;
 // I servizi non hanno giacenza: non compaiono in inventario. "Computer" = prodotto finito (portatili, desktop, workstation).
 export const CATEGORIE_MAGAZZINO = TIPI_ARTICOLO.filter((t) => t !== "Servizio");
@@ -111,7 +124,7 @@ export const ALIQUOTA_IVA = 0.22;
 
 export const SEZIONI = {
   "/approvazioni": ["ceo"],
-  "/clienti": ["ceo", "comm"],
+  "/clienti": ["ceo", "comm", "amm"],
   "/trattative": ["ceo", "comm"],
   "/preventivi": ["ceo", "comm", "tec"],
   "/calendario": RUOLI,
@@ -174,5 +187,8 @@ const COLORE_STATO: Record<string, Colore> = {
   Approvata: "grn",
   Rifiutata: "red",
   "In attesa pezzo": "amb",
+  "Da completare": "amb",
+  Attivo: "grn",
+  Disattivato: "red",
 };
 export const coloreStato = (stato: string): Colore => COLORE_STATO[stato] ?? "gry";

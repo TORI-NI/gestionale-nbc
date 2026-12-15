@@ -1,11 +1,12 @@
-import { and, count, desc, eq, inArray, isNull, ne, notExists } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
 import Link from "next/link";
 import { AggiornamentoAutomatico } from "@/components/aggiornamento";
 import { BottoneTema, Campanella, MenuLaterale, MenuTelefono, Ricerca, type VoceMenu } from "@/components/barra";
 import type { NomeIcona } from "@/components/icona";
+import { ControlloInattivita } from "@/components/inattivita";
 import { Avatar } from "@/components/ui";
 import { db } from "@/db";
-import { bustePaga, comunicazioni, comunicazioniLetture, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteModifica } from "@/db/schema";
+import { blocchiAccesso, bustePaga, comunicazioni, comunicazioniLetture, modificheFiscali, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteModifica, richiesteProroga } from "@/db/schema";
 import { NOME_RUOLO, type StatoAcquisto, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
@@ -33,11 +34,14 @@ async function conteggi(io: Persona): Promise<Record<string, number>> {
   const n = (q: Promise<{ n: number }[]>) => q.then(([r]) => r.n);
   const perRuolo = {
     ceo: async () => {
-      const [p, m] = await Promise.all([
+      const [p, m, pr, f] = await Promise.all([
         n(conn.select({ n: count() }).from(preventivi).where(eq(preventivi.stato, "In approvazione CEO"))),
         n(conn.select({ n: count() }).from(richiesteModifica).where(eq(richiesteModifica.stato, "In attesa CEO"))),
+        // #61: proroghe delle scadenze e cambi di dati fiscali
+        n(conn.select({ n: count() }).from(richiesteProroga).where(eq(richiesteProroga.stato, "In attesa CEO"))),
+        n(conn.select({ n: count() }).from(modificheFiscali).where(eq(modificheFiscali.stato, "In attesa CEO"))),
       ]);
-      return { "/approvazioni": p + m, "/hr": await permessiInAttesa(), "/inventario": await acquisti(["In attesa"]) };
+      return { "/approvazioni": p + m + pr + f, "/hr": (await permessiInAttesa()) + (await sblocchiRichiesti()), "/inventario": await acquisti(["In attesa"]) };
     },
     comm: async () => ({}),
     mag: async () => ({
@@ -45,9 +49,12 @@ async function conteggi(io: Persona): Promise<Record<string, number>> {
       "/inventario": await acquisti(["Approvata", "Ordinata"]),
     }),
     tec: async () => ({ "/ordini": await n(conn.select({ n: count() }).from(ordini).where(and(eq(ordini.tecnicoId, io.id), ne(ordini.stato, "Pronto / Spedito")))) }),
-    amm: async () => ({ "/hr": await permessiInAttesa(), "/inventario": await acquisti(["In attesa"]) }),
+    amm: async () => ({ "/hr": (await permessiInAttesa()) + (await sblocchiRichiesti()), "/inventario": await acquisti(["In attesa"]) }),
   } satisfies Record<Persona["ruolo"], () => Promise<Record<string, number>>>;
   const permessiInAttesa = () => n(conn.select({ n: count() }).from(permessi).where(eq(permessi.stato, "In attesa")));
+  // account bloccati che hanno chiesto lo sblocco (#63)
+  const sblocchiRichiesti = () =>
+    n(conn.select({ n: count() }).from(blocchiAccesso).where(and(eq(blocchiAccesso.bloccatoPermanente, true), isNotNull(blocchiAccesso.sbloccoRichiestoIl))));
   // richieste di acquisto che aspettano qualcosa da questo ruolo
   const acquisti = (stati: StatoAcquisto[]) => n(conn.select({ n: count() }).from(richiesteAcquisto).where(inArray(richiesteAcquisto.stato, stati)));
 
@@ -119,6 +126,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
       </div>
       <MenuTelefono voci={voci} />
       <AggiornamentoAutomatico />
+      <ControlloInattivita />
     </>
   );
 }

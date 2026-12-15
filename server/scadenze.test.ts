@@ -32,7 +32,7 @@ beforeEach(async () => {
   comm = await aggiungiPersona(db, "M. Bianchi", "comm");
   tec = await aggiungiPersona(db, "L. Marini", "tec");
   ambiente.io = comm;
-  const [c] = await db.insert(clienti).values({ codice: "CL-00001", tipo: "Azienda", nome: "Prova Srl", email: "p@esempio.it" }).returning();
+  const [c] = await db.insert(clienti).values({ codice: "CL-00001", tipo: "Azienda", nome: "Prova Srl", email: "p@esempio.it", responsabileId: comm.id }).returning();
   await creaPreventivo(modulo({ clienteId: c.id, modello: "vuoto", titolo: "Prova" }));
 }, 60_000);
 
@@ -43,14 +43,15 @@ describe("scadenza del preventivo (#37)", () => {
 
   it("scadenza, promemoria, priorità e nota si modificano", async () => {
     const p = await ilPreventivo();
-    const r = await salvaScadenza(modulo({ id: p.id, scadenza: "2026-12-20", promemoriaGiorni: 5, priorita: "Alta", notaScadenza: "Richiamare il titolare" }));
+    const r = await salvaScadenza(modulo({ id: p.id, scadenza: "2026-12-20", promemoriaGiorni: 5, priorita: "Alta", notaScadenza: "Richiamare il titolare", aggiornatoIl: p.aggiornatoIl.toISOString() }));
     expect(r).toMatchObject({ ok: true, messaggio: `Scadenza di ${p.codice} aggiornata` });
     expect(await ilPreventivo()).toMatchObject({ scadenza: "2026-12-20", promemoriaGiorni: 5, priorita: "Alta", notaScadenza: "Richiamare il titolare" });
   });
 
   it("chi non lavora sui preventivi non può cambiare la scadenza", async () => {
     ambiente.io = tec;
-    expect(await salvaScadenza(modulo({ id: (await ilPreventivo()).id, scadenza: "2026-12-20", promemoriaGiorni: 3, priorita: "Alta", notaScadenza: "" }))).toMatchObject({ ok: false });
+    const p = await ilPreventivo();
+    expect(await salvaScadenza(modulo({ id: p.id, scadenza: "2026-12-20", promemoriaGiorni: 3, priorita: "Alta", notaScadenza: "", aggiornatoIl: p.aggiornatoIl.toISOString() }))).toMatchObject({ ok: false });
     expect((await ilPreventivo()).priorita).toBe("Media");
   });
 });
@@ -88,7 +89,9 @@ describe("alert automatici (#37)", () => {
     ambiente.oggi = "2026-12-30";
     await controllaScadenze(comm);
     const p = await ilPreventivo();
-    await salvaScadenza(modulo({ id: p.id, scadenza: "2027-01-31", promemoriaGiorni: 3, priorita: "Media", notaScadenza: "" }));
+    // #61: il preventivo è scaduto, quindi la nuova data la decide il CEO
+    ambiente.io = await aggiungiPersona(db, "N. Bartoli", "ceo");
+    await salvaScadenza(modulo({ id: p.id, scadenza: "2027-01-31", promemoriaGiorni: 3, priorita: "Media", notaScadenza: "", aggiornatoIl: p.aggiornatoIl.toISOString() }));
     expect((await ilPreventivo()).avvisoScadenza).toBe("");
   });
 });

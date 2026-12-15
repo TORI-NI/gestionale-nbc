@@ -28,17 +28,30 @@ import {
   TIPI_ARTICOLO,
   TIPI_CLIENTE,
   TIPI_EVENTO,
+  TIPI_RICHIESTA_CLIENTE,
+  TUTTI_CANALI_CLIENTE,
 } from "../lib/dominio";
+import { ESITI_ACCESSO } from "../lib/accessi";
 import { PRIORITA_ALERT } from "../lib/scadenze";
 
 const id = () => integer("id").primaryKey().generatedAlwaysAsIdentity();
 const euro = (nome: string) => numeric(nome, { precision: 12, scale: 2, mode: "number" });
 const istante = (nome: string) => timestamp(nome, { withTimezone: true });
 const creatoIl = () => istante("creato_il").notNull().defaultNow();
+/**
+ * #62: ultimo salvataggio della scheda, per fermare chi salva sopra una versione vecchia (server/esegui.ts).
+ * Al millisecondo: il valore va e torna dal browser in un campo nascosto e deve restare identico.
+ */
+const ultimaModifica = () => ({
+  aggiornatoIl: timestamp("aggiornato_il", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  aggiornatoDaId: integer("aggiornato_da_id").references(() => staff.id),
+});
 
 export const ruolo = pgEnum("ruolo", RUOLI);
 export const tipoArticolo = pgEnum("tipo_articolo", TIPI_ARTICOLO);
 export const tipoCliente = pgEnum("tipo_cliente", TIPI_CLIENTE);
+export const canaleCliente = pgEnum("canale_cliente", TUTTI_CANALI_CLIENTE);
+export const tipoRichiestaCliente = pgEnum("tipo_richiesta_cliente", TIPI_RICHIESTA_CLIENTE);
 export const faseTrattativa = pgEnum("fase_trattativa", FASI.map((f) => f.id) as [string, ...string[]]);
 export const statoPreventivo = pgEnum("stato_preventivo", STATI_PREVENTIVO);
 export const statoOrdine = pgEnum("stato_ordine", STATI_ORDINE);
@@ -49,6 +62,7 @@ export const tipoEvento = pgEnum("tipo_evento", TIPI_EVENTO);
 export const prioritaAlert = pgEnum("priorita_alert", PRIORITA_ALERT);
 export const corriere = pgEnum("corriere", CORRIERI);
 export const direzione = pgEnum("direzione", DIREZIONI_COMMERCIALISTA);
+export const esitoAccesso = pgEnum("esito_accesso", ESITI_ACCESSO);
 
 /* ---------- Persone ---------- */
 
@@ -65,8 +79,39 @@ export const staff = pgTable("staff", {
   contratto: text("contratto").notNull().default(""),
   assuntoIl: date("assunto_il").notNull(),
   ferieResidue: integer("ferie_residue").notNull().default(0),
+  // #62: persona dell'Amministrazione a cui il CEO delega la risposta ai salvataggi fermati
+  delegaSalvataggi: boolean("delega_salvataggi").notNull().default(false),
   attivo: boolean("attivo").notNull().default(true),
 });
+
+/* ---------- Accessi (#63) ---------- */
+
+// Tentativi e blocchi per email, anche di indirizzi che non sono nel personale: così il messaggio
+// di blocco compare per qualunque email e non rivela quali account esistono.
+export const blocchiAccesso = pgTable("blocchi_accesso", {
+  email: text("email").primaryKey(),
+  tentativiFalliti: integer("tentativi_falliti").notNull().default(0),
+  bloccatoFinoA: istante("bloccato_fino_a"),
+  bloccatoPermanente: boolean("bloccato_permanente").notNull().default(false),
+  bloccatoIl: istante("bloccato_il"), // quando è scattato il blocco permanente
+  sbloccoRichiestoIl: istante("sblocco_richiesto_il"),
+  aggiornatoIl: istante("aggiornato_il").notNull().defaultNow(),
+});
+
+// Registro accessi: entrate, uscite, errori, blocchi, richieste e sblocchi. Mai le password.
+export const registroAccessi = pgTable(
+  "registro_accessi",
+  {
+    id: id(),
+    email: text("email").notNull(),
+    staffId: integer("staff_id").references(() => staff.id),
+    esito: esitoAccesso("esito").notNull(),
+    nota: text("nota").notNull().default(""),
+    ip: text("ip").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  (t) => [index().on(t.creatoIl, t.id), index().on(t.email, t.creatoIl)],
+);
 
 /* ---------- Commerciale ---------- */
 
@@ -84,12 +129,59 @@ export const clienti = pgTable(
     telefono: text("telefono").notNull().default(""),
     email: text("email").notNull(),
     indirizzo: text("indirizzo").notNull().default(""),
+    // #64: da dove arriva il cliente; i clienti già presenti restano «Non indicato»
+    canale: canaleCliente("canale").notNull().default("Non indicato"),
+    // #61: commerciale di riferimento: cura anagrafica e recapiti
+    responsabileId: integer("responsabile_id").notNull().references(() => staff.id),
+    // #64: disattivazione logica (RF17), il cliente non si cancella mai
+    disattivatoIl: istante("disattivato_il"),
+    disattivatoDaId: integer("disattivato_da_id").references(() => staff.id),
+    motivoDisattivazione: text("motivo_disattivazione").notNull().default(""),
     creatoIl: creatoIl(),
+    ...ultimaModifica(),
   },
   (t) => [
     uniqueIndex("clienti_piva_unica").on(t.piva).where(sql`${t.piva} <> ''`),
     uniqueIndex("clienti_codice_fiscale_unico").on(t.codiceFiscale).where(sql`${t.codiceFiscale} <> ''`),
   ],
+);
+
+/** #64: l'Amministrazione chiede di disattivare un cliente, un commerciale di riattivarlo; decide il CEO. */
+export const richiesteCliente = pgTable(
+  "richieste_cliente",
+  {
+    id: id(),
+    clienteId: integer("cliente_id").notNull().references(() => clienti.id),
+    tipo: tipoRichiestaCliente("tipo").notNull(),
+    richiedenteId: integer("richiedente_id").notNull().references(() => staff.id),
+    motivo: text("motivo").notNull(),
+    stato: statoModifica("stato").notNull().default("In attesa CEO"),
+    decisoDaId: integer("deciso_da_id").references(() => staff.id),
+    decisoIl: istante("deciso_il"),
+    commento: text("commento").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  // una sola richiesta in attesa per cliente
+  (t) => [uniqueIndex("richieste_cliente_una_aperta").on(t.clienteId).where(sql`${t.stato} = 'In attesa CEO'`)],
+);
+
+/** #61: cambio di partita IVA o codice fiscale di un cliente con ordini, in attesa del CEO. */
+export const modificheFiscali = pgTable(
+  "modifiche_fiscali",
+  {
+    id: id(),
+    clienteId: integer("cliente_id").notNull().references(() => clienti.id),
+    campo: text("campo").notNull(), // "piva" o "codiceFiscale"
+    prima: text("prima").notNull(),
+    nuovo: text("nuovo").notNull(),
+    richiedenteId: integer("richiedente_id").notNull().references(() => staff.id),
+    stato: statoModifica("stato").notNull().default("In attesa CEO"),
+    decisoDaId: integer("deciso_da_id").references(() => staff.id),
+    decisoIl: istante("deciso_il"),
+    commento: text("commento").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  (t) => [uniqueIndex("modifiche_fiscali_una_aperta").on(t.clienteId, t.campo).where(sql`${t.stato} = 'In attesa CEO'`)],
 );
 
 export const trattative = pgTable(
@@ -104,6 +196,7 @@ export const trattative = pgTable(
     prossimaAzione: text("prossima_azione").notNull().default(""),
     entro: date("entro"),
     creatoIl: creatoIl(),
+    ...ultimaModifica(),
   },
   (t) => [index().on(t.clienteId)],
 );
@@ -122,6 +215,7 @@ export const articoli = pgTable(
     attivo: boolean("attivo").notNull().default(true),
     // codice a barre del produttore (EAN-8/13); facoltativo, ma mai uguale tra due articoli
     ean: text("ean").unique(),
+    ...ultimaModifica(),
   },
   (t) => [check("articoli_qty_non_negativa", sql`${t.qty} >= 0`)],
 );
@@ -145,6 +239,7 @@ export const preventivi = pgTable(
     // ultimo stato dell'alert già notificato al responsabile: evita di avvisare due volte
     avvisoScadenza: text("avviso_scadenza").notNull().default(""),
     creatoIl: creatoIl(),
+    ...ultimaModifica(),
   },
   (t) => [index().on(t.clienteId), index().on(t.stato), check("preventivi_promemoria", sql`${t.promemoriaGiorni} between 0 and 60`)],
 );
@@ -162,6 +257,7 @@ export const preventivoRighe = pgTable(
     costo: euro("costo").notNull(),
     qty: integer("qty").notNull(),
     sconto: numeric("sconto", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
+    ...ultimaModifica(),
   },
   (t) => [
     uniqueIndex().on(t.preventivoId, t.articoloCodice),
@@ -170,8 +266,7 @@ export const preventivoRighe = pgTable(
   ],
 );
 
-// #70: modelli di preventivo salvati dal commerciale. Si salvano solo articolo, quantità e sconto:
-// descrizione e prezzi si prendono dal listino quando il modello viene usato.
+// #70: i modelli conservano articolo, quantità e sconto; prezzo e descrizione arrivano dal listino corrente.
 export const modelliPreventivo = pgTable("modelli_preventivo", {
   id: id(),
   nome: text("nome").notNull().unique(),
@@ -196,6 +291,25 @@ export const modelloRighe = pgTable(
   ],
 );
 
+/** #61: nuova scadenza oltre i 30 giorni o di un preventivo scaduto, in attesa del CEO. */
+export const richiesteProroga = pgTable(
+  "richieste_proroga",
+  {
+    id: id(),
+    preventivoId: integer("preventivo_id").notNull().references(() => preventivi.id),
+    scadenzaPrima: date("scadenza_prima"),
+    scadenzaNuova: date("scadenza_nuova").notNull(),
+    motivo: text("motivo").notNull().default(""),
+    richiedenteId: integer("richiedente_id").notNull().references(() => staff.id),
+    stato: statoModifica("stato").notNull().default("In attesa CEO"),
+    decisoDaId: integer("deciso_da_id").references(() => staff.id),
+    decisoIl: istante("deciso_il"),
+    commento: text("commento").notNull().default(""),
+    creatoIl: creatoIl(),
+  },
+  (t) => [uniqueIndex("richieste_proroga_una_aperta").on(t.preventivoId).where(sql`${t.stato} = 'In attesa CEO'`)],
+);
+
 /* ---------- Operativo ---------- */
 
 export const ordini = pgTable(
@@ -215,6 +329,7 @@ export const ordini = pgTable(
     // valorizzato quando i pezzi sono stati scaricati dal magazzino
     prelevatoIl: istante("prelevato_il"),
     creatoIl: creatoIl(),
+    ...ultimaModifica(),
   },
   (t) => [index().on(t.clienteId), index().on(t.tecnicoId), index().on(t.stato)],
 );
@@ -237,6 +352,7 @@ export const ordineRighe = pgTable(
     mancanteNota: text("mancante_nota").notNull().default(""),
     // data indicata dal magazzino
     arrivoPrevisto: date("arrivo_previsto"),
+    ...ultimaModifica(),
   },
   (t) => [index().on(t.ordineId), check("ordine_righe_mancante_qty_positiva", sql`${t.mancanteQty} is null or ${t.mancanteQty} > 0`)],
 );
@@ -447,8 +563,47 @@ export const logAttivita = pgTable(
   (t) => [index().on(t.creatoIl, t.id), index().on(t.staffId, t.creatoIl)],
 );
 
+/* ---------- Salvataggi fermati (#62) ---------- */
+
+// Un salvataggio fermato perché un'altra persona aveva già salvato la scheda.
+// Il CEO (o chi ha la sua delega) risponde ai due colleghi e lo segna come gestito.
+export const salvataggiFermati = pgTable(
+  "salvataggi_fermati",
+  {
+    id: id(),
+    scheda: text("scheda").notNull(),
+    href: text("href").notNull(),
+    primoId: integer("primo_id").references(() => staff.id),
+    primoIl: istante("primo_il").notNull(),
+    secondoId: integer("secondo_id").notNull().references(() => staff.id),
+    campi: text("campi").notNull().default(""),
+    creatoIl: creatoIl(),
+    risposta: text("risposta").notNull().default(""),
+    gestitoIl: istante("gestito_il"),
+    gestitoDaId: integer("gestito_da_id").references(() => staff.id),
+  },
+  (t) => [index().on(t.creatoIl)],
+);
+
 /* ---------- Relazioni per db.query ---------- */
 
+export const clientiRel = relations(clienti, ({ one }) => ({
+  disattivatoDa: one(staff, { fields: [clienti.disattivatoDaId], references: [staff.id] }),
+  responsabile: one(staff, { fields: [clienti.responsabileId], references: [staff.id] }),
+}));
+export const modificheFiscaliRel = relations(modificheFiscali, ({ one }) => ({
+  cliente: one(clienti, { fields: [modificheFiscali.clienteId], references: [clienti.id] }),
+  richiedente: one(staff, { fields: [modificheFiscali.richiedenteId], references: [staff.id] }),
+}));
+export const richiesteProrogaRel = relations(richiesteProroga, ({ one }) => ({
+  preventivo: one(preventivi, { fields: [richiesteProroga.preventivoId], references: [preventivi.id] }),
+  richiedente: one(staff, { fields: [richiesteProroga.richiedenteId], references: [staff.id] }),
+}));
+export const richiesteClienteRel = relations(richiesteCliente, ({ one }) => ({
+  cliente: one(clienti, { fields: [richiesteCliente.clienteId], references: [clienti.id] }),
+  richiedente: one(staff, { fields: [richiesteCliente.richiedenteId], references: [staff.id] }),
+  decisoDa: one(staff, { fields: [richiesteCliente.decisoDaId], references: [staff.id] }),
+}));
 export const trattativeRel = relations(trattative, ({ one }) => ({
   cliente: one(clienti, { fields: [trattative.clienteId], references: [clienti.id] }),
   responsabile: one(staff, { fields: [trattative.responsabileId], references: [staff.id] }),
@@ -518,4 +673,7 @@ export const comunicazioniLettureRel = relations(comunicazioniLetture, ({ one })
 export const storicoRel = relations(storico, ({ one }) => ({
   preventivo: one(preventivi, { fields: [storico.preventivoId], references: [preventivi.id] }),
   ordine: one(ordini, { fields: [storico.ordineId], references: [ordini.id] }),
+}));
+export const registroAccessiRel = relations(registroAccessi, ({ one }) => ({
+  persona: one(staff, { fields: [registroAccessi.staffId], references: [staff.id] }),
 }));

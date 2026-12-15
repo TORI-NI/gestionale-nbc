@@ -244,7 +244,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
                           ))}
                       {usi.length > 3 && <div className="mut">e altri {usi.length - 3} ordini</div>}
                     </td>
-                    <td>{lavora ? <CampoAuto azione={salvaSeriali} dati={{ id: o.id, rigaId: r.id }} nome="seriali" valore={r.seriali} etichetta={`Seriali di ${r.descrizione}`} className="in basso" placeholder="Scansiona S/N..." /> : r.seriali || "—"}</td>
+                    <td>{lavora ? <CampoAuto azione={salvaSeriali} dati={{ id: o.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="seriali" valore={r.seriali} etichetta={`Seriali di ${r.descrizione}`} className="in basso" placeholder="Scansiona S/N..." /> : r.seriali || "—"}</td>
                     <td>
                       {r.mancanteIl ? (
                         <>
@@ -313,7 +313,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
           <div className="card">
             <h2>Note di lavorazione</h2>
             {lavora ? (
-              <Modulo azione={salvaNoteTecniche} dati={{ id: o.id }}>
+              <Modulo key={o.aggiornatoIl.toISOString()} azione={salvaNoteTecniche} dati={{ id: o.id, aggiornatoIl: o.aggiornatoIl.toISOString() }}>
                 <textarea className="in" name="note" aria-label="Note di lavorazione" defaultValue={o.noteTecniche} placeholder="Appunti tecnici, stress test, configurazione BIOS..." />
                 <button type="submit" className="btn sm pri" style={{ marginTop: 8 }}>
                   Salva note

@@ -12,10 +12,10 @@ vi.mock("@/db", () => ({ apriDb: () => ambiente.db, db: () => ambiente.db }));
 vi.mock("@/lib/sessione", () => ({ trovaPersona: async () => ambiente.io }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const { creaCliente, salvaCliente } = await import("./commerciale");
+const { creaCliente, salvaDatiFiscali } = await import("./commerciale");
 
 let db: DbProva;
-let persone: Record<"comm" | "comm2" | "tec", Persona>;
+let persone: Record<"comm" | "comm2" | "tec" | "amm", Persona>;
 
 const modulo = (campi: Record<string, string | number>) => {
   const fd = new FormData();
@@ -28,7 +28,7 @@ const come = (chi: keyof typeof persone) => {
 const PIVA = "01234567897";
 const CF = "RSSMRA80A01H501U";
 // #39: oltre ai dati fiscali servono telefono, indirizzo e (per le aziende) SDI o PEC
-const contatti = { telefono: "055 123456", indirizzo: "Via Roma 1, Firenze" };
+const contatti = { telefono: "055 123456", indirizzo: "Via Roma 1, Firenze", canale: "Telefono" };
 const azienda = { tipo: "Azienda", nome: "Prova Srl", email: "prova@esempio.it", piva: PIVA, sdi: "M5UXCR1", ...contatti };
 const privato = { tipo: "Privato", nome: "Mario Rossi", email: "mario@esempio.it", codiceFiscale: CF, ...contatti };
 const tutti = () => db.select().from(clienti).orderBy(clienti.id);
@@ -40,6 +40,7 @@ beforeEach(async () => {
     comm: await aggiungiPersona(db, "M. Bianchi", "comm"),
     comm2: await aggiungiPersona(db, "S. Verdi", "comm"),
     tec: await aggiungiPersona(db, "L. Marini", "tec"),
+    amm: await aggiungiPersona(db, "A. Conti", "amm"),
   };
   come("comm");
 }, 60_000);
@@ -110,7 +111,8 @@ describe("anagrafica clienti senza doppioni (#47)", () => {
     await creaCliente(modulo(azienda));
     await creaCliente(modulo({ ...azienda, nome: "Seconda Srl", piva: "09876543217" }));
     const [, seconda] = await tutti();
-    const r = await salvaCliente(modulo({ ...azienda, id: seconda.id, nome: seconda.nome, email: seconda.email, piva: PIVA }));
+    come("amm");
+    const r = await salvaDatiFiscali(modulo({ id: seconda.id, piva: PIVA, sdi: seconda.sdi, aggiornatoIl: seconda.aggiornatoIl.toISOString() }));
     expect(r.ok).toBe(false);
     expect(r.messaggio).toContain("Prova Srl (CL-00001)");
     expect((await db.select().from(clienti).where(eq(clienti.id, seconda.id)))[0].piva).not.toBe(PIVA);
@@ -119,7 +121,8 @@ describe("anagrafica clienti senza doppioni (#47)", () => {
   it("modifica: risalvare un cliente con i suoi stessi dati fiscali non è un doppione", async () => {
     await creaCliente(modulo(azienda));
     const [c] = await tutti();
-    const r = await salvaCliente(modulo({ ...azienda, id: c.id, nome: c.nome, email: c.email, piva: c.piva, telefono: "000 0000000" }));
+    come("amm");
+    const r = await salvaDatiFiscali(modulo({ id: c.id, piva: c.piva, sdi: "KRRH6B9", aggiornatoIl: c.aggiornatoIl.toISOString() }));
     expect(r).toMatchObject({ ok: true, messaggio: "Anagrafica salvata" });
   });
 
@@ -133,8 +136,8 @@ describe("anagrafica clienti senza doppioni (#47)", () => {
   });
 
   it("il database stesso rifiuta due clienti con la stessa partita IVA", async () => {
-    await db.insert(clienti).values({ codice: "CL-A", tipo: "Azienda", nome: "A", email: "a@esempio.it", piva: PIVA });
-    await expect(db.insert(clienti).values({ codice: "CL-B", tipo: "Azienda", nome: "B", email: "b@esempio.it", piva: PIVA })).rejects.toThrow();
+    await db.insert(clienti).values({ codice: "CL-A", tipo: "Azienda", nome: "A", email: "a@esempio.it", piva: PIVA, responsabileId: persone.comm.id });
+    await expect(db.insert(clienti).values({ codice: "CL-B", tipo: "Azienda", nome: "B", email: "b@esempio.it", piva: PIVA, responsabileId: persone.comm.id })).rejects.toThrow();
   });
 
   it("il tecnico non può creare clienti", async () => {
