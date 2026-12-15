@@ -1,5 +1,5 @@
 {
-  "id": "77b798a4-ab1f-44bd-b76f-c4e4465e2247",
+  "id": "2b174d7d-55f6-474e-b911-daf049713e06",
   "prevId": "2b6e8b34-c280-46de-a1cd-c8e597a35968",
   "version": "7",
   "dialect": "postgresql",
@@ -2875,6 +2875,155 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.salvataggi_fermati": {
+      "name": "salvataggi_fermati",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "salvataggi_fermati_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "scheda": {
+          "name": "scheda",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "href": {
+          "name": "href",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "primo_id": {
+          "name": "primo_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "primo_il": {
+          "name": "primo_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "secondo_id": {
+          "name": "secondo_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "campi": {
+          "name": "campi",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "creato_il": {
+          "name": "creato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "risposta": {
+          "name": "risposta",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "gestito_il": {
+          "name": "gestito_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gestito_da_id": {
+          "name": "gestito_da_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "salvataggi_fermati_creato_il_index": {
+          "name": "salvataggi_fermati_creato_il_index",
+          "columns": [
+            {
+              "expression": "creato_il",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "salvataggi_fermati_primo_id_staff_id_fk": {
+          "name": "salvataggi_fermati_primo_id_staff_id_fk",
+          "tableFrom": "salvataggi_fermati",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "primo_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "salvataggi_fermati_secondo_id_staff_id_fk": {
+          "name": "salvataggi_fermati_secondo_id_staff_id_fk",
+          "tableFrom": "salvataggi_fermati",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "secondo_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "salvataggi_fermati_gestito_da_id_staff_id_fk": {
+          "name": "salvataggi_fermati_gestito_da_id_staff_id_fk",
+          "tableFrom": "salvataggi_fermati",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "gestito_da_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.staff": {
       "name": "staff",
       "schema": "",
@@ -2953,6 +3102,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "delega_salvataggi": {
+          "name": "delega_salvataggi",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "attivo": {
           "name": "attivo",

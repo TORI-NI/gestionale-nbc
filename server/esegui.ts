@@ -4,7 +4,7 @@ import type { PgColumn, PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { type Db, type Tx, apriDb } from "@/db";
-import { contatori, logAttivita, notifiche, staff, storico } from "@/db/schema";
+import { contatori, logAttivita, notifiche, salvataggiFermati, staff, storico } from "@/db/schema";
 import { RUOLI, type Ruolo } from "@/lib/dominio";
 import type { Esito } from "@/lib/esito";
 import { istante } from "@/lib/formato";
@@ -15,13 +15,14 @@ type Notifica = { a: Destinatari; testo: string; href: string; unaVolta?: boolea
 
 /**
  * Errore previsto: il messaggio viene mostrato così com'è a chi usa l'app.
- * `notifica` parte anche se l'operazione viene annullata (es. ordine bloccato per pezzi mancanti).
+ * `notifica` e `dopo` partono anche se l'operazione viene annullata (es. ordine bloccato per pezzi mancanti).
  */
 export class Avviso extends Error {
   constructor(
     messaggio: string,
     readonly notifica: Notifica[] = [],
     readonly link?: Esito["link"],
+    readonly dopo?: (conn: Db) => Promise<unknown>,
   ) {
     super(messaggio);
   }
@@ -87,6 +88,7 @@ export const esegui = <S extends z.ZodType>(
         for (const n of e.notifica) {
           await avvisa(c.conn, c.io, n.a, n.testo, n.href, { unaVolta: n.unaVolta });
         }
+        await e.dopo?.(c.conn);
       }
       throw e;
     }
@@ -225,5 +227,13 @@ export async function salvaSeNonCambiato<T extends ConVersione>(
     `Salvataggio fermato su ${scheda.nome}: ${primo?.nome ?? "un'altra persona"} aveva già salvato (${istante(ora.il)}), ` +
     `${io.nome} ha provato a salvare dopo (${istante(new Date())})` +
     (letta.cambiati ? ` cambiando ${letta.cambiati.replaceAll(",", ", ")}.` : ".");
-  throw new Avviso(SCHEDA_CAMBIATA, [{ a: { ruoli: AMMINISTRATORI }, testo, href: scheda.href }], { href: scheda.href, testo: "Ricarica" });
+  // la transazione si annulla: il salvataggio fermato si registra a parte, per la risposta del CEO
+  const registra = async (conn: Db) => {
+    const [f] = await conn
+      .insert(salvataggiFermati)
+      .values({ scheda: scheda.nome, href: scheda.href, primoId: ora.daId, primoIl: ora.il, secondoId: io.id, campi: letta.cambiati })
+      .returning({ id: salvataggiFermati.id });
+    await avvisa(conn, io, { ruoli: AMMINISTRATORI }, testo, `/log#salvataggio-${f.id}`);
+  };
+  throw new Avviso(SCHEDA_CAMBIATA, [], { href: scheda.href, testo: "Ricarica" }, registra);
 }

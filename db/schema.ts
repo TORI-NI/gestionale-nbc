@@ -73,6 +73,8 @@ export const staff = pgTable("staff", {
   contratto: text("contratto").notNull().default(""),
   assuntoIl: date("assunto_il").notNull(),
   ferieResidue: integer("ferie_residue").notNull().default(0),
+  // #62: persona dell'Amministrazione a cui il CEO delega la risposta ai salvataggi fermati
+  delegaSalvataggi: boolean("delega_salvataggi").notNull().default(false),
   attivo: boolean("attivo").notNull().default(true),
 });
 
@@ -434,6 +436,28 @@ export const logAttivita = pgTable(
     creatoIl: creatoIl(),
   },
   (t) => [index().on(t.creatoIl, t.id), index().on(t.staffId, t.creatoIl)],
+);
+
+/* ---------- Salvataggi fermati (#62) ---------- */
+
+// Un salvataggio fermato perché un'altra persona aveva già salvato la scheda.
+// Il CEO (o chi ha la sua delega) risponde ai due colleghi e lo segna come gestito.
+export const salvataggiFermati = pgTable(
+  "salvataggi_fermati",
+  {
+    id: id(),
+    scheda: text("scheda").notNull(),
+    href: text("href").notNull(),
+    primoId: integer("primo_id").references(() => staff.id),
+    primoIl: istante("primo_il").notNull(),
+    secondoId: integer("secondo_id").notNull().references(() => staff.id),
+    campi: text("campi").notNull().default(""),
+    creatoIl: creatoIl(),
+    risposta: text("risposta").notNull().default(""),
+    gestitoIl: istante("gestito_il"),
+    gestitoDaId: integer("gestito_da_id").references(() => staff.id),
+  },
+  (t) => [index().on(t.creatoIl)],
 );
 
 /* ---------- Relazioni per db.query ---------- */
