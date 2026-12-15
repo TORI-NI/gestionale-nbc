@@ -88,7 +88,7 @@ describe("disattivare e riattivare un articolo (#22)", () => {
   });
 
   it("un articolo disattivato non si può aggiungere a un preventivo", async () => {
-    const [c] = await db.insert(clienti).values({ codice: "CL-1", tipo: "Azienda", nome: "Cliente", email: "c@prova.example" }).returning();
+    const [c] = await db.insert(clienti).values({ codice: "CL-1", tipo: "Azienda", nome: "Cliente", email: "c@prova.example", responsabileId: persone.comm.id }).returning();
     const [p] = await db.insert(preventivi).values({ codice: "PV-1", clienteId: c.id, responsabileId: persone.comm.id, titolo: "Prova" }).returning();
     await impostaArticoloAttivo(modulo({ codice: "215", attivo: "false" }));
     ambiente.io = persone.comm;

@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,11 +7,21 @@ import { BarraCompletezza, StatoCliente } from "@/components/cliente";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { clienti, ordini, preventivi, richiesteCliente, staff, storico } from "@/db/schema";
+import { clienti, modificheFiscali, ordini, preventivi, richiesteCliente, staff, storico } from "@/db/schema";
 import { CANALE_NON_INDICATO, CANALI_CLIENTE, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
+import { DATI_FISCALI, type CampoFiscale, puoModificareAnagrafica, puoModificareDatiFiscali } from "@/lib/permessi-commerciali";
 import { richiediPersona } from "@/lib/sessione";
-import { aggiungiNota, chiediDisattivazione, chiediRiattivazione, disattivaCliente, riattivaCliente, salvaCliente } from "@/server/commerciale";
+import {
+  aggiungiNota,
+  assegnaResponsabileCliente,
+  chiediDisattivazione,
+  chiediRiattivazione,
+  disattivaCliente,
+  riattivaCliente,
+  salvaAnagrafica,
+  salvaDatiFiscali,
+} from "@/server/commerciale";
 
 export const metadata: Metadata = { title: "Cliente" };
 
@@ -19,7 +29,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
   const io = await richiediPersona("/clienti");
   const [c] = await db().select().from(clienti).where(eq(clienti.codice, (await params).codice));
   if (!c) notFound();
-  const [pv, od, note, [inAttesa], [disattivatoDa]] = await Promise.all([
+  const [pv, od, note, [inAttesa], [disattivatoDa], [responsabile], fiscaliInAttesa, commerciali] = await Promise.all([
     db().select().from(preventivi).where(eq(preventivi.clienteId, c.id)).orderBy(desc(preventivi.id)),
     db().select().from(ordini).where(eq(ordini.clienteId, c.id)).orderBy(desc(ordini.id)),
     db().select().from(storico).where(eq(storico.clienteId, c.id)).orderBy(desc(storico.creatoIl), desc(storico.id)),
@@ -28,8 +38,14 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
       .from(richiesteCliente)
       .where(and(eq(richiesteCliente.clienteId, c.id), eq(richiesteCliente.stato, "In attesa CEO"))),
     c.disattivatoDaId ? db().select({ nome: staff.nome }).from(staff).where(eq(staff.id, c.disattivatoDaId)) : [],
+    db().select({ nome: staff.nome }).from(staff).where(eq(staff.id, c.responsabileId)),
+    db().select().from(modificheFiscali).where(and(eq(modificheFiscali.clienteId, c.id), eq(modificheFiscali.stato, "In attesa CEO"))),
+    io.ruolo === "ceo" ? db().select({ id: staff.id, nome: staff.nome }).from(staff).where(and(eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"]))) : [],
   ]);
   const vende = io.ruolo === "ceo" || io.ruolo === "comm";
+  // #61: chi può cambiare i dati; gli altri commerciali vedono il cliente e aggiungono note
+  const anagrafica = puoModificareAnagrafica(io.ruolo, io.id, c.responsabileId);
+  const fiscali = puoModificareDatiFiscali(io.ruolo);
   const canali = c.canale === CANALE_NON_INDICATO ? [CANALE_NON_INDICATO, ...CANALI_CLIENTE] : CANALI_CLIENTE;
 
   return (
@@ -101,10 +117,22 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
       <BarraCompletezza cliente={c} />
       <div className="grid side2">
         <div className="card">
-          <h2>Anagrafica cliente</h2>
-          {/* #62: con una versione nuova il modulo riparte dai dati salvati, mai da quelli vecchi */}
-          <Modulo key={c.aggiornatoIl.toISOString()} azione={salvaCliente} dati={{ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() }}>
-            <div className="grid g2">
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <h2 style={{ margin: 0 }}>Anagrafica cliente</h2>
+            <span className="small">
+              Commerciale di riferimento: <b>{responsabile?.nome}</b>{" "}
+              {io.ruolo === "ceo" && (
+                <FinestraModulo titolo={`Commerciale di ${c.nome}`} bottone="Cambia commerciale" classe="btn sm" azione={assegnaResponsabileCliente} dati={{ id: c.id }} invia="Conferma">
+                  <Campo etichetta="Nuovo commerciale *">
+                    <Scelta name="responsabileId" voci={commerciali.map((p) => ({ valore: p.id, testo: p.nome }))} defaultValue={c.responsabileId} />
+                  </Campo>
+                </FinestraModulo>
+              )}
+            </span>
+          </div>
+          {!anagrafica && <p className="small mut">Cliente di un altro commerciale: puoi consultarlo e aggiungere note, non cambiarne i dati.</p>}
+          <Modulo key={c.aggiornatoIl.toISOString()} azione={salvaAnagrafica} dati={{ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() }}>
+            <fieldset disabled={!anagrafica} className="grid g2" style={{ border: 0, padding: 0, margin: "12px 0 0", minWidth: 0 }}>
               <Campo etichetta="Ragione sociale / Nome *">
                 <input className="in" name="nome" defaultValue={c.nome} required />
               </Campo>
@@ -117,6 +145,27 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
               <Campo etichetta="Email (per l'invio dei preventivi) *">
                 <input className="in" type="email" name="email" defaultValue={c.email} required />
               </Campo>
+              <Campo etichetta="Indirizzo consegna *">
+                <input className="in" name="indirizzo" defaultValue={c.indirizzo} />
+              </Campo>
+            </fieldset>
+            {anagrafica && (
+              <button type="submit" className="btn pri" style={{ marginTop: 12 }}>
+                Salva anagrafica
+              </button>
+            )}
+          </Modulo>
+          <h2 style={{ marginTop: 20 }}>Dati fiscali</h2>
+          {!fiscali && <p className="small mut">I dati fiscali li modifica l&apos;Amministrazione.</p>}
+          {fiscaliInAttesa.map((m) => (
+            <div key={m.id} className="alert a-vio" role="status">
+              <span>
+                <b>{DATI_FISCALI[m.campo as CampoFiscale]}</b>: cambio da «{m.prima || "vuoto"}» a «{m.nuovo}» in attesa del CEO (il cliente ha già ordini).
+              </span>
+            </div>
+          ))}
+          <Modulo key={c.aggiornatoIl.toISOString()} azione={salvaDatiFiscali} dati={{ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() }}>
+            <fieldset disabled={!fiscali} className="grid g2" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
               <Campo etichetta={c.tipo === "Azienda" ? "Partita IVA *" : "Partita IVA"}>
                 <input className="in" name="piva" inputMode="numeric" defaultValue={c.piva} />
               </Campo>
@@ -126,13 +175,12 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
               <Campo etichetta={c.tipo === "Azienda" ? "Codice SDI / PEC *" : "Codice SDI / PEC"}>
                 <input className="in" name="sdi" defaultValue={c.sdi} />
               </Campo>
-              <Campo etichetta="Indirizzo consegna *">
-                <input className="in" name="indirizzo" defaultValue={c.indirizzo} />
-              </Campo>
-            </div>
-            <button type="submit" className="btn pri" style={{ marginTop: 12 }}>
-              Salva anagrafica
-            </button>
+            </fieldset>
+            {fiscali && (
+              <button type="submit" className="btn pri" style={{ marginTop: 12 }}>
+                Salva dati fiscali
+              </button>
+            )}
           </Modulo>
           <h2 style={{ marginTop: 20 }}>Storico contatti &amp; note commerciali</h2>
           <Modulo azione={aggiungiNota} dati={{ id: c.id }} svuota className="row nota">

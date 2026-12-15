@@ -32,7 +32,7 @@ beforeEach(async () => {
   comm = await aggiungiPersona(db, "M. Bianchi", "comm");
   tec = await aggiungiPersona(db, "L. Marini", "tec");
   ambiente.io = comm;
-  const [c] = await db.insert(clienti).values({ codice: "CL-00001", tipo: "Azienda", nome: "Prova Srl", email: "p@esempio.it" }).returning();
+  const [c] = await db.insert(clienti).values({ codice: "CL-00001", tipo: "Azienda", nome: "Prova Srl", email: "p@esempio.it", responsabileId: comm.id }).returning();
   await creaPreventivo(modulo({ clienteId: c.id, modello: "vuoto", titolo: "Prova" }));
 }, 60_000);
 
@@ -89,6 +89,8 @@ describe("alert automatici (#37)", () => {
     ambiente.oggi = "2026-12-30";
     await controllaScadenze(comm);
     const p = await ilPreventivo();
+    // #61: il preventivo è scaduto, quindi la nuova data la decide il CEO
+    ambiente.io = await aggiungiPersona(db, "N. Bartoli", "ceo");
     await salvaScadenza(modulo({ id: p.id, scadenza: "2027-01-31", promemoriaGiorni: 3, priorita: "Media", notaScadenza: "", aggiornatoIl: p.aggiornatoIl.toISOString() }));
     expect((await ilPreventivo()).avvisoScadenza).toBe("");
   });
