@@ -9,6 +9,7 @@ import { datiMancanti, elencoMancanti } from "@/lib/cliente";
 import { aggiungiGiorni, oggi } from "@/lib/formato";
 import { GIORNI_SCADENZA, PRIORITA_ALERT } from "@/lib/scadenze";
 import { puoModificareTrattativa } from "@/lib/permessi-trattative";
+import { duplicaPreventivo as duplica } from "./duplica";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
 
@@ -459,5 +460,26 @@ export async function salvaScadenza(dati: FormData) {
     const ripartire = p.scadenza !== campi.scadenza || p.promemoriaGiorni !== campi.promemoriaGiorni;
     await tx.update(preventivi).set({ ...campi, ...(ripartire ? { avvisoScadenza: "" } : {}) }).where(eq(preventivi.id, id));
     return `Scadenza di ${p.codice} aggiornata`;
+  });
+}
+
+/* ---------- Duplicazione (#38) ---------- */
+
+// Copia un preventivo in una nuova bozza, anche per un altro cliente: l'originale resta com'è.
+export async function duplicaPreventivo(dati: FormData) {
+  const schema = z.object({
+    id: idRiga,
+    clienteId: idRiga,
+    titolo: testo("Titolo proposta"),
+    // casella: presente solo se spuntata
+    aggiornaPrezzi: z.literal("1").optional(),
+  });
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
+    const { codice, prezziCambiati, vociSaltate } = await duplica(tx, io, { ...dati, aggiornaPrezzi: dati.aggiornaPrezzi === "1" });
+    const note = [
+      prezziCambiati ? `${prezziCambiati} ${prezziCambiati === 1 ? "prezzo aggiornato" : "prezzi aggiornati"}` : "",
+      vociSaltate ? `${vociSaltate} ${vociSaltate === 1 ? "voce non copiata perché disattivata" : "voci non copiate perché disattivate"}` : "",
+    ].filter(Boolean);
+    return { messaggio: `Bozza ${codice} creata${note.length ? ` (${note.join(", ")})` : ""}`, vai: `/preventivi/${codice}` };
   });
 }
