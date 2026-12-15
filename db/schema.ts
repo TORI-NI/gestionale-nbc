@@ -35,6 +35,14 @@ const id = () => integer("id").primaryKey().generatedAlwaysAsIdentity();
 const euro = (nome: string) => numeric(nome, { precision: 12, scale: 2, mode: "number" });
 const istante = (nome: string) => timestamp(nome, { withTimezone: true });
 const creatoIl = () => istante("creato_il").notNull().defaultNow();
+/**
+ * #62: ultimo salvataggio della scheda, per fermare chi salva sopra una versione vecchia (server/esegui.ts).
+ * Al millisecondo: il valore va e torna dal browser in un campo nascosto e deve restare identico.
+ */
+const ultimaModifica = () => ({
+  aggiornatoIl: timestamp("aggiornato_il", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  aggiornatoDaId: integer("aggiornato_da_id").references(() => staff.id),
+});
 
 export const ruolo = pgEnum("ruolo", RUOLI);
 export const tipoArticolo = pgEnum("tipo_articolo", TIPI_ARTICOLO);
@@ -85,6 +93,7 @@ export const clienti = pgTable(
     email: text("email").notNull(),
     indirizzo: text("indirizzo").notNull().default(""),
     creatoIl: creatoIl(),
+    ...ultimaModifica(),
   },
   (t) => [
     uniqueIndex("clienti_piva_unica").on(t.piva).where(sql`${t.piva} <> ''`),
@@ -104,6 +113,7 @@ export const trattative = pgTable(
     prossimaAzione: text("prossima_azione").notNull().default(""),
     entro: date("entro"),
     creatoIl: creatoIl(),
+    ...ultimaModifica(),
   },
   (t) => [index().on(t.clienteId)],
 );
@@ -122,6 +132,7 @@ export const articoli = pgTable(
     attivo: boolean("attivo").notNull().default(true),
     // codice a barre del produttore (EAN-8/13); facoltativo, ma mai uguale tra due articoli
     ean: text("ean").unique(),
+    ...ultimaModifica(),
   },
   (t) => [check("articoli_qty_non_negativa", sql`${t.qty} >= 0`)],
 );
@@ -145,6 +156,7 @@ export const preventivi = pgTable(
     // ultimo stato dell'alert già notificato al responsabile: evita di avvisare due volte
     avvisoScadenza: text("avviso_scadenza").notNull().default(""),
     creatoIl: creatoIl(),
+    ...ultimaModifica(),
   },
   (t) => [index().on(t.clienteId), index().on(t.stato), check("preventivi_promemoria", sql`${t.promemoriaGiorni} between 0 and 60`)],
 );
@@ -162,6 +174,7 @@ export const preventivoRighe = pgTable(
     costo: euro("costo").notNull(),
     qty: integer("qty").notNull(),
     sconto: numeric("sconto", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
+    ...ultimaModifica(),
   },
   (t) => [
     uniqueIndex().on(t.preventivoId, t.articoloCodice),
@@ -189,6 +202,7 @@ export const ordini = pgTable(
     // valorizzato quando i pezzi sono stati scaricati dal magazzino
     prelevatoIl: istante("prelevato_il"),
     creatoIl: creatoIl(),
+    ...ultimaModifica(),
   },
   (t) => [index().on(t.clienteId), index().on(t.tecnicoId), index().on(t.stato)],
 );
@@ -211,6 +225,7 @@ export const ordineRighe = pgTable(
     mancanteNota: text("mancante_nota").notNull().default(""),
     // data indicata dal magazzino
     arrivoPrevisto: date("arrivo_previsto"),
+    ...ultimaModifica(),
   },
   (t) => [index().on(t.ordineId), check("ordine_righe_mancante_qty_positiva", sql`${t.mancanteQty} is null or ${t.mancanteQty} > 0`)],
 );

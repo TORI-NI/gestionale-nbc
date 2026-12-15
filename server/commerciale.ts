@@ -10,7 +10,7 @@ import { aggiungiGiorni, oggi } from "@/lib/formato";
 import { GIORNI_SCADENZA, PRIORITA_ALERT } from "@/lib/scadenze";
 import { puoModificareTrattativa } from "@/lib/permessi-trattative";
 import type { Persona } from "@/lib/sessione";
-import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
+import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, salvaSeNonCambiato, testo, versioneLetta } from "./esegui";
 
 const VENDITE = ["ceo", "comm"] as const;
 
@@ -79,12 +79,13 @@ export async function creaCliente(dati: FormData) {
 }
 
 export async function salvaCliente(dati: FormData) {
-  return esegui(VENDITE, z.object({ ...anagrafica, id: idRiga }), dati, async ({ tx, dati: { id, ...campi } }) => {
-    const [attuale] = await tx.select({ tipo: clienti.tipo }).from(clienti).where(eq(clienti.id, id));
+  return esegui(VENDITE, z.object({ ...anagrafica, id: idRiga, ...versioneLetta }), dati, async ({ tx, io, dati: { id, aggiornatoIl, cambiati, ...campi } }) => {
+    const [attuale] = await tx.select().from(clienti).where(eq(clienti.id, id));
     if (!attuale) throw new Avviso("Cliente non trovato.");
     richiediCompleto({ ...campi, tipo: attuale.tipo });
     await bloccaDoppioni(tx, campi, id);
-    await tx.update(clienti).set(campi).where(eq(clienti.id, id));
+    const scheda = { nome: `Cliente ${attuale.codice} ${attuale.nome}`, href: `/clienti/${attuale.codice}` };
+    await salvaSeNonCambiato(tx, io, clienti, eq(clienti.id, id), { aggiornatoIl, cambiati }, campi, scheda);
     return "Anagrafica salvata";
   });
 }
@@ -115,14 +116,14 @@ export async function creaTrattativa(dati: FormData) {
 }
 
 export async function spostaTrattativa(dati: FormData) {
-  return esegui(VENDITE, z.object({ id: idRiga, fase }), dati, async ({ tx, io, dati }) => {
+  return esegui(VENDITE, z.object({ id: idRiga, fase, ...versioneLetta }), dati, async ({ tx, io, dati }) => {
     const [attuale] = await tx.select().from(trattative).where(eq(trattative.id, dati.id)).for("update");
     if (!attuale || !puoModificareTrattativa(io.ruolo, io.id, attuale.responsabileId)) {
       throw new Avviso("Trattativa non disponibile o modifica non autorizzata.");
     }
     if (!transizioneTrattativaConsentita(attuale.fase, dati.fase)) throw new Avviso("Una trattativa conclusa non può essere spostata.");
     if (attuale.fase !== dati.fase) {
-      await tx.update(trattative).set({ fase: dati.fase }).where(eq(trattative.id, dati.id));
+      await salvaSeNonCambiato(tx, io, trattative, eq(trattative.id, dati.id), dati, { fase: dati.fase }, { nome: `Trattativa «${attuale.titolo}»`, href: "/trattative" });
     }
     return "Trattativa spostata";
   });
@@ -194,14 +195,13 @@ export async function salvaVoce(dati: FormData) {
     rigaId: idRiga,
     qty: intero("Quantità", 1, 9999).optional(),
     sconto: z.coerce.number({ error: "Sconto: numero non valido" }).min(0, "Sconto: minimo 0%").max(50, "Sconto: massimo 50%").optional(),
+    ...versioneLetta,
   });
-  return esegui(VENDITE, schema, dati, async ({ tx, dati }) => {
-    await preventivo(tx, dati.id, MODIFICABILI);
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
+    const p = await preventivo(tx, dati.id, MODIFICABILI);
     if (dati.qty === undefined && dati.sconto === undefined) throw new Avviso("Nessuna modifica da salvare.");
-    await tx
-      .update(preventivoRighe)
-      .set({ qty: dati.qty, sconto: dati.sconto })
-      .where(and(eq(preventivoRighe.id, dati.rigaId), eq(preventivoRighe.preventivoId, dati.id)));
+    const riga = and(eq(preventivoRighe.id, dati.rigaId), eq(preventivoRighe.preventivoId, dati.id));
+    await salvaSeNonCambiato(tx, io, preventivoRighe, riga, dati, { qty: dati.qty, sconto: dati.sconto }, { nome: `Preventivo ${p.codice}`, href: `/preventivi/${p.codice}` });
     return "Voce aggiornata";
   });
 }
@@ -279,13 +279,15 @@ export async function salvaScadenza(dati: FormData) {
     promemoriaGiorni: intero("Avviso giorni prima", 0, 60),
     priorita: z.enum(PRIORITA_ALERT, "Priorità non valida"),
     notaScadenza: facoltativo(1000),
+    ...versioneLetta,
   });
-  return esegui(VENDITE, schema, dati, async ({ tx, dati: { id, ...campi } }) => {
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati: { id, aggiornatoIl, cambiati, ...campi } }) => {
     const [p] = await tx.select().from(preventivi).where(eq(preventivi.id, id)).for("update");
     if (!p) throw new Avviso("Preventivo non trovato.");
     // nuova data o nuovo preavviso: l'alert ricomincia e avviserà di nuovo al momento giusto
     const ripartire = p.scadenza !== campi.scadenza || p.promemoriaGiorni !== campi.promemoriaGiorni;
-    await tx.update(preventivi).set({ ...campi, ...(ripartire ? { avvisoScadenza: "" } : {}) }).where(eq(preventivi.id, id));
+    const scheda = { nome: `Preventivo ${p.codice}`, href: `/preventivi/${p.codice}` };
+    await salvaSeNonCambiato(tx, io, preventivi, eq(preventivi.id, id), { aggiornatoIl, cambiati }, { ...campi, ...(ripartire ? { avvisoScadenza: "" } : {}) }, scheda);
     return `Scadenza di ${p.codice} aggiornata`;
   });
 }

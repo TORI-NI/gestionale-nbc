@@ -9,7 +9,7 @@ import { assegnaResponsabileTrattativa } from "@/server/responsabile-trattativa"
 import { mostra } from "./toast";
 import { Avatar } from "./ui";
 
-type Scheda = { modificabile: boolean; responsabileId: number; id: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
+type Scheda = { modificabile: boolean; responsabileId: number; aggiornatoIl: string; id: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
 
 export function Kanban({ schede, responsabili, puoAssegnare }: { schede: Scheda[]; responsabili: { id: number; nome: string }[]; puoAssegnare: boolean }) {
   const [filtro, setFiltro] = useState("");
@@ -37,7 +37,7 @@ export function Kanban({ schede, responsabili, puoAssegnare }: { schede: Scheda[
     if (!window.confirm(`Confermi la modifica della trattativa «${scheda.titolo}»?\nCliente: ${scheda.cliente}\n${origine} → ${destinazione}`)) return;
     avvia(async () => {
       sposta({ id, fase });
-      const esito = await spostaTrattativa(componi({ id, fase })).catch(() => ({ ok: false, messaggio: "Connessione interrotta. Controlla la rete e riprova." }));
+      const esito = await spostaTrattativa(componi({ id, fase, aggiornatoIl: scheda.aggiornatoIl, cambiati: "fase" })).catch(() => ({ ok: false, messaggio: "Connessione interrotta. Controlla la rete e riprova." }));
       mostra(esito);
       if (esito.ok) router.refresh();
     });
@@ -87,7 +87,7 @@ export function Kanban({ schede, responsabili, puoAssegnare }: { schede: Scheda[
                 </div>
                 <div className="small" style={{ marginTop: 6 }}>Responsabile: {s.responsabile.nome}</div>
                 {puoAssegnare && (
-                  <FinestraModulo titolo="Assegna responsabile" bottone="Cambia responsabile" classe="btn" azione={assegnaResponsabileTrattativa} dati={{ id: s.id }} invia="Conferma assegnazione">
+                  <FinestraModulo titolo="Assegna responsabile" bottone="Cambia responsabile" classe="btn" azione={assegnaResponsabileTrattativa} dati={{ id: s.id, aggiornatoIl: s.aggiornatoIl }} invia="Conferma assegnazione">
                     <p>{s.titolo} — responsabile attuale: {s.responsabile.nome}</p>
                     <label>Nuovo responsabile
                       <select className="in" name="responsabileId" required defaultValue={responsabili.some((p) => p.id === s.responsabileId) ? String(s.responsabileId) : ""}>

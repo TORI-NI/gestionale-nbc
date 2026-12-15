@@ -32,7 +32,8 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
       <div className="grid side2">
         <div className="card">
           <h2>Anagrafica cliente</h2>
-          <Modulo azione={salvaCliente} dati={{ id: c.id }}>
+          {/* #62: con una versione nuova il modulo riparte dai dati salvati, mai da quelli vecchi */}
+          <Modulo key={c.aggiornatoIl.toISOString()} azione={salvaCliente} dati={{ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() }}>
             <div className="grid g2">
               <Campo etichetta="Ragione sociale / Nome *">
                 <input className="in" name="nome" defaultValue={c.nome} required />

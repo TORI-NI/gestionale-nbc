@@ -10,8 +10,18 @@ type Dati = Record<string, string | number | boolean>;
 export function componi(dati: Dati = {}, modulo?: HTMLFormElement) {
   const fd = new FormData(modulo);
   for (const [k, v] of Object.entries(dati)) fd.set(k, String(v));
+  // #62: nelle schede con controllo dei salvataggi contemporanei, quali campi la persona ha cambiato
+  if (modulo && "aggiornatoIl" in dati) fd.set("cambiati", campiCambiati(modulo).join(","));
   return fd;
 }
+
+/** Nomi dei campi del modulo con un valore diverso da quello mostrato all'apertura. */
+const campiCambiati = (modulo: HTMLFormElement) =>
+  Array.from(modulo.elements).flatMap((el) => {
+    const cambiato =
+      el instanceof HTMLSelectElement ? Array.from(el.options).some((o) => o.selected !== o.defaultSelected) : (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value !== el.defaultValue;
+    return cambiato && "name" in el && el.name ? [el.name] : [];
+  });
 
 /** Esegue un'azione del server, mostra l'esito e apre la pagina indicata, se c'è. */
 export function useAzione(azione: Azione) {
@@ -83,7 +93,7 @@ function CampoSalvato({ azione, dati, nome, valore, etichetta, ...resto }: Props
         const campo = e.currentTarget;
         const nuovo = campo.value.trim();
         if (nuovo === salvato.current) return;
-        esegui(componi({ ...dati, [nome]: nuovo }), (esito) => {
+        esegui(componi({ ...dati, [nome]: nuovo, ...(dati && "aggiornatoIl" in dati ? { cambiati: nome } : {}) }), (esito) => {
           if (esito.ok) salvato.current = nuovo;
           else campo.value = salvato.current;
         });

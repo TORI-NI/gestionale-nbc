@@ -50,7 +50,7 @@ describe("campi obbligatori del cliente (#39)", () => {
   it("salvando l'anagrafica non si possono togliere i dati obbligatori", async () => {
     await creaCliente(modulo(azienda));
     const [c] = await db.select().from(clienti);
-    const r = await salvaCliente(modulo({ ...azienda, id: c.id, telefono: "" }));
+    const r = await salvaCliente(modulo({ ...azienda, id: c.id, telefono: "", aggiornatoIl: c.aggiornatoIl.toISOString() }));
     expect(r).toMatchObject({ ok: false, messaggio: "Anagrafica incompleta: manca Telefono." });
     expect((await db.select().from(clienti))[0].telefono).toBe("055 123456");
   });
@@ -70,7 +70,7 @@ describe("preventivo solo con cliente completo (#40)", () => {
 
   it("completata l'anagrafica, il preventivo si conferma", async () => {
     const { c, p } = await bozzaPer({ piva: "01234567897" });
-    await salvaCliente(modulo({ ...azienda, id: c.id, nome: c.nome, email: c.email }));
+    await salvaCliente(modulo({ ...azienda, id: c.id, nome: c.nome, email: c.email, aggiornatoIl: c.aggiornatoIl.toISOString() }));
     expect(await confermaPreventivo(modulo({ id: p.id }))).toMatchObject({ ok: true });
     expect(await stato()).toBe("Approvato");
     expect((await db.select().from(clienti).where(eq(clienti.id, c.id)))[0].sdi).toBe("M5UXCR1");
