@@ -9,6 +9,7 @@ import { datiMancanti, elencoMancanti } from "@/lib/cliente";
 import { aggiungiGiorni, giorno, isoData, oggi } from "@/lib/formato";
 import { GIORNI_SCADENZA, PRIORITA_ALERT } from "@/lib/scadenze";
 import { puoModificareTrattativa } from "@/lib/permessi-trattative";
+import { duplicaPreventivo as duplica } from "./duplica";
 import {
   type CampoFiscale,
   DATI_FISCALI,
@@ -21,7 +22,7 @@ import {
   serveApprovazioneFiscale,
 } from "@/lib/permessi-commerciali";
 import type { Persona } from "@/lib/sessione";
-import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
+import { Avviso, annota, avvisa, cifre, data, email, esegui, facoltativo, idRiga, importo, intero, prossimo, salvaSeNonCambiato, testo, versioneLetta } from "./esegui";
 
 const VENDITE = ["ceo", "comm"] as const;
 /** #64: l'Amministrazione apre i clienti per completare i dati fiscali. */
@@ -131,13 +132,14 @@ const ETICHETTE_ANAGRAFICA = { nome: "Nome", telefono: "Telefono", email: "Email
 /** #61: nome, recapiti, indirizzo e canale. Commerciale di riferimento, Amministrazione e CEO. */
 export async function salvaAnagrafica(dati: FormData) {
   const { nome, telefono, email, indirizzo } = anagrafica;
-  const schema = z.object({ nome, telefono, email, indirizzo, id: idRiga, canale: z.enum(TUTTI_CANALI_CLIENTE, "Canale non valido").optional() });
-  return esegui(CLIENTI, schema, dati, async ({ tx, io, dati: { id, ...campi } }) => {
+  const schema = z.object({ nome, telefono, email, indirizzo, id: idRiga, ...versioneLetta, canale: z.enum(TUTTI_CANALI_CLIENTE, "Canale non valido").optional() });
+  return esegui(CLIENTI, schema, dati, async ({ tx, io, dati: { id, aggiornatoIl, cambiati, ...campi } }) => {
     const attuale = await clientePerModifica(tx, id);
     if (!puoModificareAnagrafica(io.ruolo, io.id, attuale.responsabileId)) throw new Avviso("Cliente di un altro commerciale: puoi consultarlo e aggiungere note, non cambiarne i dati.");
     // «Non indicato» resta solo ai clienti registrati prima del campo canale
     if (campi.canale === CANALE_NON_INDICATO && attuale.canale !== CANALE_NON_INDICATO) throw new Avviso("Canale: scegli da dove arriva il cliente.");
-    await tx.update(clienti).set(campi).where(eq(clienti.id, id));
+    const scheda = { nome: `Cliente ${attuale.codice} ${attuale.nome}`, href: `/clienti/${attuale.codice}` };
+    await salvaSeNonCambiato(tx, io, clienti, eq(clienti.id, id), { aggiornatoIl, cambiati }, campi, scheda);
     const cambi = differenze(attuale, campi, ETICHETTE_ANAGRAFICA);
     if (cambi) await annota(tx, io, { clienteId: id }, `Anagrafica modificata da ${io.nome}. ${cambi}`);
     return esitoAnagrafica(attuale, { ...attuale, ...campi });
@@ -151,7 +153,8 @@ export async function salvaAnagrafica(dati: FormData) {
  */
 export async function salvaDatiFiscali(dati: FormData) {
   const { piva, codiceFiscale, sdi } = anagrafica;
-  return esegui(CLIENTI, z.object({ id: idRiga, piva, codiceFiscale, sdi }), dati, async ({ tx, io, dati: { id, ...campi } }) => {
+  return esegui(CLIENTI, z.object({ id: idRiga, ...versioneLetta, piva, codiceFiscale, sdi }), dati, async ({ tx, io, dati }) => {
+    const { id, aggiornatoIl, cambiati: campiCambiati, ...campi } = dati;
     if (!puoModificareDatiFiscali(io.ruolo)) throw new Avviso("I dati fiscali li modifica l'Amministrazione: chiedile di aggiornarli.");
     const attuale = await clientePerModifica(tx, id);
     const cambiati = (Object.keys(DATI_FISCALI) as CampoFiscale[]).filter((k) => campi[k] !== attuale[k]);
@@ -164,10 +167,12 @@ export async function salvaDatiFiscali(dati: FormData) {
 
     if (subito.length) {
       const nuovi = Object.fromEntries(subito.map((k) => [k, campi[k]]));
-      await tx.update(clienti).set(nuovi).where(eq(clienti.id, id));
+      await salvaSeNonCambiato(tx, io, clienti, eq(clienti.id, id), { aggiornatoIl, cambiati: campiCambiati }, nuovi, { nome: `Cliente ${attuale.codice} ${attuale.nome}`, href: scheda });
       await annota(tx, io, { clienteId: id }, `Dati fiscali modificati da ${io.nome}. ${differenze(attuale, nuovi, DATI_FISCALI)}`);
       const quali = subito.map((k) => DATI_FISCALI[k]).join(", ");
       await avvisa(tx, io, { persone: [attuale.responsabileId] }, `${io.nome} ha cambiato ${quali} di ${attuale.nome} (${attuale.codice})`, scheda);
+    } else {
+      await salvaSeNonCambiato(tx, io, clienti, eq(clienti.id, id), { aggiornatoIl, cambiati: campiCambiati }, {}, { nome: `Cliente ${attuale.codice} ${attuale.nome}`, href: scheda });
     }
     for (const campo of daApprovare) {
       const [aperta] = await tx.select().from(modificheFiscali).where(and(eq(modificheFiscali.clienteId, id), eq(modificheFiscali.campo, campo), eq(modificheFiscali.stato, "In attesa CEO")));
@@ -406,14 +411,14 @@ export async function creaTrattativa(dati: FormData) {
 }
 
 export async function spostaTrattativa(dati: FormData) {
-  return esegui(VENDITE, z.object({ id: idRiga, fase }), dati, async ({ tx, io, dati }) => {
+  return esegui(VENDITE, z.object({ id: idRiga, fase, ...versioneLetta }), dati, async ({ tx, io, dati }) => {
     const [attuale] = await tx.select().from(trattative).where(eq(trattative.id, dati.id)).for("update");
     if (!attuale || !puoModificareTrattativa(io.ruolo, io.id, attuale.responsabileId)) {
       throw new Avviso("Trattativa non disponibile o modifica non autorizzata.");
     }
     if (!transizioneTrattativaConsentita(attuale.fase, dati.fase)) throw new Avviso("Una trattativa conclusa non può essere spostata.");
     if (attuale.fase !== dati.fase) {
-      await tx.update(trattative).set({ fase: dati.fase }).where(eq(trattative.id, dati.id));
+      await salvaSeNonCambiato(tx, io, trattative, eq(trattative.id, dati.id), dati, { fase: dati.fase }, { nome: `Trattativa «${attuale.titolo}»`, href: "/trattative" });
     }
     return "Trattativa spostata";
   });
@@ -488,14 +493,13 @@ export async function salvaVoce(dati: FormData) {
     rigaId: idRiga,
     qty: intero("Quantità", 1, 9999).optional(),
     sconto: z.coerce.number({ error: "Sconto: numero non valido" }).min(0, "Sconto: minimo 0%").max(50, "Sconto: massimo 50%").optional(),
+    ...versioneLetta,
   });
   return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
-    await preventivo(tx, io, dati.id, MODIFICABILI);
+    const p = await preventivo(tx, io, dati.id, MODIFICABILI);
     if (dati.qty === undefined && dati.sconto === undefined) throw new Avviso("Nessuna modifica da salvare.");
-    await tx
-      .update(preventivoRighe)
-      .set({ qty: dati.qty, sconto: dati.sconto })
-      .where(and(eq(preventivoRighe.id, dati.rigaId), eq(preventivoRighe.preventivoId, dati.id)));
+    const riga = and(eq(preventivoRighe.id, dati.rigaId), eq(preventivoRighe.preventivoId, dati.id));
+    await salvaSeNonCambiato(tx, io, preventivoRighe, riga, dati, { qty: dati.qty, sconto: dati.sconto }, { nome: `Preventivo ${p.codice}`, href: `/preventivi/${p.codice}` });
     return "Voce aggiornata";
   });
 }
@@ -579,8 +583,9 @@ export async function salvaScadenza(dati: FormData) {
     priorita: z.enum(PRIORITA_ALERT, "Priorità non valida"),
     notaScadenza: facoltativo(1000),
     motivo: facoltativo(500),
+    ...versioneLetta,
   });
-  return esegui(VENDITE, schema, dati, async ({ tx, io, dati: { id, scadenza, motivo, ...campi } }) => {
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati: { id, scadenza, motivo, aggiornatoIl, cambiati, ...campi } }) => {
     const [p] = await tx.select().from(preventivi).where(eq(preventivi.id, id)).for("update");
     if (!p) throw new Avviso("Preventivo non trovato.");
     const regola = regolaScadenza({ ruolo: io.ruolo, utenteId: io.id, responsabileId: p.responsabileId, creatoIl: isoData(p.creatoIl), scadenzaAttuale: p.scadenza, nuovaScadenza: scadenza, oggi: oggi() });
@@ -588,7 +593,8 @@ export async function salvaScadenza(dati: FormData) {
     const nuovaData = regola === "consentita" && p.scadenza !== scadenza;
     // nuova data o nuovo preavviso: l'alert ricomincia e avviserà di nuovo al momento giusto
     const ripartire = nuovaData || p.promemoriaGiorni !== campi.promemoriaGiorni;
-    await tx.update(preventivi).set({ ...campi, ...(nuovaData && { scadenza }), ...(ripartire && { avvisoScadenza: "" }) }).where(eq(preventivi.id, id));
+    const scheda = { nome: `Preventivo ${p.codice}`, href: `/preventivi/${p.codice}` };
+    await salvaSeNonCambiato(tx, io, preventivi, eq(preventivi.id, id), { aggiornatoIl, cambiati }, { ...campi, ...(nuovaData && { scadenza }), ...(ripartire && { avvisoScadenza: "" }) }, scheda);
     if (nuovaData) await annota(tx, io, { preventivoId: id }, `Scadenza cambiata da ${dataOVuoto(p.scadenza)} a ${giorno(scadenza)}`);
     if (regola === "consentita") return `Scadenza di ${p.codice} aggiornata`;
 
@@ -637,5 +643,24 @@ export async function assegnaResponsabilePreventivo(dati: FormData) {
     await annota(tx, io, { preventivoId: p.id }, `Preventivo riassegnato dal CEO a ${nuovo.nome}`);
     await avvisa(tx, io, { persone: [nuovo.id] }, `Ora sei il responsabile del preventivo ${p.codice}`, `/preventivi/${p.codice}`);
     return `Preventivo ${p.codice} assegnato a ${nuovo.nome}`;
+  });
+}
+
+/* ---------- Duplicazione (#38) ---------- */
+
+export async function duplicaPreventivo(dati: FormData) {
+  const schema = z.object({
+    id: idRiga,
+    clienteId: idRiga,
+    titolo: testo("Titolo proposta"),
+    aggiornaPrezzi: z.literal("1").optional(),
+  });
+  return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
+    const { codice, prezziCambiati, vociSaltate } = await duplica(tx, io, { ...dati, aggiornaPrezzi: dati.aggiornaPrezzi === "1" });
+    const note = [
+      prezziCambiati ? `${prezziCambiati} ${prezziCambiati === 1 ? "prezzo aggiornato" : "prezzi aggiornati"}` : "",
+      vociSaltate ? `${vociSaltate} ${vociSaltate === 1 ? "voce non copiata perché disattivata" : "voci non copiate perché disattivate"}` : "",
+    ].filter(Boolean);
+    return { messaggio: `Bozza ${codice} creata${note.length ? ` (${note.join(", ")})` : ""}`, vai: `/preventivi/${codice}` };
   });
 }

@@ -1,6 +1,6 @@
 {
   "id": "ecc35348-b0df-49bd-be66-a20a15fdc555",
-  "prevId": "2b6e8b34-c280-46de-a1cd-c8e597a35968",
+  "prevId": "2b174d7d-55f6-474e-b911-daf049713e06",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -65,10 +65,37 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "aggiornato_il": {
+          "name": "aggiornato_il",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "aggiornato_da_id": {
+          "name": "aggiornato_da_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "articoli_aggiornato_da_id_staff_id_fk": {
+          "name": "articoli_aggiornato_da_id_staff_id_fk",
+          "tableFrom": "articoli",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "aggiornato_da_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "articoli_ean_unique": {
@@ -368,6 +395,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "aggiornato_il": {
+          "name": "aggiornato_il",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "aggiornato_da_id": {
+          "name": "aggiornato_da_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -424,6 +464,19 @@
           "tableTo": "staff",
           "columnsFrom": [
             "disattivato_da_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "clienti_aggiornato_da_id_staff_id_fk": {
+          "name": "clienti_aggiornato_da_id_staff_id_fk",
+          "tableFrom": "clienti",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "aggiornato_da_id"
           ],
           "columnsTo": [
             "id"
@@ -1598,6 +1651,19 @@
           "type": "date",
           "primaryKey": false,
           "notNull": false
+        },
+        "aggiornato_il": {
+          "name": "aggiornato_il",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "aggiornato_da_id": {
+          "name": "aggiornato_da_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1650,6 +1716,19 @@
           "tableTo": "staff",
           "columnsFrom": [
             "mancante_da_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ordine_righe_aggiornato_da_id_staff_id_fk": {
+          "name": "ordine_righe_aggiornato_da_id_staff_id_fk",
+          "tableFrom": "ordine_righe",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "aggiornato_da_id"
           ],
           "columnsTo": [
             "id"
@@ -1761,6 +1840,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "aggiornato_il": {
+          "name": "aggiornato_il",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "aggiornato_da_id": {
+          "name": "aggiornato_da_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1843,6 +1935,19 @@
           "tableTo": "staff",
           "columnsFrom": [
             "tecnico_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ordini_aggiornato_da_id_staff_id_fk": {
+          "name": "ordini_aggiornato_da_id_staff_id_fk",
+          "tableFrom": "ordini",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "aggiornato_da_id"
           ],
           "columnsTo": [
             "id"
@@ -2124,6 +2229,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "aggiornato_il": {
+          "name": "aggiornato_il",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "aggiornato_da_id": {
+          "name": "aggiornato_da_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -2178,6 +2296,19 @@
           "tableTo": "staff",
           "columnsFrom": [
             "responsabile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "preventivi_aggiornato_da_id_staff_id_fk": {
+          "name": "preventivi_aggiornato_da_id_staff_id_fk",
+          "tableFrom": "preventivi",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "aggiornato_da_id"
           ],
           "columnsTo": [
             "id"
@@ -2268,6 +2399,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "aggiornato_il": {
+          "name": "aggiornato_il",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "aggiornato_da_id": {
+          "name": "aggiornato_da_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -2316,6 +2460,19 @@
           ],
           "columnsTo": [
             "codice"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "preventivo_righe_aggiornato_da_id_staff_id_fk": {
+          "name": "preventivo_righe_aggiornato_da_id_staff_id_fk",
+          "tableFrom": "preventivo_righe",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "aggiornato_da_id"
+          ],
+          "columnsTo": [
+            "id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -3131,6 +3288,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "delega_salvataggi": {
+          "name": "delega_salvataggi",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},
@@ -3387,6 +3551,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "aggiornato_il": {
+          "name": "aggiornato_il",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "aggiornato_da_id": {
+          "name": "aggiornato_da_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -3426,6 +3603,168 @@
           "tableTo": "staff",
           "columnsFrom": [
             "responsabile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "trattative_aggiornato_da_id_staff_id_fk": {
+          "name": "trattative_aggiornato_da_id_staff_id_fk",
+          "tableFrom": "trattative",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "aggiornato_da_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.salvataggi_fermati": {
+      "name": "salvataggi_fermati",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "salvataggi_fermati_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "scheda": {
+          "name": "scheda",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "href": {
+          "name": "href",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "primo_id": {
+          "name": "primo_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "primo_il": {
+          "name": "primo_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "secondo_id": {
+          "name": "secondo_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "campi": {
+          "name": "campi",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "creato_il": {
+          "name": "creato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "risposta": {
+          "name": "risposta",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "gestito_il": {
+          "name": "gestito_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gestito_da_id": {
+          "name": "gestito_da_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "salvataggi_fermati_creato_il_index": {
+          "name": "salvataggi_fermati_creato_il_index",
+          "columns": [
+            {
+              "expression": "creato_il",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "salvataggi_fermati_primo_id_staff_id_fk": {
+          "name": "salvataggi_fermati_primo_id_staff_id_fk",
+          "tableFrom": "salvataggi_fermati",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "primo_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "salvataggi_fermati_secondo_id_staff_id_fk": {
+          "name": "salvataggi_fermati_secondo_id_staff_id_fk",
+          "tableFrom": "salvataggi_fermati",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "secondo_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "salvataggi_fermati_gestito_da_id_staff_id_fk": {
+          "name": "salvataggi_fermati_gestito_da_id_staff_id_fk",
+          "tableFrom": "salvataggi_fermati",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "gestito_da_id"
           ],
           "columnsTo": [
             "id"

@@ -7,12 +7,12 @@ import { AnagraficaIncompleta } from "@/components/cliente";
 import { RiquadroScadenza } from "@/components/scadenza";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { articoli, preventivi, preventivoRighe, richiesteProroga, staff, storico } from "@/db/schema";
+import { articoli, clienti, preventivi, preventivoRighe, richiesteProroga, staff, storico } from "@/db/schema";
 import { SOGLIA_SCONTO, puoVedere, subtotale, totali } from "@/lib/dominio";
 import { euro, giorno, oggi } from "@/lib/formato";
 import { SOLO_CONSULTAZIONE, puoModificarePreventivo, scaduto } from "@/lib/permessi-commerciali";
 import { richiediPersona } from "@/lib/sessione";
-import { accettaPreventivo, aggiungiVoce, assegnaResponsabilePreventivo, confermaPreventivo, decidiPreventivo, rimuoviVoce, salvaVoce, segnaInviato } from "@/server/commerciale";
+import { accettaPreventivo, aggiungiVoce, assegnaResponsabilePreventivo, confermaPreventivo, decidiPreventivo, duplicaPreventivo, rimuoviVoce, salvaVoce, segnaInviato } from "@/server/commerciale";
 
 export const metadata: Metadata = { title: "Preventivo" };
 
@@ -33,6 +33,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
     db().select().from(richiesteProroga).where(and(eq(richiesteProroga.preventivoId, p.id), eq(richiesteProroga.stato, "In attesa CEO"))),
     io.ruolo === "ceo" ? db().select({ id: staff.id, nome: staff.nome }).from(staff).where(and(eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"]))) : [],
   ]);
+  const elencoClienti = vende ? await db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).orderBy(asc(clienti.nome)) : [];
   const catalogo = modificabile ? await db().select().from(articoli).where(eq(articoli.attivo, true)).orderBy(asc(articoli.tipo), asc(articoli.nome)) : [];
   const t = totali(p.righe);
   const oltre = t.scontoMassimo > SOGLIA_SCONTO;
@@ -74,6 +75,29 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
           <Pulsante azione={accettaPreventivo} dati={{ id: p.id }} classe="btn ok" icona="check">
             Cliente ha accettato → Crea Ordine
           </Pulsante>
+        )}
+        {vende && (
+          <FinestraModulo
+            titolo={`Duplica ${p.codice}`}
+            bottone="Duplica"
+            nomeAccessibile={`Duplica il preventivo ${p.codice} in una nuova bozza`}
+            azione={duplicaPreventivo}
+            dati={{ id: p.id }}
+            invia="Crea bozza"
+          >
+            <p className="nota">Si crea una nuova bozza con un codice nuovo e le stesse voci, quantità e sconti. Questo preventivo non cambia.</p>
+            <div className="grid g2">
+              <Campo etichetta="Cliente">
+                <Scelta name="clienteId" defaultValue={p.clienteId} voci={elencoClienti.map((c) => ({ valore: c.id, testo: c.nome }))} />
+              </Campo>
+              <Campo etichetta="Titolo proposta">
+                <input className="in" name="titolo" required maxLength={200} defaultValue={p.titolo} />
+              </Campo>
+            </div>
+            <label className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, cursor: "pointer" }}>
+              <input type="checkbox" name="aggiornaPrezzi" value="1" defaultChecked /> Aggiorna prezzi e costi al listino attuale
+            </label>
+          </FinestraModulo>
         )}
         <a className="btn" href={`/stampa/preventivi/${p.codice}`} target="_blank">
           <Icona nome="print" /> Stampa / PDF
@@ -146,7 +170,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
                 </td>
                 <td className="n">
                   {modificabile ? (
-                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id }} nome="qty" valore={r.qty} etichetta={`Quantità di ${r.descrizione}`} className="in stretto" type="number" min="1" />
+                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="qty" valore={r.qty} etichetta={`Quantità di ${r.descrizione}`} className="in stretto" type="number" min="1" />
                   ) : (
                     r.qty
                   )}
@@ -154,7 +178,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
                 <td className="n">{euro(r.prezzo)}</td>
                 <td className="n">
                   {modificabile ? (
-                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id }} nome="sconto" valore={r.sconto} etichetta={`Sconto su ${r.descrizione}`} className="in stretto" type="number" min="0" max="50" step="0.5" />
+                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="sconto" valore={r.sconto} etichetta={`Sconto su ${r.descrizione}`} className="in stretto" type="number" min="0" max="50" step="0.5" />
                   ) : (
                     `${r.sconto}%`
                   )}

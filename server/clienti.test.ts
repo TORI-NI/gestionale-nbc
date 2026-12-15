@@ -112,7 +112,7 @@ describe("anagrafica clienti senza doppioni (#47)", () => {
     await creaCliente(modulo({ ...azienda, nome: "Seconda Srl", piva: "09876543217" }));
     const [, seconda] = await tutti();
     come("amm");
-    const r = await salvaDatiFiscali(modulo({ id: seconda.id, piva: PIVA, sdi: seconda.sdi }));
+    const r = await salvaDatiFiscali(modulo({ id: seconda.id, piva: PIVA, sdi: seconda.sdi, aggiornatoIl: seconda.aggiornatoIl.toISOString() }));
     expect(r.ok).toBe(false);
     expect(r.messaggio).toContain("Prova Srl (CL-00001)");
     expect((await db.select().from(clienti).where(eq(clienti.id, seconda.id)))[0].piva).not.toBe(PIVA);
@@ -122,7 +122,7 @@ describe("anagrafica clienti senza doppioni (#47)", () => {
     await creaCliente(modulo(azienda));
     const [c] = await tutti();
     come("amm");
-    const r = await salvaDatiFiscali(modulo({ id: c.id, piva: c.piva, sdi: "KRRH6B9" }));
+    const r = await salvaDatiFiscali(modulo({ id: c.id, piva: c.piva, sdi: "KRRH6B9", aggiornatoIl: c.aggiornatoIl.toISOString() }));
     expect(r).toMatchObject({ ok: true, messaggio: "Anagrafica salvata" });
   });
 

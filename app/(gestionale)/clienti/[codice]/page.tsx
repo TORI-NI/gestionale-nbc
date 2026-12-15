@@ -131,7 +131,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
             </span>
           </div>
           {!anagrafica && <p className="small mut">Cliente di un altro commerciale: puoi consultarlo e aggiungere note, non cambiarne i dati.</p>}
-          <Modulo azione={salvaAnagrafica} dati={{ id: c.id }}>
+          <Modulo key={c.aggiornatoIl.toISOString()} azione={salvaAnagrafica} dati={{ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() }}>
             <fieldset disabled={!anagrafica} className="grid g2" style={{ border: 0, padding: 0, margin: "12px 0 0", minWidth: 0 }}>
               <Campo etichetta="Ragione sociale / Nome *">
                 <input className="in" name="nome" defaultValue={c.nome} required />
@@ -164,7 +164,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
               </span>
             </div>
           ))}
-          <Modulo azione={salvaDatiFiscali} dati={{ id: c.id }}>
+          <Modulo key={c.aggiornatoIl.toISOString()} azione={salvaDatiFiscali} dati={{ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() }}>
             <fieldset disabled={!fiscali} className="grid g2" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
               <Campo etichetta={c.tipo === "Azienda" ? "Partita IVA *" : "Partita IVA"}>
                 <input className="in" name="piva" inputMode="numeric" defaultValue={c.piva} />

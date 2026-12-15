@@ -112,8 +112,9 @@ describe("disattivazione del cliente da parte del CEO (#64)", () => {
 
   it("l'Amministrazione può modificare anagrafica e dati fiscali", async () => {
     come("amm");
-    expect(await salvaAnagrafica(modulo({ id: cliente.id, nome: cliente.nome, email: cliente.email, telefono: "055 2", indirizzo: cliente.indirizzo }))).toMatchObject({ ok: true });
-    expect(await salvaDatiFiscali(modulo({ id: cliente.id, piva: cliente.piva, sdi: "ABCDEFG" }))).toMatchObject({ ok: true });
+    expect(await salvaAnagrafica(modulo({ id: cliente.id, nome: cliente.nome, email: cliente.email, telefono: "055 2", indirizzo: cliente.indirizzo, aggiornatoIl: cliente.aggiornatoIl.toISOString() }))).toMatchObject({ ok: true });
+    const aggiornato = await rileggi();
+    expect(await salvaDatiFiscali(modulo({ id: cliente.id, piva: cliente.piva, sdi: "ABCDEFG", aggiornatoIl: aggiornato.aggiornatoIl.toISOString() }))).toMatchObject({ ok: true });
     expect(await rileggi()).toMatchObject({ telefono: "055 2", sdi: "ABCDEFG" });
   });
 });

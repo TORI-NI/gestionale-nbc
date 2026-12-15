@@ -63,15 +63,16 @@ describe("registrazione veloce del cliente (#39, #64)", () => {
   it("l'anagrafica si salva anche incompleta, e completandola il cliente diventa attivo", async () => {
     await creaCliente(modulo({ ...azienda, sdi: "" }));
     const [c] = await db.select().from(clienti);
-    expect(await salvaAnagrafica(modulo({ ...azienda, id: c.id, telefono: "055 2" }))).toMatchObject({ ok: true, messaggio: "Anagrafica di CL-00001 salvata, da completare: manca Codice SDI o PEC" });
+    expect(await salvaAnagrafica(modulo({ ...azienda, id: c.id, telefono: "055 2", aggiornatoIl: c.aggiornatoIl.toISOString() }))).toMatchObject({ ok: true, messaggio: "Anagrafica di CL-00001 salvata, da completare: manca Codice SDI o PEC" });
+    const [aggiornato] = await db.select().from(clienti);
     ambiente.io = amm;
-    expect(await salvaDatiFiscali(modulo({ ...azienda, id: c.id }))).toMatchObject({ ok: true, messaggio: "Anagrafica di CL-00001 completa: il cliente è attivo" });
+    expect(await salvaDatiFiscali(modulo({ ...azienda, id: c.id, aggiornatoIl: aggiornato.aggiornatoIl.toISOString() }))).toMatchObject({ ok: true, messaggio: "Anagrafica di CL-00001 completa: il cliente è attivo" });
   });
 
   it("«Non indicato» resta solo ai clienti registrati prima del canale", async () => {
     await creaCliente(modulo(azienda));
     const [c] = await db.select().from(clienti);
-    expect(await salvaAnagrafica(modulo({ ...azienda, id: c.id, canale: "Non indicato" }))).toMatchObject({ ok: false, messaggio: "Canale: scegli da dove arriva il cliente." });
+    expect(await salvaAnagrafica(modulo({ ...azienda, id: c.id, canale: "Non indicato", aggiornatoIl: c.aggiornatoIl.toISOString() }))).toMatchObject({ ok: false, messaggio: "Canale: scegli da dove arriva il cliente." });
   });
 });
 
@@ -89,9 +90,10 @@ describe("preventivo solo con cliente completo (#40)", () => {
 
   it("completata l'anagrafica, il preventivo si conferma", async () => {
     const { c, p } = await bozzaPer({ piva: "01234567897" });
-    await salvaAnagrafica(modulo({ ...azienda, id: c.id, nome: c.nome, email: c.email }));
+    await salvaAnagrafica(modulo({ ...azienda, id: c.id, nome: c.nome, email: c.email, aggiornatoIl: c.aggiornatoIl.toISOString() }));
+    const [aggiornato] = await db.select().from(clienti).where(eq(clienti.id, c.id));
     ambiente.io = amm;
-    await salvaDatiFiscali(modulo({ ...azienda, id: c.id }));
+    await salvaDatiFiscali(modulo({ ...azienda, id: c.id, aggiornatoIl: aggiornato.aggiornatoIl.toISOString() }));
     ambiente.io = comm;
     expect(await confermaPreventivo(modulo({ id: p.id }))).toMatchObject({ ok: true });
     expect(await stato()).toBe("Approvato");

@@ -31,7 +31,7 @@ export function RiquadroScadenza({ p, modificabile }: { p: Preventivo; modificab
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h2 style={{ margin: 0 }}>Scadenza e promemoria</h2>
         {modificabile && (
-          <FinestraModulo titolo={`Scadenza · ${p.codice}`} bottone="Modifica scadenza" classe="btn sm" azione={salvaScadenza} dati={{ id: p.id }} invia="Salva">
+          <FinestraModulo titolo={`Scadenza · ${p.codice}`} bottone="Modifica scadenza" classe="btn sm" azione={salvaScadenza} dati={{ id: p.id, aggiornatoIl: p.aggiornatoIl.toISOString() }} invia="Salva">
             <div className="grid g2">
               <Campo etichetta="Scadenza *">
                 <input className="in" type="date" name="scadenza" required defaultValue={p.scadenza ?? ""} />

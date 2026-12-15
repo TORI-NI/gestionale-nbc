@@ -7,7 +7,7 @@ import { CATEGORIE_MAGAZZINO, CORRIERI, STATI_ORDINE, TIPI_ARTICOLO } from "@/li
 import { eanValido, normalizzaEan } from "@/lib/ean";
 import { oggi } from "@/lib/formato";
 import type { Persona } from "@/lib/sessione";
-import { Avviso, annota, avvisa, cifre, esegui, facoltativo, idRiga, importo, intero, prossimo, testo } from "./esegui";
+import { Avviso, annota, avvisa, cifre, esegui, facoltativo, idRiga, importo, intero, prossimo, salvaSeNonCambiato, testo, versioneLetta } from "./esegui";
 import { muovi } from "./magazzino";
 
 const MAGAZZINO = ["ceo", "mag"] as const;
@@ -91,17 +91,18 @@ export async function segnaPronto(dati: FormData) {
 }
 
 export async function salvaSeriali(dati: FormData) {
-  return esegui(OFFICINA, z.object({ id: idRiga, rigaId: idRiga, seriali: facoltativo(500) }), dati, async ({ tx, io, dati }) => {
-    await ordine(tx, io, dati.id);
-    await tx.update(ordineRighe).set({ seriali: dati.seriali }).where(and(eq(ordineRighe.id, dati.rigaId), eq(ordineRighe.ordineId, dati.id)));
+  return esegui(OFFICINA, z.object({ id: idRiga, rigaId: idRiga, seriali: facoltativo(500), ...versioneLetta }), dati, async ({ tx, io, dati }) => {
+    const o = await ordine(tx, io, dati.id);
+    const riga = and(eq(ordineRighe.id, dati.rigaId), eq(ordineRighe.ordineId, dati.id));
+    await salvaSeNonCambiato(tx, io, ordineRighe, riga, dati, { seriali: dati.seriali }, { nome: `Ordine ${o.codice}`, href: `/ordini/${o.codice}` });
     return "Seriali salvati";
   });
 }
 
 export async function salvaNoteTecniche(dati: FormData) {
-  return esegui(OFFICINA, z.object({ id: idRiga, note: facoltativo(4000) }), dati, async ({ tx, io, dati }) => {
-    await ordine(tx, io, dati.id);
-    await tx.update(ordini).set({ noteTecniche: dati.note }).where(eq(ordini.id, dati.id));
+  return esegui(OFFICINA, z.object({ id: idRiga, note: facoltativo(4000), ...versioneLetta }), dati, async ({ tx, io, dati }) => {
+    const o = await ordine(tx, io, dati.id);
+    await salvaSeNonCambiato(tx, io, ordini, eq(ordini.id, o.id), dati, { noteTecniche: dati.note }, { nome: `Ordine ${o.codice}`, href: `/ordini/${o.codice}` });
     return "Note tecniche salvate";
   });
 }
@@ -247,16 +248,16 @@ export async function modificaArticolo(dati: FormData) {
     prezzo: importo("Prezzo vendita"),
     soglia: intero("Soglia minima", 0, 99_999),
     ean: campoEan,
+    ...versioneLetta,
   });
-  return esegui(MAGAZZINO, schema, dati, async ({ tx, dati: { codice, ...campi } }) => {
+  return esegui(MAGAZZINO, schema, dati, async ({ tx, io, dati: { codice, aggiornatoIl, cambiati, ...campi } }) => {
     await eanLibero(tx, campi.ean, codice);
-    const [a] = await tx
-      .update(articoli)
-      .set(campi)
-      .where(and(eq(articoli.codice, codice), ne(articoli.tipo, "Servizio")))
-      .returning();
+    const dove = and(eq(articoli.codice, codice), ne(articoli.tipo, "Servizio"));
+    const [a] = await tx.select().from(articoli).where(dove).for("update");
     if (!a) throw new Avviso("Articolo non trovato.");
-    return `Articolo ${a.nome} aggiornato`;
+    const scheda = { nome: `Articolo ${a.codice} ${a.nome}`, href: `/inventario/${encodeURIComponent(a.codice)}` };
+    await salvaSeNonCambiato(tx, io, articoli, dove, { aggiornatoIl, cambiati }, campi, scheda);
+    return `Articolo ${campi.nome} aggiornato`;
   });
 }
 

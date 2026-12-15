@@ -45,7 +45,7 @@ export default async function Trattative() {
           </div>
         </FinestraModulo>
       </Testata>
-      <Kanban responsabili={responsabili} puoAssegnare={io.ruolo === "ceo"} schede={elenco.map((t) => ({ id: t.id, cliente: t.cliente.nome, titolo: t.titolo, valore: t.valore, fase: t.fase, prossimaAzione: t.prossimaAzione, entro: t.entro, responsabile: t.responsabile, responsabileId: t.responsabileId, modificabile: puoModificareTrattativa(io.ruolo, io.id, t.responsabileId) }))} />
+      <Kanban responsabili={responsabili} puoAssegnare={io.ruolo === "ceo"} schede={elenco.map((t) => ({ id: t.id, cliente: t.cliente.nome, titolo: t.titolo, valore: t.valore, fase: t.fase, prossimaAzione: t.prossimaAzione, entro: t.entro, responsabile: t.responsabile, responsabileId: t.responsabileId, aggiornatoIl: t.aggiornatoIl.toISOString(), modificabile: puoModificareTrattativa(io.ruolo, io.id, t.responsabileId) }))} />
     </>
   );
 }
