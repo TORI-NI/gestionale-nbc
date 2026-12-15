@@ -1,61 +1,39 @@
 import { and, count, desc, eq, gte, ilike, lt, or } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Tabella, Testata } from "@/components/ui";
+import { Schede, Tabella, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { logAttivita, staff } from "@/db/schema";
 import { NOME_RUOLO, type Ruolo } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
+import { dataValida, giornoSuccessivo, inizioGiornoRoma } from "@/lib/giorni-roma";
 import { richiediPersona } from "@/lib/sessione";
+import { RegistroAccessi } from "./accessi";
 
 export const metadata: Metadata = { title: "Log attività" };
-type Filtri = { q?: string; persona?: string; da?: string; a?: string; pagina?: string };
+type Filtri = { tab?: string; q?: string; persona?: string; esito?: string; da?: string; a?: string; pagina?: string };
 
-const formatoRoma = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Rome",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-
-function dataValida(v?: string) {
-  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
-  const d = new Date(v + "T00:00:00.000Z");
-  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? undefined : v;
-}
-
-/** Converte la mezzanotte italiana in UTC, rispettando anche i cambi dell'ora legale. */
-function inizioGiornoRoma(iso: string) {
-  const [anno, mese, giorno] = iso.split("-").map(Number);
-  const obiettivo = Date.UTC(anno, mese - 1, giorno);
-  let utc = obiettivo;
-  for (let i = 0; i < 2; i++) {
-    const parti = Object.fromEntries(formatoRoma.formatToParts(new Date(utc)).map((p) => [p.type, p.value]));
-    const localeComeUtc = Date.UTC(
-      Number(parti.year), Number(parti.month) - 1, Number(parti.day),
-      Number(parti.hour), Number(parti.minute), Number(parti.second),
-    );
-    utc += obiettivo - localeComeUtc;
-  }
-  return new Date(utc);
-}
-
-function giornoSuccessivo(iso: string) {
-  const [anno, mese, giorno] = iso.split("-").map(Number);
-  return new Date(Date.UTC(anno, mese - 1, giorno + 1)).toISOString().slice(0, 10);
-}
+const SCHEDE: [string, string][] = [
+  ["attivita", "Attività"],
+  ["accessi", "Registro accessi"],
+];
 
 export default async function LogAttivita({ searchParams }: { searchParams: Promise<Filtri> }) {
   await richiediPersona("/log");
   const p = await searchParams;
+  if (p.tab === "accessi") {
+    return (
+      <>
+        <Testata briciole="Amministrazione & HR" titolo="Registro accessi" sotto="Entrate, uscite, password sbagliate, blocchi e sblocchi degli account" />
+        <Schede base="/log" attiva="accessi" voci={SCHEDE} />
+        <RegistroAccessi filtri={p} />
+      </>
+    );
+  }
   const q = (p.q ?? "").trim().slice(0, 100);
   const da = dataValida(p.da);
   const a = dataValida(p.a);
-  const personaNumero = /^\\d+$/.test(p.persona ?? "") ? Number(p.persona) : undefined;
+  const personaNumero = /^\d+$/.test(p.persona ?? "") ? Number(p.persona) : undefined;
   const personaId = personaNumero && Number.isSafeInteger(personaNumero) && personaNumero <= 2_147_483_647 ? personaNumero : undefined;
   const paginaRichiesta = /^\d+$/.test(p.pagina ?? "") ? Number(p.pagina) : 1;
   const fine = a ? inizioGiornoRoma(giornoSuccessivo(a)) : undefined;
@@ -91,6 +69,7 @@ export default async function LogAttivita({ searchParams }: { searchParams: Prom
   return (
     <>
       <Testata briciole="Amministrazione & HR" titolo="Log attività" sotto="Registro delle modifiche effettuate nel gestionale" />
+      <Schede base="/log" attiva="attivita" voci={SCHEDE} />
       <form method="get" className="card" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 16 }}>
         <label className="f"><span>Ricerca</span><input className="in" name="q" defaultValue={q} placeholder="Azione o dipendente" /></label>
         <label className="f"><span>Dipendente</span><select className="in" name="persona" defaultValue={personaId ? String(personaId) : ""}><option value="">Tutti</option>{persone.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></label>

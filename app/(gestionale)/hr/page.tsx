@@ -6,10 +6,12 @@ import { Avatar, Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/c
 import { db } from "@/db";
 import { bustePaga, staff } from "@/db/schema";
 import { NOME_RUOLO, RUOLI } from "@/lib/dominio";
-import { euro, giorno, mese, oggi, periodo } from "@/lib/formato";
+import { sbloccabile } from "@/lib/accessi";
+import { euro, giorno, istante, mese, oggi, periodo } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { richiestePermesso } from "@/server/permessi";
-import { creaDipendente, decidiPermesso, impostaAttivo, inviaComunicazione, reimpostaPassword } from "@/server/aziendale";
+import { creaDipendente, decidiPermesso, impostaAttivo, inviaComunicazione, reimpostaPassword, sbloccaAccount } from "@/server/aziendale";
+import { accountBloccati } from "@/server/blocchi";
 
 export const metadata: Metadata = { title: "HR, Buste paga & Permessi" };
 
@@ -65,6 +67,49 @@ async function Buste() {
         </tr>
       ))}
     </Tabella>
+  );
+}
+
+/** Account bloccati per troppi tentativi (#63): «Sblocca» si attiva solo dopo la richiesta dell'utente. */
+async function Bloccati() {
+  const elenco = await accountBloccati(db());
+  return (
+    <>
+      <p className="small mut" style={{ margin: "0 0 12px" }}>
+        Dopo 5 password sbagliate l&apos;account si ferma per 5 minuti; un nuovo errore entro 15 minuti lo blocca in modo permanente. Il pulsante «Sblocca» si attiva quando la persona preme «Richiedi sblocco» nella pagina di accesso.
+      </p>
+      <Tabella colonne={["Dipendente", "Email", "Bloccato dal", "Richiesta di sblocco", ""]}>
+        {elenco.map(({ persona: p, blocco: b }) => (
+          <tr key={p.id}>
+            <td>
+              <Avatar persona={p} /> <b>{p.nome}</b>
+              <div className="small mut">{NOME_RUOLO[p.ruolo]}</div>
+            </td>
+            <td className="small">{p.email}</td>
+            <td className="small">{b.bloccatoIl ? istante(b.bloccatoIl) : "—"}</td>
+            <td>{b.sbloccoRichiestoIl ? <Tag colore="amb">Inviata il {istante(b.sbloccoRichiestoIl)}</Tag> : <span className="small mut">Non ancora richiesta</span>}</td>
+            <td className="n">
+              {sbloccabile(b) ? (
+                <Pulsante azione={sbloccaAccount} dati={{ id: p.id }} classe="btn sm ok">
+                  Sblocca
+                </Pulsante>
+              ) : (
+                <button type="button" className="btn sm" disabled title="Si attiva dopo la richiesta di sblocco">
+                  Sblocca
+                </button>
+              )}
+            </td>
+          </tr>
+        ))}
+        {elenco.length === 0 && (
+          <tr>
+            <td colSpan={5} className="mut">
+              Nessun account bloccato.
+            </td>
+          </tr>
+        )}
+      </Tabella>
+    </>
   );
 }
 
@@ -163,9 +208,10 @@ export default async function Hr({ searchParams }: { searchParams: Promise<{ tab
           ["permessi", "Richieste Permessi & Ferie"],
           ["buste", "Buste Paga emesse"],
           ["dipendenti", "Elenco Dipendenti"],
+          ["accessi", "Accessi bloccati"],
         ]}
       />
-      {tab === "buste" ? <Buste /> : tab === "dipendenti" ? <Dipendenti io={io} persone={persone} /> : <Permessi />}
+      {tab === "buste" ? <Buste /> : tab === "dipendenti" ? <Dipendenti io={io} persone={persone} /> : tab === "accessi" ? <Bloccati /> : <Permessi />}
     </>
   );
 }

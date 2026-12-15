@@ -3,11 +3,13 @@ import { randomInt } from "node:crypto";
 import { and, eq, ilike, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { apriDb } from "@/db";
-import { articoli, bustePaga, clienti, commercialistaLog, comunicazioni, comunicazioniLetture, eventi, notifiche, ordini, permessi, preventivi, staff } from "@/db/schema";
+import { articoli, blocchiAccesso, bustePaga, clienti, commercialistaLog, comunicazioni, comunicazioniLetture, eventi, notifiche, ordini, permessi, preventivi, staff } from "@/db/schema";
+import { sbloccabile } from "@/lib/accessi";
 import { gestisciAccount } from "@/lib/auth";
 import { RUOLI, type Ruolo, TIPI_EVENTO, TIPI_PERMESSO, puoVedere } from "@/lib/dominio";
 import { mese, oggi, periodo } from "@/lib/formato";
 import { type Persona, trovaPersona } from "@/lib/sessione";
+import { registraAccesso, togliBlocco } from "./blocchi";
 import { Avviso, TUTTI, avvisa, cifre, data, email, esegui, eseguiEsterno, facoltativo, idRiga, importo, prossimo, testo } from "./esegui";
 
 const HR = ["ceo", "amm"] as const;
@@ -200,6 +202,34 @@ export async function impostaAttivo(dati: FormData) {
     await conn.update(staff).set({ attivo: dati.attivo }).where(eq(staff.id, p.id));
     await gestisciAccount(dati.attivo ? "unban-user" : "ban-user", { userId: p.authUserId }).catch((e) => console.error("Stato account non allineato su Neon Auth", e));
     return dati.attivo ? `${p.nome} può di nuovo accedere` : `Accesso disattivato per ${p.nome}`;
+  });
+}
+
+/**
+ * Sblocco di un account bloccato per troppi tentativi (#63). Possibile solo dopo la richiesta dell'utente;
+ * vale anche per l'account del CEO, che altrimenti, se è l'unico CEO, non potrebbe più rientrare.
+ */
+export async function sbloccaAccount(dati: FormData) {
+  return eseguiEsterno(HR, z.object({ id: idRiga }), dati, async ({ conn, io, dati }) => {
+    const [p] = await conn.select().from(staff).where(eq(staff.id, dati.id));
+    if (!p) throw new Avviso("Dipendente non trovato.");
+    const indirizzo = p.email.toLowerCase();
+    const [b] = await conn.select().from(blocchiAccesso).where(eq(blocchiAccesso.email, indirizzo));
+    if (!b?.bloccatoPermanente) throw new Avviso(`L'account di ${p.nome} non è bloccato.`);
+    if (!sbloccabile(b)) throw new Avviso(`Si può sbloccare solo dopo che ${p.nome} ha premuto «Richiedi sblocco» nella pagina di accesso.`);
+    // azzera tentativi e blocchi; se nel frattempo qualcun altro l'ha già fatto, non c'è niente da fare
+    if (!(await togliBlocco(conn, indirizzo))) throw new Avviso(`L'account di ${p.nome} è già stato sbloccato.`);
+    if (p.authUserId) {
+      try {
+        // un account disattivato dall'HR resta bloccato anche su Neon Auth
+        if (p.attivo) await gestisciAccount("unban-user", { userId: p.authUserId });
+        await gestisciAccount("revoke-user-sessions", { userId: p.authUserId });
+      } catch (e) {
+        console.error("Sblocco non allineato su Neon Auth", e);
+      }
+    }
+    await registraAccesso(conn, { email: indirizzo, staffId: p.id, esito: "Sblocco", nota: `Sbloccato da ${io.nome}` });
+    return `Account di ${p.nome} sbloccato: può di nuovo accedere`;
   });
 }
 
