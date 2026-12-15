@@ -15,7 +15,7 @@ import { type Persona, richiediPersona } from "@/lib/sessione";
 import { decidiAcquisto, richiediAcquisto, segnaArrivato, segnaOrdinata } from "@/server/acquisti";
 import { giacenzeMagazzini, magazziniOrdini } from "@/server/magazzino";
 import { rettificaGiacenza } from "@/server/operativo";
-import { trasferisciPezzi } from "@/server/trasferimenti";
+import { generaDdtTrasferimento, trasferisciPezzi } from "@/server/trasferimenti";
 import { AttivaArticolo, NuovoArticolo, Scansiona } from "@/components/articolo";
 
 export const metadata: Metadata = { title: "Inventario & DDT" };
@@ -403,31 +403,80 @@ async function Acquisti({ io }: { io: Persona }) {
   );
 }
 
-async function Documenti() {
-  const elenco = await db().select().from(ddt).orderBy(desc(ddt.id));
+const NuovoTrasferimento = ({ articoli: elenco }: { articoli: { codice: string; nome: string }[] }) => (
+  <FinestraModulo titolo="DDT di trasferimento a un negozio" bottone="Nuovo trasferimento" classe="btn sm pri" azione={generaDdtTrasferimento} invia="Genera DDT">
+    <p className="nota">I pezzi partono dal Magazzino centrale. Con un ordine viaggiano tutti i suoi beni; senza ordine, l&apos;articolo scelto.</p>
+    <div className="grid g2">
+      <Campo etichetta="Negozio *">
+        <select className="in" name="a" required>
+          {MAGAZZINI.filter((m) => m.collegatoA).map((m) => (
+            <option key={m.codice} value={m.codice}>
+              {m.nome}
+            </option>
+          ))}
+        </select>
+      </Campo>
+      <Campo etichetta="Per l'ordine" aiuto="Es. OC-410: deve essere ancora da preparare">
+        <input className="in" name="ordine" maxLength={20} />
+      </Campo>
+      <Campo etichetta="Articolo" aiuto="Solo senza ordine">
+        <select className="in" name="codice">
+          {elenco.map((a) => (
+            <option key={a.codice} value={a.codice}>
+              {a.nome} · {a.codice}
+            </option>
+          ))}
+        </select>
+      </Campo>
+      <Campo etichetta="Quantità" aiuto="Solo senza ordine">
+        <input className="in" type="number" name="qty" min="1" max="9999" defaultValue={1} />
+      </Campo>
+      <Campo etichetta="Colli *">
+        <input className="in" type="number" name="colli" min="1" max="999" required defaultValue={1} />
+      </Campo>
+      <Campo etichetta="Peso (kg)">
+        <input className="in" type="number" name="peso" min="0" max="9999" step="0.01" defaultValue={0} />
+      </Campo>
+    </div>
+  </FinestraModulo>
+);
+
+async function Documenti({ modifica }: { modifica: boolean }) {
+  const [elenco, beni] = await Promise.all([
+    db().select().from(ddt).orderBy(desc(ddt.id)),
+    modifica ? db().select({ codice: articoli.codice, nome: articoli.nome }).from(articoli).where(and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true))).orderBy(asc(articoli.nome)) : [],
+  ]);
   return (
-    <Tabella colonne={["N. DDT", "Data", "Cliente / Destinazione", "Corriere & Tracking", ""]}>
-      {elenco.map((d) => (
-        <tr key={d.id}>
-          <td>
-            <b>{d.numero}</b>
-          </td>
-          <td>{giorno(d.data)}</td>
-          <td>
-            <b>{d.destinatario}</b>
-            <div className="small mut">{d.indirizzo}</div>
-          </td>
-          <td className="small">
-            {d.corriere ?? "Da assegnare"} · {d.tracking || "—"}
-          </td>
-          <td className="n">
-            <a className="btn sm" href={`/stampa/ddt/${d.numero}`} target="_blank">
-              Apri / Stampa PDF
-            </a>
-          </td>
-        </tr>
-      ))}
-    </Tabella>
+    <>
+      {modifica && (
+        <div className="row" style={{ justifyContent: "flex-end", margin: "0 0 14px" }}>
+          <NuovoTrasferimento articoli={beni} />
+        </div>
+      )}
+      <Tabella colonne={["N. DDT", "Data", "Cliente / Destinazione", "Corriere & Tracking", ""]}>
+        {elenco.map((d) => (
+          <tr key={d.id}>
+            <td>
+              <b>{d.numero}</b>
+            </td>
+            <td>{giorno(d.data)}</td>
+            <td>
+              <b>{d.destinatario}</b>
+              <div className="small mut">{d.indirizzo}</div>
+              {d.causale !== "Vendita" && <div className="small">{d.causale}</div>}
+            </td>
+            <td className="small">
+              {d.corriere ?? "Da assegnare"} · {d.tracking || "—"}
+            </td>
+            <td className="n">
+              <a className="btn sm" href={`/stampa/ddt/${d.numero}`} target="_blank">
+                Apri / Stampa PDF
+              </a>
+            </td>
+          </tr>
+        ))}
+      </Tabella>
+    </>
   );
 }
 
@@ -465,7 +514,7 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
         ]}
       />
       {tab === "ddt" ? (
-        <Documenti />
+        <Documenti modifica={modifica} />
       ) : tab === "magazzini" ? (
         <Magazzini modifica={modifica} mag={MAGAZZINI.some((m) => m.codice === parametri.mag) ? parametri.mag! : ""} mancanti={parametri.mancanti === "1"} />
       ) : tab === "movimenti" ? (

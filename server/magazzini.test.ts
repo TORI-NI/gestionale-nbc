@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { articoli, clienti, movimenti, ordineRighe, ordini } from "@/db/schema";
+import { articoli, clienti, ddt, ddtRighe, movimenti, ordineRighe, ordini, storico } from "@/db/schema";
 import type { Persona } from "@/lib/sessione";
 import { type DbProva, aggiungiPersona, creaDbProva } from "@/test/db-prova";
 
@@ -10,7 +10,7 @@ vi.mock("@/db", () => ({ apriDb: () => ambiente.db, db: () => ambiente.db }));
 vi.mock("@/lib/sessione", () => ({ trovaPersona: async () => ambiente.io }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const { trasferisciPezzi } = await import("./trasferimenti");
+const { generaDdtTrasferimento, trasferisciPezzi } = await import("./trasferimenti");
 const { assegnaOrdine } = await import("./operativo");
 const { giacenzeMagazzini } = await import("./magazzino");
 
@@ -81,5 +81,28 @@ describe("magazzini collegati al Centrale (#76)", () => {
       messaggio: "Giacenza insufficiente in Negozio Firenze: RAM 32 GB DDR5 (servono 2, disponibili 1)",
     });
     expect(await totale()).toBe(5);
+  });
+});
+
+describe("DDT di trasferimento a un negozio (#75)", () => {
+  const ddtA = (campi: Record<string, string | number> = {}) => generaDdtTrasferimento(modulo({ a: "NEG-PO", qty: 1, colli: 1, peso: 0.5, ...campi }));
+
+  it("con un ordine porta tutti i suoi beni nel negozio e lo scrive nella cronologia", async () => {
+    expect(await ddtA({ ordine: "OC-410" })).toMatchObject({ ok: true, messaggio: expect.stringMatching(/^DDT-\d{4}-0001 generato$/) });
+    const [d] = await db.select().from(ddt);
+    expect(d).toMatchObject({ ordineId: null, destinatario: "Negozio Prato", causale: "Trasferimento a Negozio Prato per OC-410", colli: 1 });
+    expect((await db.select().from(ddtRighe)).map((r) => [r.descrizione, r.qty])).toEqual([["RAM 32 GB DDR5", 2]]);
+    expect(Object.fromEntries(await giacenza())).toEqual({ CENTRALE: 3, "NEG-FI": 0, "NEG-PO": 2 });
+    expect((await db.select().from(storico).where(eq(storico.ordineId, ordineId))).map((s) => s.testo)).toContain(`Generato ${d.numero}: pezzi trasferiti a Negozio Prato`);
+    // un secondo DDT per lo stesso ordine non sposta di nuovo i pezzi
+    expect(await ddtA({ ordine: "OC-410" })).toMatchObject({ ok: false, messaggio: "I pezzi di OC-410 sono già in Negozio Prato." });
+  });
+
+  it("senza ordine porta l'articolo scelto; rifiuta il Centrale come destinazione", async () => {
+    expect(await ddtA({ codice: "RAM-32-D5", qty: 3 })).toMatchObject({ ok: true });
+    expect((await db.select().from(ddt))[0].causale).toBe("Trasferimento a Negozio Prato");
+    expect(Object.fromEntries(await giacenza())).toEqual({ CENTRALE: 2, "NEG-FI": 0, "NEG-PO": 3 });
+    expect(await ddtA({ a: "CENTRALE", codice: "RAM-32-D5" })).toMatchObject({ ok: false, messaggio: "Scegli un negozio." });
+    expect(await ddtA()).toMatchObject({ ok: false, messaggio: "Scegli un articolo o indica un ordine." });
   });
 });
