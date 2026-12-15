@@ -57,6 +57,13 @@
       "when": 1797330965121,
       "tag": "0007_blocco_accessi",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797348652009,
+      "tag": "0008_stato_clienti",
+      "breakpoints": true
     }
   ]
 }

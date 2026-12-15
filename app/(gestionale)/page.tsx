@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Arte } from "@/components/arte";
 import { Kpi, Tag } from "@/components/ui";
 import { db } from "@/db";
-import { articoli, bustePaga, eventi, ordini, permessi, preventivi, richiesteModifica, trattative } from "@/db/schema";
+import { articoli, bustePaga, clienti, eventi, ordini, permessi, preventivi, richiesteCliente, richiesteModifica, trattative } from "@/db/schema";
+import { statoCliente } from "@/lib/cliente";
 import { type Colore, NOME_RUOLO, type Ruolo } from "@/lib/dominio";
 import { giorno, oggi, periodo } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
@@ -15,7 +16,7 @@ export default async function Panoramica() {
   const conn = db();
   const ha = (...ruoli: Ruolo[]) => ruoli.includes(io.ruolo);
 
-  const [[{ tutti }], daApprovare, modifiche, aperti, sottoScorta, inAttesa, buste, proposte, diOggi] = await Promise.all([
+  const [[{ tutti }], daApprovare, modifiche, aperti, sottoScorta, inAttesa, buste, proposte, diOggi, anagrafiche, disattivazioni] = await Promise.all([
     conn.select({ tutti: count() }).from(preventivi),
     conn.query.preventivi.findMany({ where: eq(preventivi.stato, "In approvazione CEO"), with: { cliente: true } }),
     conn.query.richiesteModifica.findMany({ where: eq(richiesteModifica.stato, "In attesa CEO"), with: { ordine: true, richiedente: true } }),
@@ -25,13 +26,21 @@ export default async function Panoramica() {
     conn.select({ id: bustePaga.id }).from(bustePaga).where(and(eq(bustePaga.staffId, io.id), isNull(bustePaga.lettaIl))),
     conn.query.trattative.findMany({ where: eq(trattative.fase, "preventivo"), with: { cliente: true } }),
     conn.select().from(eventi).where(eq(eventi.data, oggi())).orderBy(eventi.ora),
+    // #64: clienti da completare, per Amministrazione e CEO
+    ha("ceo", "amm") ? conn.select().from(clienti) : [],
+    ha("ceo") ? conn.query.richiesteCliente.findMany({ where: eq(richiesteCliente.stato, "In attesa CEO"), with: { cliente: true, richiedente: true } }) : [],
   ]);
+  const daCompletare = anagrafiche.filter((c) => statoCliente(c) === "Da completare").length;
   const daPreparare = aperti.filter((o) => o.stato === "Da preparare");
 
   const attivita: Attivita[] = [];
   if (ha("ceo")) {
     for (const p of daApprovare) attivita.push({ colore: "amb", testo: `Preventivo ${p.codice} (${p.cliente.nome}) in attesa di autorizzazione sconto`, href: "/approvazioni" });
     for (const m of modifiche) attivita.push({ colore: "vio", testo: `Richiesta modifica preventivo da ${m.richiedente.nome} su ${m.ordine.codice}`, href: "/approvazioni" });
+    for (const r of disattivazioni) attivita.push({ colore: r.tipo === "Disattivazione" ? "red" : "grn", testo: `Richiesta di ${r.tipo.toLowerCase()} del cliente ${r.cliente.nome} da ${r.richiedente.nome}`, href: "/approvazioni" });
+  }
+  if (ha("ceo", "amm") && daCompletare) {
+    attivita.push({ colore: "amb", testo: daCompletare === 1 ? "1 cliente da completare con i dati obbligatori" : `${daCompletare} clienti da completare con i dati obbligatori`, href: "/clienti?tab=da-completare" });
   }
   if (ha("ceo", "comm")) for (const t of proposte) attivita.push({ colore: "blu", testo: `Trattativa aperta: ${t.cliente.nome} (${t.titolo})`, href: "/trattative" });
   if (ha("ceo", "mag")) {

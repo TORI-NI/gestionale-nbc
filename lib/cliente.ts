@@ -1,4 +1,4 @@
-import type { TIPI_CLIENTE } from "./dominio";
+import type { StatoCliente, TIPI_CLIENTE } from "./dominio";
 
 type Anagrafica = { tipo: (typeof TIPI_CLIENTE)[number]; telefono: string; indirizzo: string; piva: string; codiceFiscale: string; sdi: string };
 
@@ -19,3 +19,20 @@ export const datiMancanti = (a: Anagrafica) => OBBLIGATORI.filter((o) => (!o.per
 
 /** «manca X» oppure «mancano X, Y». */
 export const elencoMancanti = (mancanti: string[]) => `${mancanti.length === 1 ? "manca" : "mancano"} ${mancanti.join(", ")}`;
+
+/**
+ * Stato del cliente (#64), calcolato dai dati così non resta mai indietro:
+ * «Disattivato» se il CEO lo ha disattivato, «Da completare» se manca un dato obbligatorio, altrimenti «Attivo».
+ */
+export const statoCliente = (c: Anagrafica & { disattivatoIl: Date | null }): StatoCliente =>
+  c.disattivatoIl ? "Disattivato" : datiMancanti(c).length ? "Da completare" : "Attivo";
+
+/** Percentuale dei dati obbligatori presenti, contando anche nome ed email (#64). */
+export function completezza(c: Anagrafica & { nome: string; email: string }) {
+  const richiesti = 2 + OBBLIGATORI.filter((o) => !o.per || o.per === c.tipo).length;
+  const presenti = richiesti - datiMancanti(c).length - [c.nome, c.email].filter((v) => !v.trim()).length;
+  return Math.round((presenti / richiesti) * 100);
+}
+
+/** Giorni interi trascorsi da una data (per «da completare da N giorni»). */
+export const giorniDa = (d: Date, adesso = new Date()) => Math.max(0, Math.floor((adesso.getTime() - d.getTime()) / 86_400_000));
