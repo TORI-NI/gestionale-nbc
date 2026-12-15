@@ -172,7 +172,13 @@ Se è cambiato `db/schema.ts`, applica prima la migrazione al branch online con 
 
 ## Crediti
 
-Progetto e modello dimostrativo: contributori presenti nella cronologia Git, tra cui Simone Fanelli e Decoil.
+Progetto e modello dimostrativo a cura di:
+- Grecia Zofai Lugar Castro (greciazofailugarcastro-web)
+- Daniela Chiaravalloti (Dainchiara-sys)
+- Simone Fanelli (Trust51Bit)
+- Davide Contolini (Decoil)
+- Jacopo D'Eria (jderia)
+- Vlad Tkachenko (Vltka)
 
 Interfaccia, regole operative, dati seed e contenuti applicativi originali: realizzati per GestionaleToriniDemo.
 
