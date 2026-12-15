@@ -13,7 +13,7 @@ function SceltaFormato({ mese }: { mese: string }) {
     <form method="get" action="/commercialista/pacchetto" onSubmit={() => setTimeout(chiudi)}>
       <input type="hidden" name="mese" value={mese} />
       <div className="mdb">
-        <p className="nota">Permessi e ferie approvati e DDT emessi nel mese: gli stessi dati in tutti e due i formati.</p>
+        <p className="nota">Preventivi accettati, permessi e ferie approvati e DDT emessi nel mese: gli stessi dati in tutti e due i formati.</p>
         <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
           <legend className="small mut" style={{ fontWeight: 600, marginBottom: 4 }}>
             Formato del file

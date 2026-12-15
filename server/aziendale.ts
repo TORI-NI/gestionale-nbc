@@ -99,7 +99,7 @@ export async function leggiBusta(dati: FormData) {
 
 export async function registraInvio(dati: FormData) {
   return esegui(HR, z.object({}), dati, async ({ tx }) => {
-    await tx.insert(commercialistaLog).values({ data: oggi(), direzione: "Inviato", oggetto: `Pacchetto presenze e permessi ${mese(oggi())} inviato allo Studio` });
+    await tx.insert(commercialistaLog).values({ data: oggi(), direzione: "Inviato", oggetto: `Pacchetto preventivi accettati, presenze e permessi ${mese(oggi())} inviato allo Studio` });
     return "Invio al commercialista registrato";
   });
 }
