@@ -9,7 +9,8 @@ vi.mock("@/db", () => ({ apriDb: () => ambiente.db, db: () => ambiente.db }));
 vi.mock("@/lib/sessione", () => ({ trovaPersona: async () => ambiente.io }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const { creaArticolo, impostaArticoloAttivo, modificaArticolo } = await import("./operativo");
+const { creaArticolo, modificaArticolo } = await import("./operativo");
+const { archiviaScheda, ripristinaScheda } = await import("./archivio");
 const { aggiungiVoce } = await import("./commerciale");
 
 let db: DbProva;
@@ -21,6 +22,7 @@ const modulo = (campi: Record<string, string | number>) => {
   return fd;
 };
 const articolo = async (codice: string) => (await db.select().from(articoli).where(eq(articoli.codice, codice)))[0];
+const archivia = () => archiviaScheda(modulo({ tipo: "Articolo", id: "215", motivo: "Fuori produzione" }));
 const MACBOOK = { codice: "215", nome: "MacBook", tipo: "Computer", costo: 1500, prezzo: 1899, soglia: 1 };
 /** Modifica dalla scheda appena aperta: con la versione dell'articolo letta adesso (#62). */
 const modifica = async (campi: Record<string, string | number>) =>
@@ -71,28 +73,28 @@ describe("modificare un articolo (#22)", () => {
   });
 });
 
-describe("disattivare e riattivare un articolo (#22)", () => {
-  it("disattiva e riattiva senza cancellare l'articolo né i suoi movimenti", async () => {
+describe("archiviare e ripristinare un articolo (#22)", () => {
+  it("archivia e ripristina senza cancellare l'articolo né i suoi movimenti", async () => {
     await db.insert(movimenti).values({ articoloCodice: "215", delta: 3, causale: "Carico", staffId: persone.mag.id });
-    expect(await impostaArticoloAttivo(modulo({ codice: "215", attivo: "false" }))).toMatchObject({ ok: true, messaggio: "MacBok disattivato" });
-    expect((await articolo("215")).attivo).toBe(false);
+    expect(await archivia()).toMatchObject({ ok: true, messaggio: "Articolo 215 MacBok archiviato. Motivo: Fuori produzione" });
+    expect(await articolo("215")).toMatchObject({ attivo: false, motivoArchivio: "Fuori produzione", archiviatoDaId: persone.mag.id });
     expect(await db.select().from(movimenti)).toHaveLength(1);
-    expect(await impostaArticoloAttivo(modulo({ codice: "215", attivo: "true" }))).toMatchObject({ ok: true, messaggio: "MacBok riattivato" });
+    expect(await ripristinaScheda(modulo({ tipo: "Articolo", id: "215" }))).toMatchObject({ ok: true, messaggio: "Articolo 215 MacBok ripristinato" });
     expect((await articolo("215")).attivo).toBe(true);
   });
 
-  it("un tecnico non può disattivare", async () => {
+  it("un tecnico non può archiviare", async () => {
     ambiente.io = persone.tec;
-    expect(await impostaArticoloAttivo(modulo({ codice: "215", attivo: "false" }))).toMatchObject({ ok: false });
+    expect(await archivia()).toMatchObject({ ok: false });
     expect((await articolo("215")).attivo).toBe(true);
   });
 
-  it("un articolo disattivato non si può aggiungere a un preventivo", async () => {
+  it("un articolo archiviato non si può aggiungere a un preventivo", async () => {
     const [c] = await db.insert(clienti).values({ codice: "CL-1", tipo: "Azienda", nome: "Cliente", email: "c@prova.example", responsabileId: persone.comm.id }).returning();
     const [p] = await db.insert(preventivi).values({ codice: "PV-1", clienteId: c.id, responsabileId: persone.comm.id, titolo: "Prova" }).returning();
-    await impostaArticoloAttivo(modulo({ codice: "215", attivo: "false" }));
+    await archivia();
     ambiente.io = persone.comm;
-    expect(await aggiungiVoce(modulo({ id: p.id, codice: "215" }))).toEqual({ ok: false, messaggio: "Articolo disattivato: non si può aggiungere ai preventivi." });
+    expect(await aggiungiVoce(modulo({ id: p.id, codice: "215" }))).toEqual({ ok: false, messaggio: "Articolo archiviato: non si può aggiungere ai preventivi." });
     expect(await db.select().from(preventivoRighe)).toHaveLength(0);
   });
 });

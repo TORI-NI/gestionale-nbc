@@ -62,6 +62,36 @@ export function transizioneTrattativaConsentita(da: string, a: string): boolean 
   return da !== "vinta" && da !== "persa";
 }
 
+export const trattativaConclusa = (fase: string) => fase === "vinta" || fase === "persa";
+
+/**
+ * Fase della trattativa collegata dopo un passo del suo preventivo, o null se resta com'è:
+ * l'invio la porta a «Preventivo inviato» (mai indietro), l'accettazione la chiude come «Vinta».
+ */
+export function faseDopoPreventivo(fase: string, passo: "inviato" | "accettato"): string | null {
+  if (trattativaConclusa(fase)) return null;
+  if (passo === "accettato") return "vinta";
+  return fase === "contatto" || fase === "valutazione" ? "preventivo" : null;
+}
+
+/**
+ * Controllo su ogni cambio di fase fatto a mano: dice perché non si può fare, o null se va bene.
+ * La fase e i preventivi collegati devono raccontare la stessa cosa; quelli in archivio non contano, se non accettati.
+ */
+export function bloccoFase(da: string, a: string, collegati: readonly { codice: string; stato: StatoPreventivo; archiviato?: boolean }[]): string | null {
+  if (da === a) return null;
+  if (!transizioneTrattativaConsentita(da, a)) return "Una trattativa conclusa non può essere spostata.";
+  const accettato = collegati.find((p) => p.stato === "Accettato");
+  if (accettato) return a === "vinta" ? null : `Il cliente ha già accettato ${accettato.codice}: la trattativa può solo passare a «Vinta».`;
+  const validi = collegati.filter((p) => !p.archiviato);
+  // una vendita può chiudersi senza preventivo, ma «Preventivo inviato» ne presuppone uno
+  if (!validi.length) return a === "preventivo" ? "Nessun preventivo collegato: collega quello inviato al cliente, o creane uno dalla trattativa." : null;
+  const [primo] = validi;
+  if (a === "vinta") return validi.length === 1 ? `${primo.codice} è «${primo.stato}»: la trattativa è vinta quando il cliente accetta il preventivo.` : "Il cliente non ha ancora accettato nessuno dei preventivi collegati: la trattativa è vinta quando ne accetta uno.";
+  if (a === "preventivo" && !validi.some((p) => p.stato === "Inviato")) return validi.length === 1 ? `${primo.codice} è «${primo.stato}»: prima va segnato come inviato al cliente.` : "Nessuno dei preventivi collegati è stato inviato: prima ne va segnato uno come inviato al cliente.";
+  return null;
+}
+
 export const STATI_PREVENTIVO = ["Bozza", "In approvazione CEO", "Approvato", "Inviato", "Accettato", "Rifiutato"] as const;
 export type StatoPreventivo = (typeof STATI_PREVENTIVO)[number];
 
@@ -70,6 +100,30 @@ export type StatoOrdine = (typeof STATI_ORDINE)[number];
 
 export const STATI_PERMESSO = ["In attesa", "Approvato", "Rifiutato"] as const;
 export const DECISIONI_MODIFICA = ["In attesa CEO", "Approvata", "Rifiutata"] as const;
+
+/* ---------- Archivio ed eliminazioni ---------- */
+
+/** Schede che si possono archiviare ed eliminare; l'eliminazione passa sempre dal CEO (server/archivio.ts). */
+export const TIPI_SCHEDA = ["Cliente", "Trattativa", "Evento", "Preventivo", "Log", "Articolo"] as const;
+export type TipoScheda = (typeof TIPI_SCHEDA)[number];
+
+/** «Programmata» = approvata dal CEO, che fino alla data prevista può ancora annullarla. */
+export const STATI_ELIMINAZIONE = ["In attesa CEO", "Programmata", "Approvata", "Rifiutata", "Annullata"] as const;
+export type StatoEliminazione = (typeof STATI_ELIMINAZIONE)[number];
+/** Giorni tra l'approvazione del CEO e l'eliminazione vera: fino ad allora può ripensarci. */
+export const GIORNI_RIPENSAMENTO = 30;
+
+/** Con questo motivo la spiegazione a parole è obbligatoria. */
+export const ALTRO_MOTIVO = "Altro";
+/** Motivi tra cui scegliere quando si archivia: dicono al CEO perché la scheda è uscita dal lavoro. */
+export const MOTIVI_ARCHIVIO: Record<TipoScheda, readonly string[]> = {
+  Cliente: ["Non compra più", "Passato a un concorrente", "Attività cessata", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+  Trattativa: ["Il cliente non risponde", "Progetto rimandato", "Conclusa, non serve più in elenco", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+  Evento: ["Già svolto", "Annullato", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+  Preventivo: ["Sostituito da un nuovo preventivo", "Il cliente ha rinunciato", "Scaduto", "Concluso, non serve più in elenco", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+  Log: ["Periodo già controllato", "Attività non rilevanti", "Operazioni di prova", ALTRO_MOTIVO],
+  Articolo: ["Fuori produzione", "Non lo vendiamo più", "Sostituito da un altro articolo", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+};
 
 /* ---------- Richieste di acquisto ---------- */
 
@@ -108,15 +162,17 @@ export type AvvisoMancante = keyof typeof AVVISI_MANCANTE;
 /** Destinatari del task con l'elenco dei pezzi mancanti per l'assemblaggio. */
 export const RUOLI_TASK_PEZZI = ["mag", "amm"] as const satisfies readonly Ruolo[];
 
-export type Disponibilita = { stato: "Prelevato" | "Disponibile" | "Impegnato" | "Mancante" | "Servizio"; colore: Colore };
+export type Disponibilita = { stato: "Prelevato" | "Disponibile" | "Impegnato" | "Mancante" | "Servizio" | "Fuori catalogo"; colore: Colore };
 
 /**
  * Disponibilità di un pezzo della distinta.
+ * `fuoriCatalogo`: voce personalizzata del preventivo, che il magazzino non conta e non scarica.
  * `inCodaPrima`: pezzi dello stesso articolo che servono a ordini aperti, non ancora prelevati e creati prima di questo.
  */
-export function disponibilita(r: { servizio: boolean; segnalato: boolean; prelevato: boolean; qty: number; giacenza: number; inCodaPrima: number }): Disponibilita {
+export function disponibilita(r: { fuoriCatalogo?: boolean; servizio: boolean; segnalato: boolean; prelevato: boolean; qty: number; giacenza: number; inCodaPrima: number }): Disponibilita {
   if (r.servizio) return { stato: "Servizio", colore: "gry" };
   if (r.segnalato) return { stato: "Mancante", colore: "red" };
+  if (r.fuoriCatalogo) return { stato: "Fuori catalogo", colore: "blu" };
   if (r.prelevato) return { stato: "Prelevato", colore: "grn" };
   if (r.giacenza < r.qty) return { stato: "Mancante", colore: "red" };
   if (r.giacenza - r.inCodaPrima < r.qty) return { stato: "Impegnato", colore: "amb" };

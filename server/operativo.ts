@@ -9,7 +9,7 @@ import { oggi } from "@/lib/formato";
 import { causaleIn } from "@/lib/magazzini";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, esegui, facoltativo, idRiga, importo, intero, prossimo, salvaSeNonCambiato, testo, versioneLetta } from "./esegui";
-import { giacenzeMagazzini, magazziniOrdini, muovi } from "./magazzino";
+import { GIACENZA_INIZIALE, RETTIFICA, giacenzeMagazzini, magazziniOrdini, muovi } from "./magazzino";
 
 const MAGAZZINO = ["ceo", "mag"] as const;
 const OFFICINA = ["ceo", "mag", "tec"] as const;
@@ -31,8 +31,9 @@ async function ordine(tx: Tx, io: Persona, id: number): Promise<Ordine> {
 async function preleva(tx: Tx, io: Persona, o: Ordine) {
   if (o.prelevatoIl) return;
   const righe = await tx
-    .select({ codice: ordineRighe.articoloCodice, nome: articoli.nome, qty: ordineRighe.qty })
+    .select({ codice: articoli.codice, nome: articoli.nome, qty: ordineRighe.qty })
     .from(ordineRighe)
+    // le voci personalizzate non hanno un articolo: qui restano fuori, perché il magazzino non le conta
     .innerJoin(articoli, eq(articoli.codice, ordineRighe.articoloCodice))
     .where(and(eq(ordineRighe.ordineId, o.id), sql`${articoli.tipo} <> 'Servizio'`))
     .orderBy(articoli.codice) // ordine fisso: due prelievi contemporanei non si bloccano a vicenda
@@ -172,8 +173,9 @@ export async function generaDdt(dati: FormData) {
     const righe = await tx
       .select({ descrizione: ordineRighe.descrizione, seriali: ordineRighe.seriali, qty: ordineRighe.qty })
       .from(ordineRighe)
-      .innerJoin(articoli, eq(articoli.codice, ordineRighe.articoloCodice))
-      .where(and(eq(ordineRighe.ordineId, o.id), sql`${articoli.tipo} <> 'Servizio'`)) // sul DDT viaggiano solo beni
+      .leftJoin(articoli, eq(articoli.codice, ordineRighe.articoloCodice))
+      // sul DDT viaggiano solo beni: lo dice il catalogo o, per le voci personalizzate, la riga stessa
+      .where(and(eq(ordineRighe.ordineId, o.id), sql`coalesce(${articoli.tipo} <> 'Servizio', not ${ordineRighe.servizio})`))
       .orderBy(ordineRighe.id);
     if (!righe.length) throw new Avviso("L'ordine contiene solo servizi: non serve un DDT.");
     await tx.insert(ddtRighe).values(righe.map((r) => ({ ddtId: d.id, descrizione: r.descrizione + (r.seriali ? ` (S/N: ${r.seriali})` : ""), qty: r.qty })));
@@ -201,8 +203,8 @@ const MAX_RETTIFICA = 9999;
 
 export async function rettificaGiacenza(dati: FormData) {
   const delta = intero("Quantità", -MAX_RETTIFICA, MAX_RETTIFICA).refine((n) => n !== 0, "Quantità: serve un numero diverso da zero");
-  return esegui(MAGAZZINO, z.object({ codice: testo("Articolo", 60), delta }), dati, async ({ tx, io, dati }) => {
-    const a = await muovi(tx, io, dati.codice, dati.delta, "Rettifica manuale");
+  return esegui(MAGAZZINO, z.object({ codice: testo("Articolo", 60), delta, motivo: facoltativo(120) }), dati, async ({ tx, io, dati }) => {
+    const a = await muovi(tx, io, dati.codice, dati.delta, dati.motivo ? `${RETTIFICA}: ${dati.motivo}` : RETTIFICA);
     if (!a) throw new Avviso("La giacenza non può scendere sotto zero.");
     return `${a.nome}: ${a.qty} pz`;
   });
@@ -241,7 +243,7 @@ export async function creaArticolo(dati: FormData) {
     await eanLibero(tx, campi.ean);
     const [a] = await tx.insert(articoli).values({ ...campi, qty: 0 }).onConflictDoNothing().returning();
     if (!a) throw new Avviso(`Il codice ${campi.codice} esiste già.`);
-    if (qty) await muovi(tx, io, a.codice, qty, "Giacenza iniziale");
+    if (qty) await muovi(tx, io, a.codice, qty, GIACENZA_INIZIALE);
     return "Articolo aggiunto";
   });
 }
@@ -266,14 +268,5 @@ export async function modificaArticolo(dati: FormData) {
     const scheda = { nome: `Articolo ${a.codice} ${a.nome}`, href: `/inventario/${encodeURIComponent(a.codice)}` };
     await salvaSeNonCambiato(tx, io, articoli, dove, { aggiornatoIl, cambiati }, campi, scheda);
     return `Articolo ${campi.nome} aggiornato`;
-  });
-}
-
-export async function impostaArticoloAttivo(dati: FormData) {
-  const schema = z.object({ codice: testo("Articolo", 60), attivo: z.enum(["true", "false"]).transform((v) => v === "true") });
-  return esegui(MAGAZZINO, schema, dati, async ({ tx, dati }) => {
-    const [a] = await tx.update(articoli).set({ attivo: dati.attivo }).where(eq(articoli.codice, dati.codice)).returning();
-    if (!a) throw new Avviso("Articolo non trovato.");
-    return `${a.nome} ${a.attivo ? "riattivato" : "disattivato"}`;
   });
 }

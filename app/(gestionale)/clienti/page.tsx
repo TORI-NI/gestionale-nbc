@@ -1,15 +1,16 @@
-import { asc } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FinestraModulo } from "@/components/azioni";
+import { NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { StatoCliente } from "@/components/cliente";
-import { Campo, Esporta, Scelta, Schede, Tabella, Tag, Testata } from "@/components/ui";
-import { db } from "@/db";
-import { clienti } from "@/db/schema";
-import { datiMancanti, elencoMancanti, giorniDa, statoCliente } from "@/lib/cliente";
-import { CANALI_CLIENTE, type StatoCliente as Stato, TIPI_CLIENTE } from "@/lib/dominio";
+import { type CampoFiltro, Filtri } from "@/components/filtri";
+import { NuovoCliente } from "@/components/nuovo-cliente";
+import { Esporta, Paginatore, Schede, Tabella, Tag, Testata } from "@/components/ui";
+import { datiMancanti, elencoMancanti, giorniDa } from "@/lib/cliente";
+import type { StatoCliente as Stato } from "@/lib/dominio";
+import { quanti, testoFiltro } from "@/lib/pagine";
 import { richiediPersona } from "@/lib/sessione";
-import { creaCliente } from "@/server/commerciale";
+import { contaClienti, elencoClienti } from "@/server/elenchi";
+import { eliminazioniAperte } from "@/server/eliminazioni";
 
 export const metadata: Metadata = { title: "Clienti" };
 
@@ -19,84 +20,48 @@ const SCHEDE: [id: string, testo: string, stato?: Stato][] = [
   ["da-completare", "Da completare", "Da completare"],
   ["attivi", "Attivi", "Attivo"],
   ["disattivati", "Disattivati", "Disattivato"],
+  ["archiviati", "Archiviati"],
 ];
 
-export default async function Clienti({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+const CLIENTI = ["cliente", "clienti"] as const;
+const FILTRI: CampoFiltro[] = [{ tipo: "cerca", nome: "q", etichetta: "Cerca per nome, contatto, indirizzo o dati fiscali" }];
+
+export default async function Clienti({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; pagina?: string }> }) {
   const io = await richiediPersona("/clienti");
-  const { tab } = await searchParams;
+  const { tab, pagina, ...p } = await searchParams;
+  const q = testoFiltro(p.q);
   const scheda = SCHEDE.find(([id]) => id === tab) ?? SCHEDE[0];
-  const tutti = await db().select().from(clienti).orderBy(asc(clienti.nome));
-  const conta = (stato: Stato) => tutti.filter((c) => statoCliente(c) === stato).length;
-  const elenco = scheda[2] ? tutti.filter((c) => statoCliente(c) === scheda[2]) : tutti;
+  // i clienti archiviati compaiono solo nella loro scheda
+  const inArchivio = scheda[0] === "archiviati";
+  const [elenco, conta, eliminazioni] = await Promise.all([elencoClienti({ q, stato: scheda[2], archiviati: inArchivio }, pagina), contaClienti(), eliminazioniAperte("Cliente")]);
   const daCompletare = scheda[0] === "da-completare";
 
   return (
     <>
-      <Testata briciole="Clienti" titolo="Anagrafica Clienti" accanto={<Tag>{tutti.length} clienti</Tag>}>
+      <Testata briciole="Clienti" titolo="Anagrafica Clienti" accanto={<Tag>{quanti(conta.tutti, CLIENTI)}</Tag>}>
         <Esporta tipo="clienti" testo="Esporta tutti i clienti" />
-        {(io.ruolo === "ceo" || io.ruolo === "comm") && (
-          <FinestraModulo titolo="Nuovo cliente" bottone="+ Nuovo cliente" classe="btn pri" azione={creaCliente} invia="Salva cliente">
-            <p className="small mut" style={{ marginTop: 0 }}>
-              Bastano i campi con * per registrare il contatto: i dati fiscali si possono completare dopo. Finché mancano, il cliente resta «Da completare».
-            </p>
-            <div className="grid g2">
-              <Campo etichetta="Tipo">
-                <Scelta name="tipo" voci={TIPI_CLIENTE} />
-              </Campo>
-              <Campo etichetta="Ragione sociale / Nome *">
-                <input className="in" name="nome" required placeholder="Es. TechDesign Srl" />
-              </Campo>
-              <Campo etichetta="Telefono *">
-                <input className="in" name="telefono" required placeholder="055 ..." />
-              </Campo>
-              <Campo etichetta="Email *">
-                <input className="in" type="email" name="email" required placeholder="info@..." />
-              </Campo>
-              <Campo etichetta="Canale di provenienza *">
-                <select className="in" name="canale" required defaultValue="">
-                  <option value="" disabled>
-                    Scegli…
-                  </option>
-                  {CANALI_CLIENTE.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </Campo>
-              <Campo etichetta="Indirizzo consegna">
-                <input className="in" name="indirizzo" />
-              </Campo>
-              <Campo etichetta="Partita IVA (aziende)">
-                <input className="in" name="piva" inputMode="numeric" placeholder="11 cifre" />
-              </Campo>
-              <Campo etichetta="Codice SDI / PEC (aziende)">
-                <input className="in" name="sdi" />
-              </Campo>
-              <Campo etichetta="Codice fiscale (privati)">
-                <input className="in" name="codiceFiscale" style={{ textTransform: "uppercase" }} placeholder="16 caratteri (persona) o 11 cifre" />
-              </Campo>
-            </div>
-          </FinestraModulo>
-        )}
+        {(io.ruolo === "ceo" || io.ruolo === "comm") && <NuovoCliente />}
       </Testata>
       <Schede
         base="/clienti"
         attiva={scheda[0]}
-        voci={SCHEDE.map(([id, testo, stato]) => [id, stato ? `${testo} (${conta(stato)})` : testo] as [string, string])}
+        voci={SCHEDE.map(([id, testo, stato]) => [id, stato ? `${testo} (${conta[stato]})` : id === "archiviati" ? `${testo} (${conta.archiviati})` : testo] as [string, string])}
       />
       {daCompletare && (
         <p className="small mut" style={{ marginTop: 0 }}>
           Clienti registrati senza tutti i dati obbligatori. Apri la scheda, completa i dati mancanti e il cliente diventa «Attivo».
         </p>
       )}
-      <Tabella colonne={daCompletare ? ["Cliente", "Stato", "Dati mancanti", "Da", "Canale"] : ["Cliente", "Stato", "Tipo", "Telefono", "Email", "P.IVA / CF / SDI"]}>
-        {elenco.length === 0 && (
+      <Filtri base="/clienti" fissi={{ tab: scheda[0] }} campi={FILTRI} valori={{ q }} riassunto={quanti(elenco.totale, CLIENTI)} />
+      <Tabella colonne={inArchivio ? ["Cliente", "Stato", "Motivo dell'archiviazione"] : daCompletare ? ["Cliente", "Stato", "Dati mancanti", "Da", "Canale"] : ["Cliente", "Stato", "Tipo", "Telefono", "Email", "P.IVA / CF / SDI"]}>
+        {elenco.totale === 0 && (
           <tr>
             <td colSpan={6} className="mut">
-              {daCompletare ? "Nessun cliente da completare." : "Nessun cliente."}
+              {q ? "Nessun cliente trovato. Prova a cambiare la ricerca." : daCompletare ? "Nessun cliente da completare." : inArchivio ? "Nessun cliente in archivio." : "Nessun cliente."}
             </td>
           </tr>
         )}
-        {elenco.map((c) => (
+        {elenco.righe.map((c) => (
           <tr key={c.id} className="click">
             <td>
               <Link href={`/clienti/${c.codice}`}>
@@ -107,9 +72,13 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
               </div>
             </td>
             <td>
-              <StatoCliente cliente={c} />
+              <StatoCliente cliente={c} /> <TagEliminazione eliminazione={eliminazioni.get(String(c.id))} />
             </td>
-            {daCompletare ? (
+            {inArchivio ? (
+              <td>
+                <NotaArchivio motivo={c.motivoArchivio} il={c.archiviatoIl} da={c.archiviatoDa?.nome} />
+              </td>
+            ) : daCompletare ? (
               <>
                 <td className="small">{elencoMancanti(datiMancanti(c))}</td>
                 <td className="small">{giorniDa(c.creatoIl) === 1 ? "1 giorno" : `${giorniDa(c.creatoIl)} giorni`}</td>
@@ -130,6 +99,7 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
           </tr>
         ))}
       </Tabella>
+      <Paginatore base="/clienti" parametri={{ tab: scheda[0], q }} elenco={elenco} nomi={CLIENTI} />
     </>
   );
 }

@@ -69,12 +69,17 @@ await db.transaction(async (tx) => {
       .returning()
   ).map((c) => c.id);
 
-  await tx.insert(t.trattative).values([
-    { clienteId: rossi, titolo: '3 Workstation CAD custom + 6 Monitor 27"', fase: "preventivo", valore: 5850, responsabileId: comm, prossimaAzione: "Attesa conferma preventivo PV-2026-026", entro: "2026-12-14" },
-    { clienteId: creator, titolo: "PC Gaming / Editing 4K ad-hoc", fase: "valutazione", valore: 2450, responsabileId: comm, prossimaAzione: "Verificare compatibilità GPU in magazzino", entro: "2026-12-13" },
-    { clienteId: legale, titolo: "Upgrade 8 kit periferiche ufficio", fase: "contatto", valore: 950, responsabileId: comm, prossimaAzione: "Chiamare segreteria per appuntamento", entro: "2026-12-15" },
-    { clienteId: delta, titolo: "2 PC Ufficio + Stampante etichette", fase: "vinta", valore: 1980, responsabileId: comm, prossimaAzione: "In lavorazione presso officina", entro: "2026-12-10" },
-  ]);
+  const [cad, , , ufficio] = (
+    await tx
+      .insert(t.trattative)
+      .values([
+        { clienteId: rossi, titolo: '3 Workstation CAD custom + 6 Monitor 27"', fase: "valutazione", valore: 5850, responsabileId: comm, prossimaAzione: "Inviare PV-2026-026 appena il CEO autorizza lo sconto", entro: "2026-12-14" },
+        { clienteId: creator, titolo: "PC Gaming / Editing 4K ad-hoc", fase: "valutazione", valore: 2450, responsabileId: comm, prossimaAzione: "Verificare compatibilità GPU in magazzino", entro: "2026-12-13" },
+        { clienteId: legale, titolo: "Upgrade 8 kit periferiche ufficio", fase: "contatto", valore: 950, responsabileId: comm, prossimaAzione: "Chiamare segreteria per appuntamento", entro: "2026-12-15" },
+        { clienteId: delta, titolo: "2 PC Ufficio + Stampante etichette", fase: "vinta", valore: 1980, responsabileId: comm, prossimaAzione: "In lavorazione presso officina", entro: "2026-12-10" },
+      ])
+      .returning()
+  ).map((x) => x.id);
 
   await tx.insert(t.articoli).values(ARTICOLI);
 
@@ -82,8 +87,8 @@ await db.transaction(async (tx) => {
     await tx
       .insert(t.preventivi)
       .values([
-        { codice: "PV-2026-025", clienteId: delta, responsabileId: comm, titolo: "2 PC Ufficio + Periferiche", stato: "Accettato", creatoIl: alle("2026-12-09T10:30") },
-        { codice: "PV-2026-026", clienteId: rossi, responsabileId: comm, titolo: "Setup 3 Workstation CAD Custom", stato: "In approvazione CEO", motivoCeo: "Sconto commerciale 12% su ordine da 3 postazioni complete (soglia standard 8%).", creatoIl: alle("2026-12-11T15:30") },
+        { codice: "PV-2026-025", clienteId: delta, trattativaId: ufficio, responsabileId: comm, titolo: "2 PC Ufficio + Periferiche", stato: "Accettato", creatoIl: alle("2026-12-09T10:30") },
+        { codice: "PV-2026-026", clienteId: rossi, trattativaId: cad, responsabileId: comm, titolo: "Setup 3 Workstation CAD Custom", stato: "In approvazione CEO", motivoCeo: "Sconto commerciale 12% su ordine da 3 postazioni complete (soglia standard 8%).", creatoIl: alle("2026-12-11T15:30") },
       ])
       .returning()
   ).map((p) => p.id);

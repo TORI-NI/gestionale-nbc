@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { type Colore, NOME_RUOLO, type Ruolo, coloreStato } from "@/lib/dominio";
 import { iniziali, istante } from "@/lib/formato";
+import { PER_PAGINA, type Pagina, indirizzo, numeriPagina, quanti } from "@/lib/pagine";
 import { Icona, type NomeIcona } from "./icona";
 
 export const Tag = ({ colore = "gry", children }: { colore?: Colore; children: ReactNode }) => <span className={`tag t-${colore}`}>{children}</span>;
@@ -34,8 +35,31 @@ export function Testata({ briciole, titolo, indietro, sotto, accanto, children }
   );
 }
 
-export const Campo = ({ etichetta, aiuto, children }: { etichetta: string; aiuto?: string; children: ReactNode }) => (
-  <label className="f">
+/** Gruppo di campi di una finestra, con un titolo; `dopo` per quelli che possono aspettare. */
+export const Sezione = ({ titolo, nota, dopo, children }: { titolo: string; nota?: string; dopo?: boolean; children: ReactNode }) => (
+  <div role="group" aria-label={titolo} className={dopo ? "sez dopo" : "sez"}>
+    <h3>
+      {titolo}
+      {nota && <small>{nota}</small>}
+    </h3>
+    <div className="grid g2">{children}</div>
+  </div>
+);
+
+/** Poche alternative tutte in vista, una sola attiva; `colore` distingue gli esiti. */
+export const Segmenti = ({ etichetta, name, voci, valore, cambia }: { etichetta: string; name: string; voci: { valore: string; testo: string; colore?: Colore; disabled?: boolean }[]; valore: string; cambia?: (valore: string) => void }) => (
+  <div role="radiogroup" aria-label={etichetta} className="seg">
+    {voci.map((v) => (
+      <label key={v.valore} className={v.colore && `t-${v.colore}`}>
+        <input type="radio" name={name} value={v.valore} defaultChecked={v.valore === valore} disabled={v.disabled} onChange={cambia && (() => cambia(v.valore))} />
+        <span>{v.testo}</span>
+      </label>
+    ))}
+  </div>
+);
+
+export const Campo = ({ etichetta, aiuto, largo, children }: { etichetta: string; aiuto?: string; largo?: boolean; children: ReactNode }) => (
+  <label className={largo ? "f largo" : "f"}>
     <span>{etichetta}</span>
     {children}
     {aiuto && <small>{aiuto}</small>}
@@ -119,3 +143,38 @@ export const Esporta = ({ tipo, formato, testo = "Esporta CSV" }: { tipo: string
     {testo}
   </a>
 );
+
+/** Pagine di un elenco (lib/pagine.ts); con una pagina sola non compare. `parametri` sono i filtri da non perdere. */
+export function Paginatore({ base, parametri = {}, nomi, elenco: { pagina, pagine, totale } }: { base: string; parametri?: Record<string, string | undefined>; nomi: readonly [string, string]; elenco: Omit<Pagina<unknown>, "righe"> }) {
+  if (pagine === 1) return null;
+  const vai = (n: number) => indirizzo(base, { ...parametri, pagina: n > 1 ? n : undefined });
+  const primo = (pagina - 1) * PER_PAGINA + 1;
+  return (
+    <nav className="pagine" aria-label="Pagine">
+      <span className="small mut">
+        {primo}–{Math.min(totale, primo + PER_PAGINA - 1)} di {quanti(totale, nomi)}
+      </span>
+      {pagina > 1 && (
+        <Link className="btn sm" href={vai(pagina - 1)} rel="prev">
+          ← Precedenti
+        </Link>
+      )}
+      {numeriPagina(pagina, pagine).map((n, i) =>
+        n === null ? (
+          <span key={`salto-${i}`} className="mut">
+            …
+          </span>
+        ) : (
+          <Link key={n} className={n === pagina ? "btn sm pri" : "btn sm"} href={vai(n)} aria-label={`Pagina ${n}`} aria-current={n === pagina ? "page" : undefined}>
+            {n}
+          </Link>
+        ),
+      )}
+      {pagina < pagine && (
+        <Link className="btn sm" href={vai(pagina + 1)} rel="next">
+          Successive →
+        </Link>
+      )}
+    </nav>
+  );
+}

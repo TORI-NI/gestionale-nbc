@@ -1,26 +1,20 @@
 import Link from "next/link";
 import type { clienti } from "@/db/schema";
-import { completezza, datiMancanti, elencoMancanti, statoCliente } from "@/lib/cliente";
-import { Stato } from "./ui";
+import { OBBLIGATORI, completezza, datiMancanti, elencoMancanti, statoCliente } from "@/lib/cliente";
+import { CANALE_NON_INDICATO, CANALI_CLIENTE } from "@/lib/dominio";
+import { salvaAnagrafica, salvaDatiFiscali } from "@/server/commerciale";
+import { FinestraModulo } from "./azioni";
+import { Campo, Scelta, Sezione, Stato, Tag } from "./ui";
 
 type Cliente = typeof clienti.$inferSelect;
 
-/** Avviso «anagrafica incompleta» (#39, #40); non mostra nulla se il cliente è completo. */
-export function AnagraficaIncompleta({ cliente, perPreventivo = false }: { cliente: Cliente; perPreventivo?: boolean }) {
+/** Avviso «anagrafica incompleta» nel preventivo (#39, #40); non mostra nulla se il cliente è completo. */
+export function AnagraficaIncompleta({ cliente }: { cliente: Cliente }) {
   const mancanti = datiMancanti(cliente);
   if (!mancanti.length) return null;
   return (
     <div className="alert a-amb" role="status">
-      <b>Anagrafica incompleta:</b> {elencoMancanti(mancanti)}.
-      {perPreventivo ? (
-        <>
-          {" "}
-          Il preventivo si può preparare, ma per confermarlo e inviarlo{" "}
-          <Link href={`/clienti/${cliente.codice}`}>completa la scheda di {cliente.nome}</Link>.
-        </>
-      ) : (
-        " Completala qui sotto: senza questi dati non si possono emettere preventivi."
-      )}
+      <b>Anagrafica incompleta:</b> {elencoMancanti(mancanti)}. Il preventivo si può preparare, ma per confermarlo e inviarlo <Link href={`/clienti/${cliente.codice}`}>completa la scheda di {cliente.nome}</Link>.
     </div>
   );
 }
@@ -45,8 +39,59 @@ export function BarraCompletezza({ cliente }: { cliente: Cliente }) {
         <b style={{ width: `${percentuale}%` }} />
       </div>
       <div className="small" style={{ marginTop: 6 }}>
-        Finché mancano questi dati non si possono confermare né inviare preventivi. Completali qui sotto: il cliente diventerà «Attivo».
+        Finché mancano questi dati non si possono confermare né inviare preventivi. Completali con «Modifica»: il cliente diventerà «Attivo».
       </div>
     </div>
   );
 }
+
+/** Un dato del cliente da leggere; se è obbligatorio e manca, si vede. */
+export const Dato = ({ cliente, campo, href }: { cliente: Cliente; campo: (typeof OBBLIGATORI)[number]["campo"] | "email"; href?: string }) => {
+  const valore = cliente[campo];
+  const obbligatorio = OBBLIGATORI.some((o) => o.campo === campo && (!o.per || o.per === cliente.tipo));
+  if (!valore) return obbligatorio ? <Tag colore="amb">Da completare</Tag> : <span className="mut">—</span>;
+  return href ? <a href={href}>{valore}</a> : valore;
+};
+
+const versione = (c: Cliente) => ({ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() });
+const conAsterisco = (c: Cliente, tipo: Cliente["tipo"], testo: string) => (c.tipo === tipo ? `${testo} *` : testo);
+
+export const ModificaAnagrafica = ({ c }: { c: Cliente }) => (
+  <FinestraModulo titolo="Modifica anagrafica" sotto={`${c.codice} · ${c.nome}`} bottone="Modifica" nomeAccessibile={`Modifica l'anagrafica di ${c.nome}`} classe="btn sm" azione={salvaAnagrafica} dati={versione(c)} invia="Salva anagrafica">
+    <Sezione titolo="Cliente">
+      <Campo etichetta="Ragione sociale / Nome *" largo>
+        <input className="in forte" name="nome" defaultValue={c.nome} required />
+      </Campo>
+      <Campo etichetta="Canale di provenienza">
+        <Scelta name="canale" voci={c.canale === CANALE_NON_INDICATO ? [CANALE_NON_INDICATO, ...CANALI_CLIENTE] : CANALI_CLIENTE} defaultValue={c.canale} />
+      </Campo>
+    </Sezione>
+    <Sezione titolo="Contatti">
+      <Campo etichetta="Telefono *">
+        <input className="in" name="telefono" defaultValue={c.telefono} />
+      </Campo>
+      <Campo etichetta="Email *" aiuto="Qui arrivano i preventivi">
+        <input className="in" type="email" name="email" defaultValue={c.email} required />
+      </Campo>
+      <Campo etichetta="Indirizzo di consegna *" largo>
+        <input className="in" name="indirizzo" defaultValue={c.indirizzo} />
+      </Campo>
+    </Sezione>
+  </FinestraModulo>
+);
+
+export const ModificaDatiFiscali = ({ c }: { c: Cliente }) => (
+  <FinestraModulo titolo="Modifica dati fiscali" sotto={`${c.codice} · ${c.nome}`} bottone="Modifica" nomeAccessibile={`Modifica i dati fiscali di ${c.nome}`} classe="btn sm" azione={salvaDatiFiscali} dati={versione(c)} invia="Salva dati fiscali">
+    <Sezione titolo="Fatturazione" nota={c.tipo === "Azienda" ? "Per un'azienda servono partita IVA e SDI o PEC" : "Per un privato serve il codice fiscale"}>
+      <Campo etichetta={conAsterisco(c, "Azienda", "Partita IVA")}>
+        <input className="in" name="piva" inputMode="numeric" defaultValue={c.piva} />
+      </Campo>
+      <Campo etichetta={conAsterisco(c, "Privato", "Codice fiscale")}>
+        <input className="in" name="codiceFiscale" style={{ textTransform: "uppercase" }} defaultValue={c.codiceFiscale} />
+      </Campo>
+      <Campo etichetta={conAsterisco(c, "Azienda", "Codice SDI / PEC")} largo>
+        <input className="in" name="sdi" defaultValue={c.sdi} />
+      </Campo>
+    </Sezione>
+  </FinestraModulo>
+);

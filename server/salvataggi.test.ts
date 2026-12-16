@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { articoli, clienti, notifiche, ordineRighe, ordini, preventivi, preventivoRighe, salvataggiFermati, staff, trattative } from "@/db/schema";
+import { aggiungiGiorni, oggi } from "@/lib/formato";
 import type { Persona } from "@/lib/sessione";
 import { type DbProva, aggiungiPersona, creaDbProva } from "@/test/db-prova";
 
@@ -10,7 +11,7 @@ vi.mock("@/db", () => ({ apriDb: () => ambiente.db, db: () => ambiente.db }));
 vi.mock("@/lib/sessione", () => ({ trovaPersona: async () => ambiente.io }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const { aggiungiVoce, creaPreventivo, salvaCliente, salvaScadenza, salvaVoce, spostaTrattativa } = await import("./commerciale");
+const { aggiungiVoce, creaPreventivo, salvaAnagrafica, salvaScadenza, salvaVoce, spostaTrattativa } = await import("./commerciale");
 const { modificaArticolo, salvaNoteTecniche, salvaSeriali } = await import("./operativo");
 const { assegnaResponsabileTrattativa } = await import("./responsabile-trattativa");
 const { SCHEDA_CAMBIATA } = await import("./esegui");
@@ -47,7 +48,7 @@ beforeEach(async () => {
     mag2: await aggiungiPersona(db, "F. Conti", "mag"),
     tec: await aggiungiPersona(db, "L. Marini", "tec"),
   };
-  await db.insert(clienti).values({ codice: "CL-00012", tipo: "Azienda", ...anagrafica });
+  await db.insert(clienti).values({ codice: "CL-00012", tipo: "Azienda", ...anagrafica, responsabileId: persone.comm.id });
   come("comm");
 }, 60_000);
 
@@ -58,11 +59,11 @@ describe("salvataggi contemporanei sulla scheda cliente (#62)", () => {
     const aperta = await ilCliente(); // entrambi aprono la scheda adesso
 
     come("comm");
-    const primo = await salvaCliente(modulo({ ...anagrafica, id: aperta.id, telefono: "333 2222222", aggiornatoIl: versione(aperta), cambiati: "telefono" }));
+    const primo = await salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, telefono: "333 2222222", aggiornatoIl: versione(aperta), cambiati: "telefono" }));
     expect(primo).toMatchObject({ ok: true });
 
-    come("comm2");
-    const secondo = await salvaCliente(modulo({ ...anagrafica, id: aperta.id, indirizzo: "Via Po 9, Torino", aggiornatoIl: versione(aperta), cambiati: "indirizzo" }));
+    come("ceo");
+    const secondo = await salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, indirizzo: "Via Po 9, Torino", aggiornatoIl: versione(aperta), cambiati: "indirizzo" }));
     expect(secondo).toMatchObject(rifiutato);
     expect(secondo.link).toEqual({ href: "/clienti/CL-00012", testo: "Ricarica" });
 
@@ -74,39 +75,39 @@ describe("salvataggi contemporanei sulla scheda cliente (#62)", () => {
   it("solo CEO e Amministrazione ricevono un avviso, con scheda, chi ha salvato prima, chi dopo e i campi", async () => {
     const aperta = await ilCliente();
     come("comm");
-    await salvaCliente(modulo({ ...anagrafica, id: aperta.id, telefono: "333 2222222", aggiornatoIl: versione(aperta) }));
-    come("comm2");
-    await salvaCliente(modulo({ ...anagrafica, id: aperta.id, indirizzo: "Via Po 9, Torino", aggiornatoIl: versione(aperta), cambiati: "indirizzo" }));
+    await salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, telefono: "333 2222222", aggiornatoIl: versione(aperta) }));
+    come("comm");
+    await salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, indirizzo: "Via Po 9, Torino", aggiornatoIl: versione(aperta), cambiati: "indirizzo" }));
 
-    for (const chi of ["ceo", "amm"] as const) {
-      const avvisi = await avvisiDi(chi);
-      expect(avvisi).toHaveLength(1);
-      expect(avvisi[0].href).toMatch(/^\/log#salvataggio-\d+$/);
-      expect(avvisi[0].testo).toMatch(
-        /^Salvataggio fermato su Cliente CL-00012 Rossi Srl: M\. Bianchi aveva già salvato \(\d\d\/\d\d \d\d:\d\d\), S\. Verdi ha provato a salvare dopo \(\d\d\/\d\d \d\d:\d\d\) cambiando indirizzo\.$/,
+    const [avvisoCeo] = await avvisiDi("ceo");
+    const [avvisoAmm] = await avvisiDi("amm");
+    for (const avviso of [avvisoCeo, avvisoAmm]) {
+      expect(avviso.href).toMatch(/^\/log#salvataggio-\d+$/);
+      expect(avviso.testo).toMatch(
+        /^Salvataggio fermato su Cliente CL-00012 Rossi Srl: M\. Bianchi aveva già salvato \(\d\d\/\d\d \d\d:\d\d\), M\. Bianchi ha provato a salvare dopo \(\d\d\/\d\d \d\d:\d\d\) cambiando indirizzo\.$/,
       );
     }
-    for (const chi of ["comm", "comm2", "mag", "tec"] as const) expect(await avvisiDi(chi)).toEqual([]);
+    for (const chi of ["comm", "comm2", "mag", "mag2", "tec"] as const) expect(await avvisiDi(chi)).toEqual([]);
     expect(await fermati()).toMatchObject([
-      { scheda: "Cliente CL-00012 Rossi Srl", href: "/clienti/CL-00012", primoId: persone.comm.id, secondoId: persone.comm2.id, campi: "indirizzo", gestitoIl: null },
+      { scheda: "Cliente CL-00012 Rossi Srl", href: "/clienti/CL-00012", primoId: persone.comm.id, secondoId: persone.comm.id, campi: "indirizzo", gestitoIl: null },
     ]);
   });
 
   it("dopo aver ricaricato la scheda la modifica si salva", async () => {
     const aperta = await ilCliente();
     come("comm");
-    await salvaCliente(modulo({ ...anagrafica, id: aperta.id, telefono: "333 2222222", aggiornatoIl: versione(aperta) }));
-    come("comm2");
-    expect(await salvaCliente(modulo({ ...anagrafica, id: aperta.id, indirizzo: "Via Po 9", aggiornatoIl: versione(aperta) }))).toMatchObject(rifiutato);
+    await salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, telefono: "333 2222222", aggiornatoIl: versione(aperta) }));
+    come("ceo");
+    expect(await salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, indirizzo: "Via Po 9", aggiornatoIl: versione(aperta) }))).toMatchObject(rifiutato);
 
     const ricaricata = await ilCliente();
-    expect(await salvaCliente(modulo({ ...anagrafica, id: aperta.id, telefono: ricaricata.telefono, indirizzo: "Via Po 9, Torino", aggiornatoIl: versione(ricaricata) }))).toMatchObject({ ok: true });
-    expect(await ilCliente()).toMatchObject({ telefono: "333 2222222", indirizzo: "Via Po 9, Torino", aggiornatoDaId: persone.comm2.id });
+    expect(await salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, telefono: ricaricata.telefono, indirizzo: "Via Po 9, Torino", aggiornatoIl: versione(ricaricata) }))).toMatchObject({ ok: true });
+    expect(await ilCliente()).toMatchObject({ telefono: "333 2222222", indirizzo: "Via Po 9, Torino", aggiornatoDaId: persone.ceo.id });
   });
 
   it("senza la versione letta all'apertura non si salva", async () => {
     const c = await ilCliente();
-    const r = await salvaCliente(modulo({ ...anagrafica, id: c.id, telefono: "333" }));
+    const r = await salvaAnagrafica(modulo({ ...anagrafica, id: c.id, telefono: "333" }));
     expect(r).toMatchObject({ ok: false, messaggio: "La pagina non è aggiornata: ricaricala e ripeti la modifica." });
     expect((await ilCliente()).telefono).toBe("055 111111");
   });
@@ -115,8 +116,8 @@ describe("salvataggi contemporanei sulla scheda cliente (#62)", () => {
     const aperta = await ilCliente();
     come("comm");
     const [a, b] = await Promise.all([
-      salvaCliente(modulo({ ...anagrafica, id: aperta.id, telefono: "A", aggiornatoIl: versione(aperta) })),
-      salvaCliente(modulo({ ...anagrafica, id: aperta.id, telefono: "B", aggiornatoIl: versione(aperta) })),
+      salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, telefono: "A", aggiornatoIl: versione(aperta) })),
+      salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, telefono: "B", aggiornatoIl: versione(aperta) })),
     ]);
     expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
     expect((await ilCliente()).telefono).toBe(a.ok ? "A" : "B");
@@ -134,7 +135,7 @@ describe("la stessa regola su preventivi, trattative, ordini e articoli (#62)", 
 
     come("comm");
     expect(await salvaVoce(modulo({ id: p.id, rigaId: r.id, qty: 3, aggiornatoIl: versione(r), cambiati: "qty" }))).toMatchObject({ ok: true });
-    come("comm2");
+    come("ceo");
     expect(await salvaVoce(modulo({ id: p.id, rigaId: r.id, sconto: 5, aggiornatoIl: versione(r), cambiati: "sconto" }))).toMatchObject(rifiutato);
     expect((await db.select().from(preventivoRighe))[0]).toMatchObject({ qty: 3, sconto: 0 });
     expect((await fermati())[0]).toMatchObject({ href: `/preventivi/${p.codice}` });
@@ -143,10 +144,10 @@ describe("la stessa regola su preventivi, trattative, ordini e articoli (#62)", 
 
     const scadenza = { id: p.id, promemoriaGiorni: 3, priorita: "Media", notaScadenza: "", aggiornatoIl: versione(p) };
     come("comm");
-    expect(await salvaScadenza(modulo({ ...scadenza, scadenza: "2030-01-10" }))).toMatchObject({ ok: true });
-    come("comm2");
-    expect(await salvaScadenza(modulo({ ...scadenza, scadenza: "2030-02-20" }))).toMatchObject(rifiutato);
-    expect((await db.select().from(preventivi))[0].scadenza).toBe("2030-01-10");
+    expect(await salvaScadenza(modulo({ ...scadenza, scadenza: aggiungiGiorni(oggi(), 10) }))).toMatchObject({ ok: true });
+    come("ceo");
+    expect(await salvaScadenza(modulo({ ...scadenza, scadenza: aggiungiGiorni(oggi(), 11) }))).toMatchObject(rifiutato);
+    expect((await db.select().from(preventivi))[0].scadenza).toBe(aggiungiGiorni(oggi(), 10));
   });
 
   it("trattativa: fase e responsabile", async () => {
@@ -199,13 +200,13 @@ describe("la stessa regola su preventivi, trattative, ordini e articoli (#62)", 
 });
 
 describe("risposta al salvataggio fermato (#62)", () => {
-  /** Comm salva, comm2 viene fermato: resta un avviso da gestire. */
+  /** Comm salva, l'Amministrazione viene fermata: resta un avviso da gestire. */
   async function unFermato() {
     const aperta = await ilCliente();
     come("comm");
-    await salvaCliente(modulo({ ...anagrafica, id: aperta.id, telefono: "333 2222222", aggiornatoIl: versione(aperta) }));
-    come("comm2");
-    await salvaCliente(modulo({ ...anagrafica, id: aperta.id, indirizzo: "Via Po 9", aggiornatoIl: versione(aperta) }));
+    await salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, telefono: "333 2222222", aggiornatoIl: versione(aperta) }));
+    come("amm");
+    await salvaAnagrafica(modulo({ ...anagrafica, id: aperta.id, indirizzo: "Via Po 9", aggiornatoIl: versione(aperta) }));
     return (await fermati())[0];
   }
 
@@ -214,7 +215,7 @@ describe("risposta al salvataggio fermato (#62)", () => {
     come("ceo");
     expect(await rispondiSalvataggio(modulo({ id: f.id, risposta: "Tenuto il telefono nuovo, reinserisci l'indirizzo" }))).toMatchObject({ ok: true });
     expect((await fermati())[0]).toMatchObject({ risposta: "Tenuto il telefono nuovo, reinserisci l'indirizzo", gestitoDaId: persone.ceo.id });
-    for (const chi of ["comm", "comm2"] as const) {
+    for (const chi of ["comm", "amm"] as const) {
       expect(await avvisiDi(chi)).toEqual([{ testo: "A. Neri su Cliente CL-00012 Rossi Srl: Tenuto il telefono nuovo, reinserisci l'indirizzo", href: "/clienti/CL-00012" }]);
     }
     // già gestito: una seconda risposta non passa

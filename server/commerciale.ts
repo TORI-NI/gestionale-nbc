@@ -1,9 +1,9 @@
 "use server";
-import { and, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db";
 import { articoli, clienti, modificheFiscali, ordineRighe, ordini, preventivi, preventivoRighe, richiesteCliente, richiesteProroga, staff, trattative } from "@/db/schema";
-import { CANALE_NON_INDICATO, CANALI_CLIENTE, FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, type TipoRichiestaCliente, TUTTI_CANALI_CLIENTE, totali, transizioneTrattativaConsentita } from "@/lib/dominio";
+import { CANALE_NON_INDICATO, CANALI_CLIENTE, FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, type TipoRichiestaCliente, TUTTI_CANALI_CLIENTE, bloccoFase, faseDopoPreventivo, totali, trattativaConclusa } from "@/lib/dominio";
 import { cfValido, normalizzaCf, normalizzaPiva, pivaValida } from "@/lib/fiscale";
 import { datiMancanti, elencoMancanti } from "@/lib/cliente";
 import { aggiungiGiorni, giorno, isoData, oggi } from "@/lib/formato";
@@ -11,6 +11,7 @@ import { GIORNI_SCADENZA, PRIORITA_ALERT } from "@/lib/scadenze";
 import { puoModificareTrattativa } from "@/lib/permessi-trattative";
 import { duplicaPreventivo as duplica } from "./duplica";
 import { PREFISSO_MODELLO, eliminaModello as elimina, salvaComeModello, vociDaModello } from "./modelli";
+import { richiediSenzaPratiche } from "./pratiche";
 import {
   type CampoFiscale,
   DATI_FISCALI,
@@ -66,11 +67,12 @@ async function bloccaDoppioni(tx: Tx, { piva, codiceFiscale }: { piva: string; c
   });
 }
 
-/** #64: un cliente disattivato non riceve nuove trattative o preventivi. */
+/** #64: un cliente disattivato, o archiviato, non riceve nuove trattative o preventivi. */
 async function richiediClienteAttivo(tx: Tx, clienteId: number) {
   const [c] = await tx.select().from(clienti).where(eq(clienti.id, clienteId));
   if (!c) throw new Avviso("Cliente non trovato.");
   if (c.disattivatoIl) throw new Avviso(`Il cliente ${c.nome} (${c.codice}) è disattivato: non si possono aprire nuove trattative o preventivi.`);
+  if (c.archiviatoIl) throw new Avviso(`Il cliente ${c.nome} (${c.codice}) è archiviato: ripristinalo per aprire nuove trattative o preventivi.`);
   return c;
 }
 
@@ -236,35 +238,11 @@ export async function assegnaResponsabileCliente(dati: FormData) {
 
 /* ---------- Disattivazione dei clienti (#64, RF17) ---------- */
 
-const PREVENTIVI_IN_CORSO: StatoPreventivo[] = ["In approvazione CEO", "Approvato", "Inviato"];
-
-/** Trattative, ordini e preventivi ancora aperti: finché ci sono, il cliente non si disattiva. */
-async function praticheAperte(tx: Tx, clienteId: number) {
-  // una query alla volta: sono nella stessa transazione
-  const tr = await tx.select().from(trattative).where(and(eq(trattative.clienteId, clienteId), notInArray(trattative.fase, ["vinta", "persa"])));
-  const od = await tx.select().from(ordini).where(and(eq(ordini.clienteId, clienteId), ne(ordini.stato, "Pronto / Spedito")));
-  const pv = await tx.select().from(preventivi).where(and(eq(preventivi.clienteId, clienteId), inArray(preventivi.stato, PREVENTIVI_IN_CORSO)));
-  return [
-    ...tr.map((t) => ({ testo: `trattativa «${t.titolo}»`, href: "/trattative" })),
-    ...od.map((o) => ({ testo: `ordine ${o.codice} (${o.stato})`, href: `/ordini/${o.codice}` })),
-    ...pv.map((p) => ({ testo: `preventivo ${p.codice} (${p.stato})`, href: `/preventivi/${p.codice}` })),
-  ];
-}
-
-async function richiediSenzaPratiche(tx: Tx, c: typeof clienti.$inferSelect) {
-  const aperte = await praticheAperte(tx, c.id);
-  if (!aperte.length) return;
-  throw new Avviso(`${c.nome} ha ancora pratiche aperte: ${aperte.map((a) => a.testo).join(", ")}. Chiudile prima di disattivare il cliente.`, [], {
-    href: aperte[0].href,
-    testo: "Apri la prima",
-  });
-}
-
 async function clienteDaDisattivare(tx: Tx, id: number) {
   const [c] = await tx.select().from(clienti).where(eq(clienti.id, id)).for("update");
   if (!c) throw new Avviso("Cliente non trovato.");
   if (c.disattivatoIl) throw new Avviso(`${c.nome} è già disattivato.`);
-  await richiediSenzaPratiche(tx, c);
+  await richiediSenzaPratiche(tx, c, "disattivare");
   return c;
 }
 
@@ -396,28 +374,90 @@ export async function aggiungiNota(dati: FormData) {
 
 const fase = z.enum(FASI.map((f) => f.id));
 
+const campiTrattativa = {
+  clienteId: idRiga,
+  titolo: testo("Oggetto"),
+  valore: importo("Valore stimato"),
+  prossimaAzione: facoltativo(),
+  entro: data("Scadenza").or(z.literal("").transform(() => null)),
+  // id separati da virgola: sono tutti i preventivi collegati, vuoto = nessuno; se il campo manca restano com'erano
+  preventivi: z
+    .string()
+    .regex(/^(\d{1,9}(,\d{1,9})*)?$/, "Preventivi collegati non validi")
+    .transform((v) => (v ? [...new Set(v.split(",").map(Number))] : []))
+    .optional(),
+};
+
+/** Trattativa bloccata per la modifica: solo il responsabile o il CEO, e solo se non è in archivio. */
+async function trattativaPerModifica(tx: Tx, io: Persona, id: number) {
+  const [t] = await tx.select().from(trattative).where(eq(trattative.id, id)).for("update");
+  if (!t || !puoModificareTrattativa(io.ruolo, io.id, t.responsabileId)) throw new Avviso("Trattativa non disponibile o modifica non autorizzata.");
+  if (t.archiviatoIl) throw new Avviso("La trattativa è archiviata: ripristinala prima di modificarla.");
+  return t;
+}
+
+/**
+ * I preventivi della trattativa dopo il salvataggio: devono essere del suo cliente e non appartenere a un'altra.
+ * Senza una scelta restano quelli di adesso, che però devono andare ancora bene (il cliente può essere cambiato).
+ */
+async function preventiviScelti(tx: Tx, clienteId: number, scelti: number[] | undefined, trattativaId?: number) {
+  const attuali = trattativaId ? await tx.select().from(preventivi).where(eq(preventivi.trattativaId, trattativaId)).for("update") : [];
+  const ids = scelti ?? attuali.map((p) => p.id);
+  const dopo = ids.length ? await tx.select().from(preventivi).where(inArray(preventivi.id, ids)).orderBy(preventivi.id).for("update") : [];
+  if (dopo.length < ids.length) throw new Avviso("Preventivo da collegare non trovato: ricarica la pagina.");
+  for (const p of dopo) {
+    if (p.clienteId !== clienteId) throw new Avviso(`Il preventivo ${p.codice} è di un altro cliente: si collegano solo quelli del cliente della trattativa.`);
+    if (!p.trattativaId || p.trattativaId === trattativaId) continue;
+    const [altra] = await tx.select().from(trattative).where(eq(trattative.id, p.trattativaId));
+    throw new Avviso(`Il preventivo ${p.codice} è già collegato alla trattativa «${altra.titolo}»${altra.archiviatoIl ? ", in archivio" : ""}.`);
+  }
+  return { dopo, nuovi: dopo.filter((p) => !p.trattativaId), tolti: attuali.filter((p) => !ids.includes(p.id)) };
+}
+
+/** Scrive i collegamenti cambiati e li annota nello storico di ogni preventivo. */
+async function collega(tx: Tx, io: Persona, t: { id: number; titolo: string }, { nuovi, tolti }: Pick<Awaited<ReturnType<typeof preventiviScelti>>, "nuovi" | "tolti">) {
+  for (const p of nuovi) {
+    await tx.update(preventivi).set({ trattativaId: t.id }).where(eq(preventivi.id, p.id));
+    await annota(tx, io, { preventivoId: p.id }, `Collegato alla trattativa «${t.titolo}»`);
+  }
+  for (const p of tolti) {
+    await tx.update(preventivi).set({ trattativaId: null }).where(eq(preventivi.id, p.id));
+    await annota(tx, io, { preventivoId: p.id }, `Scollegato dalla trattativa «${t.titolo}»`);
+  }
+}
+
+const perControllo = (elenco: (typeof preventivi.$inferSelect)[]) => elenco.map((p) => ({ codice: p.codice, stato: p.stato, archiviato: !!p.archiviatoIl }));
+
 export async function creaTrattativa(dati: FormData) {
-  const schema = z.object({
-    clienteId: idRiga,
-    titolo: testo("Oggetto"),
-    valore: importo("Valore stimato"),
-    prossimaAzione: facoltativo(),
-    entro: data("Scadenza").or(z.literal("").transform(() => null)),
-  });
-  return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
-    await richiediClienteAttivo(tx, dati.clienteId);
-    await tx.insert(trattative).values({ ...dati, responsabileId: io.id });
+  return esegui(VENDITE, z.object(campiTrattativa), dati, async ({ tx, io, dati: { preventivi: scelti, ...campi } }) => {
+    await richiediClienteAttivo(tx, campi.clienteId);
+    const collegamenti = await preventiviScelti(tx, campi.clienteId, scelti);
+    const [t] = await tx.insert(trattative).values({ ...campi, responsabileId: io.id }).returning();
+    await collega(tx, io, t, collegamenti);
     return "Trattativa creata";
+  });
+}
+
+/** Modifica dalla finestra che si apre cliccando la scheda, fase compresa; il responsabile ha il suo comando. */
+export async function modificaTrattativa(dati: FormData) {
+  return esegui(VENDITE, z.object({ ...campiTrattativa, fase, id: idRiga, ...versioneLetta }), dati, async ({ tx, io, dati: { id, aggiornatoIl, cambiati, preventivi: scelti, ...campi } }) => {
+    const attuale = await trattativaPerModifica(tx, io, id);
+    if (campi.clienteId !== attuale.clienteId) await richiediClienteAttivo(tx, campi.clienteId);
+    const collegamenti = await preventiviScelti(tx, campi.clienteId, scelti, id);
+    // il controllo vale con i preventivi scelti adesso: si può collegarne uno e spostare in un solo salvataggio
+    const blocco = bloccoFase(attuale.fase, campi.fase, perControllo(collegamenti.dopo));
+    if (blocco) throw new Avviso(blocco);
+    await salvaSeNonCambiato(tx, io, trattative, eq(trattative.id, id), { aggiornatoIl, cambiati }, campi, { nome: `Trattativa «${attuale.titolo}»`, href: "/trattative" });
+    await collega(tx, io, { id, titolo: campi.titolo }, collegamenti);
+    return `Trattativa «${campi.titolo}» aggiornata`;
   });
 }
 
 export async function spostaTrattativa(dati: FormData) {
   return esegui(VENDITE, z.object({ id: idRiga, fase, ...versioneLetta }), dati, async ({ tx, io, dati }) => {
-    const [attuale] = await tx.select().from(trattative).where(eq(trattative.id, dati.id)).for("update");
-    if (!attuale || !puoModificareTrattativa(io.ruolo, io.id, attuale.responsabileId)) {
-      throw new Avviso("Trattativa non disponibile o modifica non autorizzata.");
-    }
-    if (!transizioneTrattativaConsentita(attuale.fase, dati.fase)) throw new Avviso("Una trattativa conclusa non può essere spostata.");
+    const attuale = await trattativaPerModifica(tx, io, dati.id);
+    const blocco = bloccoFase(attuale.fase, dati.fase, perControllo(await tx.select().from(preventivi).where(eq(preventivi.trattativaId, attuale.id))));
+    if (blocco) throw new Avviso(blocco);
     if (attuale.fase !== dati.fase) {
       await salvaSeNonCambiato(tx, io, trattative, eq(trattative.id, dati.id), dati, { fase: dati.fase }, { nome: `Trattativa «${attuale.titolo}»`, href: "/trattative" });
     }
@@ -427,6 +467,33 @@ export async function spostaTrattativa(dati: FormData) {
 
 /* ---------- Preventivi ---------- */
 
+/** Trattativa scelta per un nuovo preventivo: aperta, dello stesso cliente e modificabile da chi crea il preventivo. */
+async function trattativaPerPreventivo(tx: Tx, io: Persona, id: number, clienteId: number) {
+  const [t] = await tx.select().from(trattative).where(eq(trattative.id, id)).for("update");
+  if (!t || !puoModificareTrattativa(io.ruolo, io.id, t.responsabileId)) throw new Avviso("Trattativa non disponibile o modifica non autorizzata.");
+  if (t.clienteId !== clienteId) throw new Avviso(`La trattativa «${t.titolo}» è di un altro cliente.`);
+  if (t.archiviatoIl) throw new Avviso("La trattativa è archiviata: ripristinala prima di collegarla.");
+  if (trattativaConclusa(t.fase)) throw new Avviso(`La trattativa «${t.titolo}» è conclusa: non riceve nuovi preventivi.`);
+  return t;
+}
+
+const nuovaVersione = (io: Persona) => ({ aggiornatoIl: sql`greatest(now(), ${trattative.aggiornatoIl} + interval '1 millisecond')`, aggiornatoDaId: io.id });
+
+/** Porta avanti la trattativa collegata dopo l'invio o l'accettazione del preventivo; le archiviate e le concluse restano ferme. */
+async function aggiornaTrattativaCollegata(tx: Tx, io: Persona, p: typeof preventivi.$inferSelect, passo: "inviato" | "accettato") {
+  if (!p.trattativaId) return;
+  const [t] = await tx.select().from(trattative).where(eq(trattative.id, p.trattativaId)).for("update");
+  const fase = t && !t.archiviatoIl ? faseDopoPreventivo(t.fase, passo) : null;
+  if (!t || !fase) return;
+  // nuova versione della scheda: chi l'aveva aperta prima non salva sopra questo cambio (#62)
+  await tx
+    .update(trattative)
+    .set({ fase, ...nuovaVersione(io) })
+    .where(eq(trattative.id, t.id));
+  const nome = FASI.find((f) => f.id === fase)?.nome ?? fase;
+  await annota(tx, io, { preventivoId: p.id }, `Trattativa «${t.titolo}» spostata in «${nome}»`);
+}
+
 const MODELLI = {
   custom: ["CPU-I7-14", "RAM-32-D5", "SSD-NV-2T", "GPU-4070S", "PSU-850G", "CASE-PRO", "LIC-W11P", "SRV-BUILD"].map((c) => [c, 1] as const),
   peri: [["MON-27Q", 2], ["KEY-MECH", 2]] as const,
@@ -435,12 +502,17 @@ const MODELLI = {
 
 const MODIFICABILI: StatoPreventivo[] = ["Bozza", "Rifiutato"];
 
+function richiediNonArchiviato(p: typeof preventivi.$inferSelect) {
+  if (p.archiviatoIl) throw new Avviso(`Il preventivo ${p.codice} è archiviato: ripristinalo prima di modificarlo.`);
+}
+
 /** Preventivo bloccato per la modifica; #61: solo il responsabile o il CEO. */
 async function preventivo(tx: Tx, io: Persona, id: number, stati: StatoPreventivo[]) {
   // for update: due persone non possono cambiare stato allo stesso preventivo insieme
   const [p] = await tx.select().from(preventivi).where(eq(preventivi.id, id)).for("update");
   if (!p) throw new Avviso("Preventivo non trovato.");
   if (!puoModificarePreventivo(io.ruolo, io.id, p.responsabileId)) throw new Avviso(SOLO_CONSULTAZIONE);
+  richiediNonArchiviato(p);
   if (!stati.includes(p.stato)) throw new Avviso(`Il preventivo ${p.codice} ora è «${p.stato}»: ricarica la pagina.`);
   return p;
 }
@@ -455,19 +527,23 @@ export async function creaPreventivo(dati: FormData) {
     clienteId: idRiga,
     modello: z.string().regex(/^(custom|peri|vuoto|m-\d+)$/, "Modello non valido"),
     titolo: testo("Titolo proposta"),
+    trattativaId: idRiga.or(z.literal("").transform(() => null)).optional(),
   });
   return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
     await richiediClienteAttivo(tx, dati.clienteId);
+    const trattativa = dati.trattativaId ? await trattativaPerPreventivo(tx, io, dati.trattativaId, dati.clienteId) : null;
+    // versione nuova della trattativa: una finestra rimasta aperta altrove non può togliere il collegamento senza saperlo
+    if (trattativa) await tx.update(trattative).set(nuovaVersione(io)).where(eq(trattative.id, trattativa.id));
     const anno = oggi().slice(0, 4);
     const codice = `PV-${anno}-${cifre(await prossimo(tx, `PV-${anno}`), 3)}`;
-    const [p] = await tx.insert(preventivi).values({ codice, clienteId: dati.clienteId, responsabileId: io.id, titolo: dati.titolo, scadenza: aggiungiGiorni(oggi(), GIORNI_SCADENZA) }).returning();
-    let nota = "Preventivo creato";
+    const [p] = await tx.insert(preventivi).values({ codice, clienteId: dati.clienteId, trattativaId: trattativa?.id ?? null, responsabileId: trattativa?.responsabileId ?? io.id, titolo: dati.titolo, scadenza: aggiungiGiorni(oggi(), GIORNI_SCADENZA) }).returning();
+    let nota = trattativa ? `Preventivo creato per la trattativa «${trattativa.titolo}»` : "Preventivo creato";
     let avvisoSaltati = "";
     if (dati.modello.startsWith(PREFISSO_MODELLO)) {
       const { modello, voci, saltati } = await vociDaModello(tx, Number(dati.modello.slice(PREFISSO_MODELLO.length)));
       if (voci.length) await tx.insert(preventivoRighe).values(voci.map((v) => ({ ...v, preventivoId: p.id })));
-      nota = `Preventivo creato dal modello «${modello.nome}»${saltati.length ? ` · non copiati perché disattivati: ${saltati.join(", ")}` : ""}`;
-      if (saltati.length) avvisoSaltati = ` (${saltati.length} ${saltati.length === 1 ? "articolo disattivato non copiato" : "articoli disattivati non copiati"})`;
+      nota = `${nota} dal modello «${modello.nome}»${saltati.length ? ` · non copiati perché archiviati: ${saltati.join(", ")}` : ""}`;
+      if (saltati.length) avvisoSaltati = ` (${saltati.length} ${saltati.length === 1 ? "articolo archiviato non copiato" : "articoli archiviati non copiati"})`;
     } else {
       const voci = MODELLI[dati.modello as keyof typeof MODELLI];
       if (voci.length) {
@@ -489,7 +565,7 @@ export async function aggiungiVoce(dati: FormData) {
     await preventivo(tx, io, dati.id, MODIFICABILI);
     const [a] = await tx.select().from(articoli).where(eq(articoli.codice, dati.codice));
     if (!a) throw new Avviso("Articolo non trovato.");
-    if (!a.attivo) throw new Avviso("Articolo disattivato: non si può aggiungere ai preventivi.");
+    if (!a.attivo) throw new Avviso("Articolo archiviato: non si può aggiungere ai preventivi.");
     const [esistente] = await tx
       .select()
       .from(preventivoRighe)
@@ -500,13 +576,46 @@ export async function aggiungiVoce(dati: FormData) {
   });
 }
 
+const percentuale = z.coerce.number({ error: "Sconto: numero non valido" }).min(0, "Sconto: minimo 0%").max(50, "Sconto: massimo 50%");
+
+const campiVoce = {
+  id: idRiga,
+  descrizione: testo("Descrizione", 300),
+  genere: z.enum(["prodotto", "servizio"], "Scegli se è un prodotto o un servizio"),
+  prezzo: importo("Prezzo unitario"),
+  costo: importo("Costo unitario"),
+  qty: intero("Quantità", 1, 9999),
+  sconto: percentuale,
+};
+
+/** Voce scritta a mano, per quello che non è in catalogo: non passa dal magazzino e può ripetersi. */
+export async function aggiungiVocePersonalizzata(dati: FormData) {
+  return esegui(VENDITE, z.object(campiVoce), dati, async ({ tx, io, dati: { id, genere, ...campi } }) => {
+    await preventivo(tx, io, id, MODIFICABILI);
+    await tx.insert(preventivoRighe).values({ ...campi, preventivoId: id, servizio: genere === "servizio" });
+    return `Voce «${campi.descrizione}» aggiunta`;
+  });
+}
+
+/** Di una voce personalizzata si cambia tutto; quelle del catalogo conservano descrizione e prezzo copiati. */
+export async function modificaVocePersonalizzata(dati: FormData) {
+  return esegui(VENDITE, z.object({ ...campiVoce, rigaId: idRiga, ...versioneLetta }), dati, async ({ tx, io, dati: { id, rigaId, genere, aggiornatoIl, cambiati, ...campi } }) => {
+    const p = await preventivo(tx, io, id, MODIFICABILI);
+    const riga = and(eq(preventivoRighe.id, rigaId), eq(preventivoRighe.preventivoId, id));
+    const [attuale] = await tx.select().from(preventivoRighe).where(riga);
+    if (attuale?.articoloCodice) throw new Avviso("Questa voce viene dal catalogo: si cambiano solo quantità e sconto.");
+    await salvaSeNonCambiato(tx, io, preventivoRighe, riga, { aggiornatoIl, cambiati }, { ...campi, servizio: genere === "servizio" }, { nome: `Preventivo ${p.codice}`, href: `/preventivi/${p.codice}` });
+    return `Voce «${campi.descrizione}» aggiornata`;
+  });
+}
+
 export async function salvaVoce(dati: FormData) {
   // i due campi si salvano separatamente: si aggiorna solo quello ricevuto
   const schema = z.object({
     id: idRiga,
     rigaId: idRiga,
     qty: intero("Quantità", 1, 9999).optional(),
-    sconto: z.coerce.number({ error: "Sconto: numero non valido" }).min(0, "Sconto: minimo 0%").max(50, "Sconto: massimo 50%").optional(),
+    sconto: percentuale.optional(),
     ...versioneLetta,
   });
   return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
@@ -565,6 +674,7 @@ export async function segnaInviato(dati: FormData) {
     const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
     await cambiaStato(tx, io, p.id, { stato: "Inviato" }, `PDF inviato via email a ${c.email}`);
     await annota(tx, io, { clienteId: c.id }, `Inviato preventivo ${p.codice} via email`);
+    await aggiornaTrattativaCollegata(tx, io, p, "inviato");
     return "Segnato come inviato";
   });
 }
@@ -576,9 +686,10 @@ export async function accettaPreventivo(dati: FormData) {
     const righe = await tx.select().from(preventivoRighe).where(eq(preventivoRighe.preventivoId, p.id)).orderBy(preventivoRighe.id);
     const codice = `OC-${await prossimo(tx, "OC")}`;
     const [o] = await tx.insert(ordini).values({ codice, preventivoId: p.id, clienteId: p.clienteId, titolo: p.titolo }).returning();
-    await tx.insert(ordineRighe).values(righe.map((r) => ({ ordineId: o.id, articoloCodice: r.articoloCodice, descrizione: r.descrizione, qty: r.qty })));
+    await tx.insert(ordineRighe).values(righe.map((r) => ({ ordineId: o.id, articoloCodice: r.articoloCodice, servizio: r.servizio, descrizione: r.descrizione, qty: r.qty })));
     await annota(tx, io, { ordineId: o.id }, `Ordine creato da preventivo accettato ${p.codice}`);
     await cambiaStato(tx, io, p.id, { stato: "Accettato" }, `Cliente ha accettato · Generato ordine ${codice}`);
+    await aggiornaTrattativaCollegata(tx, io, p, "accettato");
     await avvisa(tx, io, { ruoli: ["mag"] }, `Nuovo ordine ${codice} da preparare e assegnare`, `/ordini/${codice}`);
     return { messaggio: `Ordine ${codice} inviato al Magazziniere`, vai: `/ordini/${codice}` };
   });
@@ -604,6 +715,7 @@ export async function salvaScadenza(dati: FormData) {
     if (!p) throw new Avviso("Preventivo non trovato.");
     const regola = regolaScadenza({ ruolo: io.ruolo, utenteId: io.id, responsabileId: p.responsabileId, creatoIl: isoData(p.creatoIl), scadenzaAttuale: p.scadenza, nuovaScadenza: scadenza, oggi: oggi() });
     if (regola === "non autorizzato") throw new Avviso(SOLO_CONSULTAZIONE);
+    richiediNonArchiviato(p);
     const nuovaData = regola === "consentita" && p.scadenza !== scadenza;
     // nuova data o nuovo preavviso: l'alert ricomincia e avviserà di nuovo al momento giusto
     const ripartire = nuovaData || p.promemoriaGiorni !== campi.promemoriaGiorni;
@@ -670,10 +782,11 @@ export async function duplicaPreventivo(dati: FormData) {
     aggiornaPrezzi: z.literal("1").optional(),
   });
   return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
+    await richiediClienteAttivo(tx, dati.clienteId);
     const { codice, prezziCambiati, vociSaltate } = await duplica(tx, io, { ...dati, aggiornaPrezzi: dati.aggiornaPrezzi === "1" });
     const note = [
       prezziCambiati ? `${prezziCambiati} ${prezziCambiati === 1 ? "prezzo aggiornato" : "prezzi aggiornati"}` : "",
-      vociSaltate ? `${vociSaltate} ${vociSaltate === 1 ? "voce non copiata perché disattivata" : "voci non copiate perché disattivate"}` : "",
+      vociSaltate ? `${vociSaltate} ${vociSaltate === 1 ? "voce non copiata perché archiviata" : "voci non copiate perché archiviate"}` : "",
     ].filter(Boolean);
     return { messaggio: `Bozza ${codice} creata${note.length ? ` (${note.join(", ")})` : ""}`, vai: `/preventivi/${codice}` };
   });

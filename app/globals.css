@@ -57,7 +57,7 @@ a:hover{text-decoration:underline}
 .btn svg{width:15px;height:15px;flex-shrink:0}
 .btn:hover{border-color:var(--acc)}
 .btn:active{transform:translateY(1px)}
-a:focus-visible,summary:focus-visible,.btn:focus-visible,.side .voce:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+a:focus-visible,summary:focus-visible,.apri:focus-visible,.collegamento:focus-visible,.x:focus-visible,.btn:focus-visible,.side .voce:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
 .btn.pri:hover{background:#284c7a}
 .btn.ok{background:#178a46;border-color:#178a46;color:#fff}
@@ -125,8 +125,12 @@ textarea.in{height:76px;padding:8px 10px;resize:vertical}
 .kan{display:grid;grid-template-columns:repeat(5,minmax(190px,1fr));gap:10px;overflow-x:auto;padding-bottom:4px}
 .col{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:320px}
 .col.drop{outline:2px dashed var(--acc)}
-.kc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;cursor:grab;box-shadow:var(--shadow)}
+.kc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;box-shadow:var(--shadow)}
 .kc:hover{border-color:var(--acc)}
+.kc.clic{cursor:pointer}
+.apri{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.kc .apri{font-weight:700}
+.kc dialog{cursor:auto}
 
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;flex-wrap:wrap}
 .tabs a{border:0;background:none;padding:9px 14px;font-weight:600;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent}
@@ -134,9 +138,106 @@ textarea.in{height:76px;padding:8px 10px;resize:vertical}
 .bar{height:8px;background:var(--line);border-radius:5px;overflow:hidden}
 .bar b{display:block;height:100%;background:var(--acc)}
 
-.mdh{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
-.mdb{padding:16px 18px}
-.mdf{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+/* testata e piede restano in vista anche quando i campi scorrono */
+.mdh,.mdf{position:sticky;z-index:1;background:var(--card)}
+.mdh{top:0;display:flex;align-items:flex-start;gap:12px;padding:16px 20px 14px;border-bottom:1px solid var(--line)}
+.mdh h2{font:700 18px/1.25 var(--font-titoli),var(--font-testo),sans-serif;margin:0}
+.mdh h2 small{display:block;margin-top:3px;font:400 13px/1.4 var(--font-testo),sans-serif;color:var(--mut)}
+.mdb{padding:18px 20px}
+.mdp{display:flex;align-items:center;gap:10px;margin:0 20px 18px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--soft)}
+.mdp+.mdp{margin-top:-8px}
+.mdp>svg{width:20px;height:20px;flex-shrink:0;color:var(--mut)}
+.mdf{bottom:0;display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
+.mdf .altre{display:flex;gap:8px;margin-right:auto}
+
+.sez+.sez{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.sez>h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:0 0 12px}
+.sez>h3 small{font-weight:400;font-size:12px;color:var(--mut)}
+.sez+.sez.dopo{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.sez fieldset{border:0;margin:0;padding:0}
+.sez fieldset[hidden]{display:none}
+.largo{grid-column:1/-1}
+/* elenco con caselle: tutta la riga si può cliccare */
+.scelte{list-style:none;margin:0;padding:0;max-height:232px;overflow-y:auto;border:1px solid var(--line);border-radius:11px}
+.scelte li{display:flex;align-items:center;gap:10px;padding-right:10px}
+.scelte li+li{border-top:1px solid var(--line)}
+.scelte label{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:9px 0 9px 12px;cursor:pointer}
+.scelte small{display:block;margin-top:2px;font-size:12px;color:var(--mut)}
+.in.forte{height:46px;font-size:16px;font-weight:600}
+.in.forte::placeholder{font-weight:400}
+.in::placeholder{text-transform:none}
+.seg{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:11px;background:var(--soft)}
+.seg label{flex:1;position:relative;background:none;cursor:pointer}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:grid;place-items:center;height:100%;min-height:32px;padding:4px 8px;border-radius:8px;font-size:12.5px;line-height:1.25;font-weight:600;text-align:center;color:var(--mut)}
+.seg label:hover span{color:var(--ink)}
+.seg input:checked+span{background:var(--pri);color:#fff}
+.seg .t-grn input:checked+span{background:#178a46}
+.seg .t-red input:checked+span{background:#b3302f}
+.seg input:disabled+span{opacity:.45;cursor:not-allowed}
+.seg input:focus-visible+span{outline:2px solid var(--acc);outline-offset:1px}
+/* comando dentro un testo, dove un pulsante peserebbe troppo */
+.collegamento{border:0;background:none;padding:0;font:inherit;color:var(--acc);cursor:pointer}
+.collegamento:hover{text-decoration:underline}
+
+/* coppie nome e valore */
+.dati{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 16px;margin:0}
+.dati dt{color:var(--mut);font-size:12.5px;line-height:21px}
+.dati dd{margin:0;overflow-wrap:anywhere}
+.dati.conti{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);gap:6px 16px}
+.dati.conti dd{text-align:right;font-variant-numeric:tabular-nums}
+
+/* filtri e pagine di un elenco */
+.filtri{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
+.filtri .cerca{flex:1 1 260px;width:auto}
+.filtri select.in{flex:0 1 190px;width:auto}
+.filtri label{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;cursor:pointer}
+.filtri label .in{width:140px}
+.filtri .conto{margin-left:auto;white-space:nowrap}
+.filtri[aria-busy=true]~*{opacity:.55;transition:opacity .15s .15s}
+.pagine{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px}
+.pagine>.small{margin-right:auto}
+.pagine .btn{min-width:30px;justify-content:center}
+
+/* riquadro di un magazzino: si apre sul suo inventario */
+a.magazzino{display:flex;flex-direction:column;gap:14px;color:inherit;transition:border-color .15s}
+a.magazzino:hover{border-color:var(--acc);text-decoration:none}
+.magazzino h2{font:700 17px/1.3 var(--font-titoli),var(--font-testo),sans-serif;margin:0}
+.magazzino dl{display:flex;flex-wrap:wrap;gap:10px 24px;margin:0}
+.magazzino dt{font-size:12px;color:var(--mut)}
+.magazzino dd{margin:0;font:700 20px/1.3 var(--font-titoli),sans-serif;white-space:nowrap}
+.magazzino .piede{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.magazzino .piede>:last-child{color:var(--acc);font-size:12.5px;font-weight:600}
+
+/* righe dei registri: il colore del tipo si vede anche scorrendo in fretta */
+.c-grn{--tinta:var(--grnk);--fondo:var(--grn)}
+.c-red{--tinta:var(--redk);--fondo:var(--red)}
+.c-amb{--tinta:var(--ambk);--fondo:var(--amb)}
+.c-blu{--tinta:var(--bluk);--fondo:var(--blu)}
+.c-vio{--tinta:var(--viok);--fondo:var(--vio)}
+.c-gry{--tinta:var(--line);--fondo:transparent}
+.riga{background:color-mix(in srgb,var(--fondo) 45%,transparent)}
+.riga td:first-child{box-shadow:inset 4px 0 var(--tinta)}
+
+/* titolo di un riquadro con il suo comando */
+.testa{justify-content:space-between;margin-bottom:14px}
+.testa h2{font:700 17px/1.3 var(--font-titoli),var(--font-testo),sans-serif;margin:0}
+
+/* preventivo: le voci al centro, a fianco quanto vale e a chi appartiene */
+.pv{display:grid;grid-template:"voci lato" auto "storico lato" 1fr/minmax(0,1fr) 320px;gap:14px;align-items:start}
+.pv .voci{grid-area:voci}
+.pv .storico{grid-area:storico}
+.pv aside{grid-area:lato;display:grid;gap:14px}
+.pv .kpi{margin-top:4px}
+.voci .capo{display:flex;align-items:baseline;gap:12px;justify-content:space-between;padding:14px 16px 12px}
+.voci .capo h2{font:700 17px/1.3 var(--font-titoli),var(--font-testo),sans-serif;margin:0}
+.voci :is(th,td):first-child{padding-left:16px}
+.voci :is(th,td):last-child{padding-right:16px}
+.voci .togli{padding-left:0}
+.aggiungi{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--line);background:var(--soft)}
+.aggiungi form{flex:1 1 320px;flex-wrap:nowrap}
+.aggiungi .btn{flex-shrink:0}
+
 .x{margin-left:auto;border:0;background:none;font-size:20px;cursor:pointer;color:var(--mut);padding:0 4px}
 
 .toast{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:90}
@@ -192,6 +293,11 @@ textarea.in{height:76px;padding:8px 10px;resize:vertical}
 
 .bnav{display:none}
 
+@media(max-width:1180px){
+  .pv{grid-template:"voci" auto "lato" auto "storico" auto/minmax(0,1fr)}
+  .pv aside{grid-template:auto 1fr/1fr 1fr;align-items:start}
+  .pv aside>:nth-child(2){grid-area:1/2/span 2}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:900px){
   .app{grid-template-columns:1fr}
@@ -211,6 +317,9 @@ textarea.in{height:76px;padding:8px 10px;resize:vertical}
 }
 @media(max-width:600px){
   .g2,.g3,.side2{grid-template-columns:1fr}
+  .seg{flex-wrap:wrap}
+  .seg label{flex:1 1 30%}
+  .mdf .altre{flex:1 0 100%;order:1}
   .g4{grid-template-columns:1fr 1fr}
   .kpi{font-size:22px}
   .hero{padding:18px}
@@ -219,6 +328,17 @@ textarea.in{height:76px;padding:8px 10px;resize:vertical}
   .stack tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}
   .stack td{border:0;padding:3px 12px}
   .stack td.n{text-align:left}
+  .stack .riga{box-shadow:inset 4px 0 var(--tinta)}
+  .stack .riga td:first-child{box-shadow:none}
+  .voci thead{display:none}
+  .voci tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:12px 16px;border-bottom:1px solid var(--line);position:relative}
+  .voci tbody td,.voci tbody td:last-child{border:0;padding:0}
+  .voci tbody td:first-child{grid-column:1/-1;padding:0 44px 0 0}
+  .pv aside{grid-template:none/1fr}
+  .pv aside>:nth-child(2){grid-area:auto}
+  .voci td.n{text-align:left}
+  .voci td[data-nome]::before{content:attr(data-nome);display:block;font-size:11.5px;font-weight:600;color:var(--mut)}
+  .voci td.togli{position:absolute;top:10px;right:16px}
 }
 
 /* ---------- Aggiunte rispetto al prototipo ---------- */
@@ -241,7 +361,8 @@ tr.click{position:relative}
 tr.click td:first-child a{color:inherit}
 tr.click td:first-child a::after{content:"";position:absolute;inset:0}
 
-dialog.md{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);width:min(700px,calc(100% - 32px));max-height:88dvh;margin:6vh auto auto;padding:0;box-shadow:0 30px 70px rgba(0,0,0,.35);overflow:auto}
+dialog.md{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);width:min(700px,calc(100% - 32px));max-height:88dvh;margin:6vh auto auto;padding:0;box-shadow:0 30px 70px rgba(0,0,0,.35);overflow:auto;text-align:left;white-space:normal}
+dialog.md.stretta{width:min(480px,calc(100% - 32px))}
 dialog.md.wide{width:min(980px,calc(100% - 32px))}
 dialog.md::backdrop{background:rgba(10,20,35,.55)}
 dialog.md[open]{animation:fin .15s ease}
@@ -254,6 +375,11 @@ dialog.md[open]{animation:fin .15s ease}
 .giorno{min-height:170px}
 .giorno.oggi{border-color:var(--acc);box-shadow:inset 0 3px var(--acc)}
 .evento{border-left:3px solid var(--acc);padding:4px 8px;margin-bottom:6px;background:var(--soft);border-radius:0 6px 6px 0}
+/* tutto il riquadro apre l'evento, ma resta un pulsante vero */
+.evento.clic{position:relative}
+.evento.clic:hover{background:var(--blu)}
+.evento .apri{font-size:12px}
+.evento .apri::after{content:"";position:absolute;inset:0}
 .scorri{overflow-x:auto}
 .pal .it{color:inherit;text-decoration:none;width:100%}
 .foglio{max-width:820px;margin:24px auto;padding:0 16px}

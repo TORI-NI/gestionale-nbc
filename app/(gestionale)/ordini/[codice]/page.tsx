@@ -51,6 +51,7 @@ async function impegni(o: { id: number; creatoIl: Date }, codici: string[]) {
   for (const m of propri) if (!prelievi.has(m.codice)) prelievi.set(m.codice, { chi: m.chi, quando: m.quando });
   const altri = new Map<string, Impegno[]>();
   for (const r of altre) {
+    if (!r.articolo) continue;
     const m = presi.find((p) => p.ordineId === r.ordineId && p.codice === r.articolo);
     const voce: Impegno = { codice: r.codice, qty: r.qty, prelevato: !!r.prelevatoIl, chi: m?.chi, quando: m?.quando ?? r.prelevatoIl ?? r.creatoIl };
     altri.set(r.articolo, [...(altri.get(r.articolo) ?? []), voce]);
@@ -75,7 +76,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
   const tecnici = magazzino ? await db().select().from(staff).where(and(eq(staff.ruolo, "tec"), eq(staff.attivo, true))).orderBy(asc(staff.nome)) : [];
   const attuale = STATI_ORDINE.indexOf(o.stato);
   const concluso = o.stato === "Pronto / Spedito";
-  const { dove, giacenze, prelievi, altri } = await impegni(o, [...new Set(o.righe.map((r) => r.articoloCodice))]);
+  const { dove, giacenze, prelievi, altri } = await impegni(o, [...new Set(o.righe.flatMap((r) => r.articoloCodice ?? []))]);
   const inAttesa = o.righe.filter((r) => r.mancanteIl);
   const prima = (i: Impegno) => !i.prelevato && i.quando.getTime() <= o.creatoIl.getTime();
 
@@ -211,11 +212,14 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
             </thead>
             <tbody>
               {o.righe.map((r) => {
-                const a = giacenze.get(r.articoloCodice);
-                const preso = prelievi.get(r.articoloCodice);
-                const usi = a?.servizio ? [] : (altri.get(r.articoloCodice) ?? []);
+                // una voce personalizzata non ha articolo: niente giacenza, prelievi o altri ordini da mostrare
+                const codice = r.articoloCodice ?? "";
+                const a = giacenze.get(codice);
+                const preso = prelievi.get(codice);
+                const usi = a?.servizio ? [] : (altri.get(codice) ?? []);
                 const d = disponibilita({
-                  servizio: a?.servizio ?? false,
+                  fuoriCatalogo: !codice,
+                  servizio: a?.servizio ?? r.servizio,
                   segnalato: !!r.mancanteIl,
                   prelevato: !!o.prelevatoIl,
                   qty: r.qty,
@@ -226,7 +230,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
                   <tr key={r.id} style={r.mancanteIl ? { background: "var(--amb)" } : undefined}>
                     <td>
                       <b>{r.descrizione}</b>
-                      <div className="small mut">{r.articoloCodice}</div>
+                      <div className="small mut">{r.articoloCodice ?? "Voce personalizzata"}</div>
                     </td>
                     <td className="n">{r.qty}</td>
                     <td>
@@ -237,7 +241,8 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
                           {istante(preso.quando)} · {preso.chi}
                         </div>
                       )}
-                      {d.stato !== "Servizio" && <div className="small mut">{dove === CENTRALE ? "a magazzino" : `in ${nomeMagazzino(dove)}`} {o.prelevatoIl && !r.mancanteIl ? "ancora " : ""}<b>{a?.qty ?? 0} pz</b></div>}
+                      {d.stato === "Fuori catalogo" && <div className="small mut">da procurare a parte</div>}
+                      {codice && d.stato !== "Servizio" && <div className="small mut">{dove === CENTRALE ? "a magazzino" : `in ${nomeMagazzino(dove)}`} {o.prelevatoIl && !r.mancanteIl ? "ancora " : ""}<b>{a?.qty ?? 0} pz</b></div>}
                     </td>
                     <td className="small">
                       {usi.length === 0
@@ -282,7 +287,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
                               <p className="small mut nota">Avvisa subito chi può procurare il pezzo. La riga passa in «In attesa pezzo» finché non arriva.</p>
                               <div className="grid">
                                 <Campo etichetta="Componente">
-                                  <input className="in" readOnly value={`${r.descrizione} · ${r.articoloCodice}`} />
+                                  <input className="in" readOnly value={codice ? `${r.descrizione} · ${codice}` : r.descrizione} />
                                 </Campo>
                                 <div className="grid g2">
                                   <Campo etichetta="Motivo *">

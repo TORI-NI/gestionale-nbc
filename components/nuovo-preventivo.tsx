@@ -1,16 +1,37 @@
 import { creaPreventivo } from "@/server/commerciale";
 import { FinestraModulo } from "./azioni";
-import { Campo, Scelta } from "./ui";
+import { ClienteETrattativa, type TrattativaAperta } from "./cliente-trattativa";
+import { Campo, Scelta, Sezione } from "./ui";
 
 export type ModelloSalvato = { id: number; nome: string };
 
-export const NuovoPreventivo = ({ clienti, modelli = [] }: { clienti: { id: number; nome: string }[]; modelli?: ModelloSalvato[] }) => (
-  <FinestraModulo titolo="Nuovo preventivo" bottone="+ Nuovo preventivo" classe="btn pri" azione={creaPreventivo} invia="Crea preventivo">
-    <div className="grid g2">
-      <Campo etichetta="Cliente">
-        <Scelta name="clienteId" voci={clienti.map((c) => ({ valore: c.id, testo: c.nome }))} />
+type Props = {
+  modelli?: ModelloSalvato[];
+  clienti?: { id: number; nome: string }[];
+  /** Trattative aperte tra cui scegliere, filtrate poi per cliente. */
+  trattative?: TrattativaAperta[];
+  /** Dalla finestra di una trattativa: cliente già deciso, oggetto proposto e preventivo collegato da subito. */
+  trattativa?: { id: number; clienteId: number; cliente: string; titolo: string };
+};
+
+export const NuovoPreventivo = ({ clienti = [], modelli = [], trattative = [], trattativa: t }: Props) => (
+  <FinestraModulo
+    titolo="Nuovo preventivo"
+    sotto={t ? `${t.cliente} · si collega alla trattativa «${t.titolo}»` : "Nasce in bozza: voci, quantità e sconti si sistemano dopo"}
+    bottone={t ? "Crea preventivo" : "+ Nuovo preventivo"}
+    classe={t ? "btn sm" : "btn pri"}
+    azione={creaPreventivo}
+    dati={t && { clienteId: t.clienteId, trattativaId: t.id }}
+    invia="Crea preventivo"
+  >
+    <Sezione titolo="Proposta">
+      <Campo etichetta="Titolo *" largo>
+        <input className="in forte" name="titolo" required maxLength={200} defaultValue={t?.titolo ?? "Fornitura Setup Hardware Custom"} />
       </Campo>
-      <Campo etichetta="Modello base">
+      {!t && <ClienteETrattativa clienti={clienti.map(({ id, nome }) => ({ id, nome }))} trattative={trattative} />}
+    </Sezione>
+    <Sezione titolo="Da cosa partire" nota="Le voci si possono sempre aggiungere e togliere">
+      <Campo etichetta="Modello" largo>
         <Scelta
           name="modello"
           voci={[
@@ -22,11 +43,6 @@ export const NuovoPreventivo = ({ clienti, modelli = [] }: { clienti: { id: numb
           ]}
         />
       </Campo>
-    </div>
-    <div style={{ marginTop: 10 }}>
-      <Campo etichetta="Titolo proposta">
-        <input className="in" name="titolo" required defaultValue="Fornitura Setup Hardware Custom" />
-      </Campo>
-    </div>
+    </Sezione>
   </FinestraModulo>
 );

@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { type ReactNode, createContext, useContext, useRef, useState, useTransition } from "react";
+import { type ReactNode, createContext, useContext, useId, useRef, useState, useTransition } from "react";
 import type { Azione, Esito } from "@/lib/esito";
 import { Icona, type NomeIcona } from "./icona";
 import { mostra } from "./toast";
@@ -15,11 +15,11 @@ export function componi(dati: Dati = {}, modulo?: HTMLFormElement) {
   return fd;
 }
 
-/** Nomi dei campi del modulo con un valore diverso da quello mostrato all'apertura. */
+/** Nomi dei campi del modulo con un valore diverso da quello mostrato all'apertura; un campo nascosto lo dichiara in `data-prima`. */
 const campiCambiati = (modulo: HTMLFormElement) =>
   Array.from(modulo.elements).flatMap((el) => {
     const cambiato =
-      el instanceof HTMLSelectElement ? Array.from(el.options).some((o) => o.selected !== o.defaultSelected) : (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value !== el.defaultValue;
+      el instanceof HTMLInputElement && el.type === "radio" ? el.checked && !el.defaultChecked : el instanceof HTMLSelectElement ? Array.from(el.options).some((o) => o.selected !== o.defaultSelected) : (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value !== (el.dataset.prima ?? el.defaultValue);
     return cambiato && "name" in el && el.name ? [el.name] : [];
   });
 
@@ -108,9 +108,9 @@ function CampoSalvato({ azione, dati, nome, valore, etichetta, ...resto }: Props
 const Chiudi = createContext<() => void>(() => {});
 export const useChiudi = () => useContext(Chiudi);
 
-type PropsFinestra = { titolo: string; bottone: ReactNode; classe?: string; icona?: NomeIcona; larga?: boolean; nomeAccessibile?: string; allApertura?: () => void; children: ReactNode };
+type PropsFinestra = { titolo: string; sotto?: ReactNode; bottone: ReactNode; classe?: string; icona?: NomeIcona; larga?: boolean; nomeAccessibile?: string; allApertura?: () => void; children: ReactNode };
 
-export function Finestra({ titolo, bottone, classe = "btn", icona, larga, nomeAccessibile, allApertura, children }: PropsFinestra) {
+export function Finestra({ titolo, sotto, bottone, classe = "btn", icona, larga, nomeAccessibile, allApertura, children }: PropsFinestra) {
   const ref = useRef<HTMLDialogElement>(null);
   const [aperta, setAperta] = useState(false);
   return (
@@ -129,9 +129,13 @@ export function Finestra({ titolo, bottone, classe = "btn", icona, larga, nomeAc
         {icona && <Icona nome={icona} />}
         {bottone}
       </button>
-      <dialog ref={ref} className={larga ? "md wide" : "md"} aria-label={titolo} onClose={() => setAperta(false)} onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
+      {/* React fa risalire «close» anche da una finestra aperta qui dentro: conta solo la propria */}
+      <dialog ref={ref} className={larga ? "md wide" : "md"} aria-label={titolo} onClose={(e) => e.target === e.currentTarget && setAperta(false)} onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
         <div className="mdh">
-          <h2 style={{ margin: 0 }}>{titolo}</h2>
+          <h2>
+            {titolo}
+            {sotto && <small>{sotto}</small>}
+          </h2>
           <button type="button" className="x" aria-label="Chiudi" onClick={() => ref.current?.close()}>
             ×
           </button>
@@ -143,7 +147,20 @@ export function Finestra({ titolo, bottone, classe = "btn", icona, larga, nomeAc
   );
 }
 
-function CorpoModulo({ azione, dati, invia, children, aggiornaDopoSuccesso = false }: { azione: Azione; dati?: Dati; invia: string; children: ReactNode; aggiornaDopoSuccesso?: boolean }) {
+type PropsModulo = {
+  azione: Azione;
+  dati?: Dati;
+  invia: string;
+  children: ReactNode;
+  aggiornaDopoSuccesso?: boolean;
+  /** Dopo i campi ma fuori dal modulo: qui può stare un'altra finestra, perché un modulo non ne contiene un altro. */
+  coda?: ReactNode;
+  /** Altri comandi sulla stessa scheda, a sinistra nel piede e lontani da «Salva». */
+  azioni?: ReactNode;
+};
+
+function CorpoModulo({ azione, dati, invia, children, coda, azioni, aggiornaDopoSuccesso = false }: PropsModulo) {
+  const id = useId();
   const chiudi = useChiudi();
   const router = useRouter();
   const [esegui, inCorso] = useAzione(azione);
@@ -167,21 +184,26 @@ function CorpoModulo({ azione, dati, invia, children, aggiornaDopoSuccesso = fal
     );
   }
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        esegui(componi(dati, e.currentTarget), (r) => {
-          if (r.ok && !r.segreto) {
-            chiudi();
-            if (aggiornaDopoSuccesso) router.refresh();
-          } else setEsito(r);
-        });
-      }}
-    >
-      <div className="mdb">{children}</div>
+    <>
+      <form
+        id={id}
+        className="mdb"
+        onSubmit={(e) => {
+          e.preventDefault();
+          esegui(componi(dati, e.currentTarget), (r) => {
+            if (r.ok && !r.segreto) {
+              chiudi();
+              if (aggiornaDopoSuccesso) router.refresh();
+            } else setEsito(r);
+          });
+        }}
+      >
+        {children}
+      </form>
+      {coda}
       <div className="mdf">
         {esito && !esito.ok && (
-          <p className="errore" role="alert" style={{ flex: 1 }}>
+          <p className="errore" role="alert" style={{ flex: azioni ? "1 0 100%" : 1 }}>
             {esito.messaggio}
             {esito.link && (
               <>
@@ -191,22 +213,23 @@ function CorpoModulo({ azione, dati, invia, children, aggiornaDopoSuccesso = fal
             )}
           </p>
         )}
+        {azioni && <div className="altre">{azioni}</div>}
         <button type="button" className="btn" onClick={chiudi}>
           Annulla
         </button>
-        <button type="submit" className="btn pri" disabled={inCorso}>
+        <button type="submit" form={id} className="btn pri" disabled={inCorso}>
           {invia}
         </button>
       </div>
-    </form>
+    </>
   );
 }
 
 /** Finestra con un modulo: resta aperta se il server rifiuta i dati. */
-export function FinestraModulo({ azione, dati, invia, children, aggiornaDopoSuccesso, ...finestra }: Omit<PropsFinestra, "allApertura"> & { azione: Azione; dati?: Dati; invia: string; aggiornaDopoSuccesso?: boolean }) {
+export function FinestraModulo({ azione, dati, invia, children, aggiornaDopoSuccesso, coda, azioni, ...finestra }: Omit<PropsFinestra, "allApertura"> & PropsModulo) {
   return (
     <Finestra {...finestra}>
-      <CorpoModulo azione={azione} dati={dati} invia={invia} aggiornaDopoSuccesso={aggiornaDopoSuccesso}>
+      <CorpoModulo azione={azione} dati={dati} invia={invia} aggiornaDopoSuccesso={aggiornaDopoSuccesso} coda={coda} azioni={azioni}>
         {children}
       </CorpoModulo>
     </Finestra>

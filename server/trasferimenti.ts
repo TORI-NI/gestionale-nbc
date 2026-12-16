@@ -53,12 +53,12 @@ export async function generaDdtTrasferimento(dati: FormData) {
       const dove = (await magazziniOrdini(tx, [o.id])).get(o.id) ?? CENTRALE;
       if (dove !== CENTRALE) throw new Avviso(`I pezzi di ${o.codice} sono già in ${nomeMagazzino(dove)}.`);
       righe = await tx
-        .select({ codice: ordineRighe.articoloCodice, descrizione: ordineRighe.descrizione, qty: ordineRighe.qty })
+        .select({ codice: articoli.codice, descrizione: ordineRighe.descrizione, qty: ordineRighe.qty })
         .from(ordineRighe)
         .innerJoin(articoli, eq(articoli.codice, ordineRighe.articoloCodice))
         .where(and(eq(ordineRighe.ordineId, o.id), ne(articoli.tipo, "Servizio")))
         .orderBy(ordineRighe.id);
-      if (!righe.length) throw new Avviso("L'ordine contiene solo servizi: non c'è niente da trasferire.");
+      if (!righe.length) throw new Avviso("L'ordine non contiene articoli di magazzino: non c'è niente da trasferire.");
     } else {
       if (!dati.codice) throw new Avviso("Scegli un articolo o indica un ordine.");
       const [art] = await tx.select().from(articoli).where(eq(articoli.codice, dati.codice));
