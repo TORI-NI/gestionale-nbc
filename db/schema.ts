@@ -239,6 +239,8 @@ export const preventivi = pgTable(
     id: id(),
     codice: text("codice").notNull().unique(),
     clienteId: integer("cliente_id").notNull().references(() => clienti.id),
+    // trattativa da cui nasce il preventivo (facoltativa, stesso cliente): invio e accettazione ne aggiornano la fase
+    trattativaId: integer("trattativa_id").references(() => trattative.id, { onDelete: "set null" }),
     responsabileId: integer("responsabile_id").notNull().references(() => staff.id),
     titolo: text("titolo").notNull(),
     stato: statoPreventivo("stato").notNull().default("Bozza"),
@@ -255,7 +257,7 @@ export const preventivi = pgTable(
     ...ultimaModifica(),
     ...archiviazione(),
   },
-  (t) => [index().on(t.clienteId), index().on(t.stato), check("preventivi_promemoria", sql`${t.promemoriaGiorni} between 0 and 60`)],
+  (t) => [index().on(t.clienteId), index().on(t.trattativaId), index().on(t.stato), check("preventivi_promemoria", sql`${t.promemoriaGiorni} between 0 and 60`)],
 );
 
 // Descrizione, prezzo e costo sono copiati dal catalogo quando si aggiunge la voce:
@@ -655,13 +657,15 @@ export const richiesteEliminazioneRel = relations(richiesteEliminazione, ({ one 
   richiedente: one(staff, { fields: [richiesteEliminazione.richiedenteId], references: [staff.id] }),
   decisoDa: one(staff, { fields: [richiesteEliminazione.decisoDaId], references: [staff.id] }),
 }));
-export const trattativeRel = relations(trattative, ({ one }) => ({
+export const trattativeRel = relations(trattative, ({ one, many }) => ({
   cliente: one(clienti, { fields: [trattative.clienteId], references: [clienti.id] }),
+  preventivi: many(preventivi),
   responsabile: one(staff, { fields: [trattative.responsabileId], references: [staff.id] }),
   archiviatoDa: one(staff, { fields: [trattative.archiviatoDaId], references: [staff.id] }),
 }));
 export const preventiviRel = relations(preventivi, ({ one, many }) => ({
   cliente: one(clienti, { fields: [preventivi.clienteId], references: [clienti.id] }),
+  trattativa: one(trattative, { fields: [preventivi.trattativaId], references: [trattative.id] }),
   responsabile: one(staff, { fields: [preventivi.responsabileId], references: [staff.id] }),
   archiviatoDa: one(staff, { fields: [preventivi.archiviatoDaId], references: [staff.id] }),
   righe: many(preventivoRighe),

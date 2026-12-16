@@ -9,7 +9,7 @@ import { RiquadroScadenza } from "@/components/scadenza";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, clienti, preventivi, preventivoRighe, richiesteProroga, staff, storico } from "@/db/schema";
-import { SOGLIA_SCONTO, puoVedere, subtotale, totali } from "@/lib/dominio";
+import { FASI, SOGLIA_SCONTO, puoVedere, subtotale, totali } from "@/lib/dominio";
 import { euro, giorno, oggi } from "@/lib/formato";
 import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
 import { SOLO_CONSULTAZIONE, puoModificarePreventivo, scaduto } from "@/lib/permessi-commerciali";
@@ -23,7 +23,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
   const io = await richiediPersona("/preventivi");
   const p = await db().query.preventivi.findFirst({
     where: eq(preventivi.codice, (await params).codice),
-    with: { cliente: true, responsabile: { columns: { nome: true } }, archiviatoDa: { columns: { nome: true } }, righe: { orderBy: asc(preventivoRighe.id) }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
+    with: { cliente: true, trattativa: { columns: { titolo: true, fase: true } }, responsabile: { columns: { nome: true } }, archiviatoDa: { columns: { nome: true } }, righe: { orderBy: asc(preventivoRighe.id) }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
   });
   if (!p) notFound();
 
@@ -54,6 +54,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
         briciole={`Preventivi › ${p.codice}`}
         titolo={`${p.codice} · ${p.cliente.nome}`}
         indietro="/preventivi"
+        sotto={p.trattativa ? `Trattativa: ${p.trattativa.titolo} · ${FASI.find((f) => f.id === p.trattativa!.fase)?.nome ?? p.trattativa.fase}` : undefined}
         accanto={
           <>
             <Stato valore={p.stato} />

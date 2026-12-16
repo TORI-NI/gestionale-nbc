@@ -99,6 +99,13 @@
       "when": 1797414911560,
       "tag": "0013_motivi_e_ripensamento",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797419442092,
+      "tag": "0014_trattativa_preventivi",
+      "breakpoints": true
     }
   ]
 }

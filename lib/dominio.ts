@@ -62,6 +62,18 @@ export function transizioneTrattativaConsentita(da: string, a: string): boolean 
   return da !== "vinta" && da !== "persa";
 }
 
+export const trattativaConclusa = (fase: string) => fase === "vinta" || fase === "persa";
+
+/**
+ * Fase della trattativa collegata dopo un passo del suo preventivo, o null se resta com'è:
+ * l'invio la porta a «Preventivo inviato» (mai indietro), l'accettazione la chiude come «Vinta».
+ */
+export function faseDopoPreventivo(fase: string, passo: "inviato" | "accettato"): string | null {
+  if (trattativaConclusa(fase)) return null;
+  if (passo === "accettato") return "vinta";
+  return fase === "contatto" || fase === "valutazione" ? "preventivo" : null;
+}
+
 export const STATI_PREVENTIVO = ["Bozza", "In approvazione CEO", "Approvato", "Inviato", "Accettato", "Rifiutato"] as const;
 export type StatoPreventivo = (typeof STATI_PREVENTIVO)[number];
 

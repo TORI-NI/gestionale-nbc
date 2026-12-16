@@ -5,7 +5,7 @@ import { FinestraModulo } from "@/components/azioni";
 import { CampiTrattativa, Kanban } from "@/components/trattative";
 import { Schede, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { clienti, staff, trattative } from "@/db/schema";
+import { clienti, preventivi, staff, trattative } from "@/db/schema";
 import { FASI } from "@/lib/dominio";
 import { aggiungiGiorni, euro, oggi } from "@/lib/formato";
 import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
@@ -20,7 +20,7 @@ export default async function Trattative({ searchParams }: { searchParams: Promi
   const io = await richiediPersona("/trattative");
   const inArchivio = (await searchParams).tab === "archiviate";
   const [elenco, anagrafiche, responsabili, eliminazioni] = await Promise.all([
-    db().query.trattative.findMany({ with: { cliente: true, responsabile: { columns: { nome: true, ruolo: true } }, archiviatoDa: { columns: { nome: true } } }, orderBy: desc(trattative.id) }),
+    db().query.trattative.findMany({ with: { cliente: true, responsabile: { columns: { nome: true, ruolo: true } }, archiviatoDa: { columns: { nome: true } }, preventivi: { columns: { codice: true, stato: true }, orderBy: desc(preventivi.id) } }, orderBy: desc(trattative.id) }),
     // #64: i clienti disattivati o archiviati non ricevono nuove trattative
     db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(and(isNull(clienti.disattivatoIl), isNull(clienti.archiviatoIl))).orderBy(asc(clienti.nome)),
     io.ruolo === "ceo" ? db().select({ id: staff.id, nome: staff.nome }).from(staff).where(and(eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"]))).orderBy(asc(staff.nome)) : Promise.resolve([]),
@@ -96,6 +96,7 @@ export default async function Trattative({ searchParams }: { searchParams: Promi
             aggiornatoIl: t.aggiornatoIl.toISOString(),
             modificabile: puoModificareTrattativa(io.ruolo, io.id, t.responsabileId),
             inAttesa: eliminazioni.has(String(t.id)),
+            preventivi: t.preventivi,
           }))}
         />
       )}
