@@ -1,7 +1,7 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Esito } from "@/lib/esito";
+import { Link } from "./link";
 
 type Voce = { id: number; testo: string; ok: boolean; link?: Esito["link"] };
 const EVENTO = "gestionale:toast";

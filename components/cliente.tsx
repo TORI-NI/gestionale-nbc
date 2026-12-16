@@ -1,9 +1,9 @@
-import Link from "next/link";
 import type { clienti } from "@/db/schema";
 import { OBBLIGATORI, completezza, datiMancanti, elencoMancanti, statoCliente } from "@/lib/cliente";
 import { CANALE_NON_INDICATO, CANALI_CLIENTE } from "@/lib/dominio";
 import { salvaAnagrafica, salvaDatiFiscali } from "@/server/commerciale";
 import { FinestraModulo } from "./azioni";
+import { Link } from "./link";
 import { Campo, Scelta, Sezione, Stato, Tag } from "./ui";
 
 type Cliente = typeof clienti.$inferSelect;

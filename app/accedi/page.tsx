@@ -5,17 +5,17 @@ import { Arte } from "@/components/arte";
 import { db } from "@/db";
 import { sessioneInattiva } from "@/lib/attivita";
 import { leggiAccountDemo, ruoliDemo } from "@/lib/demo";
-import { auth } from "@/lib/auth";
+import { leggiSessione } from "@/lib/auth";
 import { trovaPersona } from "@/lib/sessione";
 import { esci } from "@/server/accesso";
 
 export const metadata: Metadata = { title: "Accedi" };
 
 export default async function Pagina({ searchParams }: { searchParams: Promise<{ scaduta?: string }> }) {
-  const { data } = await auth().getSession();
+  const utente = (await leggiSessione())?.user;
   // sessione ancora presente ma ferma da più di 20 minuti (#63): si rientra con la password
-  const inattiva = data?.user ? await sessioneInattiva(data.user.id) : false;
-  const persona = data?.user && !inattiva ? await trovaPersona(db()) : null;
+  const inattiva = utente ? await sessioneInattiva(utente.id) : false;
+  const persona = utente && !inattiva ? await trovaPersona(db()) : null;
   if (persona) redirect("/");
   const scaduta = inattiva || (await searchParams).scaduta === "1";
 
@@ -42,9 +42,9 @@ export default async function Pagina({ searchParams }: { searchParams: Promise<{
       <main className="form">
         <div className="box">
           <h1 style={{ marginBottom: 6 }}>Accedi al gestionale</h1>
-          {data?.user && !inattiva ? (
+          {utente && !inattiva ? (
             <>
-              <p className="alert a-red">L&apos;account {data.user.email} non è abilitato. Rivolgiti all&apos;Amministrazione.</p>
+              <p className="alert a-red">L&apos;account {utente.email} non è abilitato. Rivolgiti all&apos;Amministrazione.</p>
               <form action={esci}>
                 <button type="submit" className="btn">
                   Usa un altro account

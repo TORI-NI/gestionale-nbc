@@ -1,6 +1,6 @@
 import { and, asc, count, eq, isNull, lte, ne } from "drizzle-orm";
-import Link from "next/link";
 import { Arte } from "@/components/arte";
+import { Link } from "@/components/link";
 import { Kpi, Tag } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, clienti, eventi, ordini, permessi, preventivi, richiesteEliminazione, richiesteModifica, trattative } from "@/db/schema";

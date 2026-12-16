@@ -1,13 +1,13 @@
 import { asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { CaricaBolla } from "@/components/bolla";
 import { Archivia, AzioniArchivio, NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { type CampoFiltro, Filtri } from "@/components/filtri";
 import { AggiornaGiacenza } from "@/components/giacenza";
 import { Icona } from "@/components/icona";
+import { Link } from "@/components/link";
 import { Campo, Paginatore, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, ddt, richiesteAcquisto, staff } from "@/db/schema";

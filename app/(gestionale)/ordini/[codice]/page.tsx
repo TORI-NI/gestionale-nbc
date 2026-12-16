@@ -1,12 +1,12 @@
 import { and, asc, desc, eq, inArray, lt, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import type { ComponentProps } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Archivia, AvvisoArchivio, AvvisoEliminazione, Elimina, Ripristina } from "@/components/archivio";
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
 import { TrovaPezzo } from "@/components/fotocamera";
 import { Icona } from "@/components/icona";
+import { Link } from "@/components/link";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, movimenti, ordineRighe, ordini, staff, storico } from "@/db/schema";

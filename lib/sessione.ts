@@ -1,11 +1,11 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { cache } from "react";
+import { cacheForRequest } from "vinext/cache";
 import { type Db, db } from "@/db";
 import { staff } from "@/db/schema";
 import { sessioneInattiva } from "./attivita";
-import { auth } from "./auth";
+import { leggiSessione } from "./auth";
 import { type Sezione, puoVedere } from "./dominio";
 
 export type Persona = typeof staff.$inferSelect;
@@ -16,17 +16,22 @@ export type Persona = typeof staff.$inferSelect;
  * Dopo 20 minuti senza attività la sessione non vale più (#63), anche se la pagina era chiusa.
  */
 export async function trovaPersona(conn: Db): Promise<Persona | null> {
-  const { data } = await auth().getSession();
-  if (!data?.user) return null;
-  if (await sessioneInattiva(data.user.id)) return null;
+  const utente = (await leggiSessione())?.user;
+  if (!utente) return null;
+  if (await sessioneInattiva(utente.id)) return null;
   const [persona] = await conn
     .select()
     .from(staff)
-    .where(and(eq(staff.authUserId, data.user.id), eq(staff.attivo, true)));
+    .where(and(eq(staff.authUserId, utente.id), eq(staff.attivo, true)));
   return persona ?? null;
 }
 
-const personaCorrente = cache(() => trovaPersona(db()));
+/**
+ * Una lettura per richiesta. Qui `cache` di React non è sicuro: tiene in una variabile globale il render in corso,
+ * e se Cloudflare interrompe una richiesta per limite di CPU quella variabile resta impostata. Da lì in poi una
+ * route potrebbe ricevere la persona della richiesta interrotta, con i suoi permessi.
+ */
+const personaCorrente = cacheForRequest(() => trovaPersona(db()));
 
 /** Da chiamare in ogni pagina: il layout da solo non basta a proteggere i dati. */
 export async function richiediPersona(sezione?: Sezione): Promise<Persona> {

@@ -2,7 +2,7 @@ import "server-only";
 import { env } from "cloudflare:workers";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { cache } from "react";
+import { cacheForRequest } from "vinext/cache";
 import * as schema from "./schema";
 
 /**
@@ -18,5 +18,8 @@ export function apriDb() {
 export type Db = ReturnType<typeof apriDb>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-/** Connessione condivisa da tutti i componenti della stessa pagina. */
-export const db = cache(apriDb);
+/**
+ * Connessione condivisa da tutti i componenti della stessa pagina. Non si usa `cache` di React: dopo una
+ * richiesta interrotta da Cloudflare può restituire quella di un'altra richiesta (vedi lib/sessione.ts).
+ */
+export const db = cacheForRequest(apriDb);
