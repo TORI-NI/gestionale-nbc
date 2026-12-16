@@ -34,8 +34,31 @@ export function Testata({ briciole, titolo, indietro, sotto, accanto, children }
   );
 }
 
-export const Campo = ({ etichetta, aiuto, children }: { etichetta: string; aiuto?: string; children: ReactNode }) => (
-  <label className="f">
+/** Gruppo di campi di una finestra, con un titolo; `dopo` per quelli che possono aspettare. */
+export const Sezione = ({ titolo, nota, dopo, children }: { titolo: string; nota?: string; dopo?: boolean; children: ReactNode }) => (
+  <div role="group" aria-label={titolo} className={dopo ? "sez dopo" : "sez"}>
+    <h3>
+      {titolo}
+      {nota && <small>{nota}</small>}
+    </h3>
+    <div className="grid g2">{children}</div>
+  </div>
+);
+
+/** Poche alternative tutte in vista, una sola attiva; `colore` distingue gli esiti. */
+export const Segmenti = ({ etichetta, name, voci, valore, cambia }: { etichetta: string; name: string; voci: { valore: string; testo: string; colore?: Colore; disabled?: boolean }[]; valore: string; cambia?: (valore: string) => void }) => (
+  <div role="radiogroup" aria-label={etichetta} className="seg">
+    {voci.map((v) => (
+      <label key={v.valore} className={v.colore && `t-${v.colore}`}>
+        <input type="radio" name={name} value={v.valore} defaultChecked={v.valore === valore} disabled={v.disabled} onChange={cambia && (() => cambia(v.valore))} />
+        <span>{v.testo}</span>
+      </label>
+    ))}
+  </div>
+);
+
+export const Campo = ({ etichetta, aiuto, largo, children }: { etichetta: string; aiuto?: string; largo?: boolean; children: ReactNode }) => (
+  <label className={largo ? "f largo" : "f"}>
     <span>{etichetta}</span>
     {children}
     {aiuto && <small>{aiuto}</small>}
