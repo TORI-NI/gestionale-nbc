@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Archivia, AvvisoArchivio, AvvisoEliminazione, Elimina, Ripristina } from "@/components/archivio";
 import { FinestraModulo, Modulo } from "@/components/azioni";
-import { BarraCompletezza, Dato, ModificaAnagrafica, ModificaDatiFiscali, StatoCliente } from "@/components/cliente";
+import { BarraCompletezza, Dato, ModificaAnagrafica, ModificaDatiFiscali, RiquadroValutazione, StatoCommerciale } from "@/components/cliente";
 import { Link } from "@/components/link";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
@@ -16,6 +16,7 @@ import { DATI_FISCALI, type CampoFiscale, puoModificareAnagrafica, puoModificare
 import { richiediPersona } from "@/lib/sessione";
 import { aggiungiNota, assegnaResponsabileCliente } from "@/server/commerciale";
 import { eliminazioniAperte } from "@/server/eliminazioni";
+import { valutazioniClienti } from "@/server/esportazioni";
 import { trattativeAperte } from "@/server/trattative-aperte";
 
 export const metadata: Metadata = { title: "Cliente" };
@@ -35,7 +36,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
       </>
     );
   }
-  const [pv, od, note, [responsabile], fiscaliInAttesa, commerciali, [archiviatoDa], eliminazioni] = await Promise.all([
+  const [pv, od, note, [responsabile], fiscaliInAttesa, commerciali, [archiviatoDa], eliminazioni, valutazioni] = await Promise.all([
     db().select().from(preventivi).where(eq(preventivi.clienteId, c.id)).orderBy(desc(preventivi.id)),
     db().select().from(ordini).where(eq(ordini.clienteId, c.id)).orderBy(desc(ordini.id)),
     db().select().from(storico).where(eq(storico.clienteId, c.id)).orderBy(desc(storico.creatoIl), desc(storico.id)),
@@ -44,7 +45,9 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
     io.ruolo === "ceo" ? db().select({ id: staff.id, nome: staff.nome }).from(staff).where(and(eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"]))) : [],
     c.archiviatoDaId ? db().select({ nome: staff.nome }).from(staff).where(eq(staff.id, c.archiviatoDaId)) : [],
     eliminazioniAperte("Cliente"),
+    valutazioniClienti(),
   ]);
+  const valutazione = valutazioni.get(c.codice);
   const vende = io.ruolo === "ceo" || io.ruolo === "comm";
   const aperte = vende ? await trattativeAperte(io, c.id) : [];
   // #61: chi può cambiare i dati; gli altri commerciali vedono il cliente e aggiungono note
@@ -64,7 +67,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
         indietro="/clienti"
         accanto={
           <>
-            <Tag colore={c.tipo === "Azienda" ? "vio" : "blu"}>{c.tipo}</Tag> <StatoCliente cliente={c} /> {c.archiviatoIl && <Tag>Archiviato</Tag>}
+            <Tag colore={c.tipo === "Azienda" ? "vio" : "blu"}>{c.tipo}</Tag> <StatoCommerciale cliente={c} valutazione={valutazione} /> {c.archiviatoIl && <Tag>Archiviato</Tag>}
           </>
         }
       >
@@ -152,38 +155,41 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
             <Cronologia voci={note} vuoto="Nessuna nota registrata." />
           </div>
         </div>
-        <div className="card" style={{ alignSelf: "start" }}>
-          <h2>Preventivi ({pv.length})</h2>
-          {pv.length === 0 && <div className="small mut">Nessun preventivo</div>}
-          {pv.map((p) => (
-            <div key={p.id} className="chk">
-              {puoVedere(io.ruolo, "/preventivi") ? (
-                <Link href={`/preventivi/${p.codice}`}>
+        <div className="grid" style={{ alignSelf: "start" }}>
+          <RiquadroValutazione valutazione={valutazione} />
+          <div className="card">
+            <h2>Preventivi ({pv.length})</h2>
+            {pv.length === 0 && <div className="small mut">Nessun preventivo</div>}
+            {pv.map((p) => (
+              <div key={p.id} className="chk">
+                {puoVedere(io.ruolo, "/preventivi") ? (
+                  <Link href={`/preventivi/${p.codice}`}>
+                    <b>{p.codice}</b>
+                  </Link>
+                ) : (
                   <b>{p.codice}</b>
-                </Link>
-              ) : (
-                <b>{p.codice}</b>
-              )}
-              <span className="sp" />
-              {p.archiviatoIl && <Tag>Archiviato</Tag>}
-              <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} />
-            </div>
-          ))}
-          <h2 style={{ marginTop: 14 }}>Ordini ({od.length})</h2>
-          {od.length === 0 && <div className="small mut">Nessun ordine</div>}
-          {od.map((o) => (
-            <div key={o.id} className="chk">
-              {puoVedere(io.ruolo, "/ordini") ? (
-                <Link href={`/ordini/${o.codice}`}>
+                )}
+                <span className="sp" />
+                {p.archiviatoIl && <Tag>Archiviato</Tag>}
+                <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} />
+              </div>
+            ))}
+            <h2 style={{ marginTop: 14 }}>Ordini ({od.length})</h2>
+            {od.length === 0 && <div className="small mut">Nessun ordine</div>}
+            {od.map((o) => (
+              <div key={o.id} className="chk">
+                {puoVedere(io.ruolo, "/ordini") ? (
+                  <Link href={`/ordini/${o.codice}`}>
+                    <b>{o.codice}</b>
+                  </Link>
+                ) : (
                   <b>{o.codice}</b>
-                </Link>
-              ) : (
-                <b>{o.codice}</b>
-              )}
-              <span className="sp" />
-              <Stato valore={o.stato} />
-            </div>
-          ))}
+                )}
+                <span className="sp" />
+                <Stato valore={o.stato} />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </>

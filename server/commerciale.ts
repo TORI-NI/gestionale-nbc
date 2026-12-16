@@ -566,7 +566,7 @@ export async function segnaInviato(dati: FormData) {
     const p = await preventivo(tx, io, dati.id, ["Approvato"]);
     await richiediClientePerEmissione(tx, io, p, "Inviato");
     const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
-    await cambiaStato(tx, io, p.id, { stato: "Inviato" }, `PDF inviato via email a ${c.email}`);
+    await cambiaStato(tx, io, p.id, { stato: "Inviato", inviatoIl: new Date() }, `PDF inviato via email a ${c.email}`);
     await annota(tx, io, { clienteId: c.id }, `Inviato preventivo ${p.codice} via email`);
     await aggiornaTrattativaCollegata(tx, io, p, "inviato");
     return "Segnato come inviato";
@@ -582,7 +582,7 @@ export async function accettaPreventivo(dati: FormData) {
     const [o] = await tx.insert(ordini).values({ codice, preventivoId: p.id, clienteId: p.clienteId, titolo: p.titolo }).returning();
     await tx.insert(ordineRighe).values(righe.map((r) => ({ ordineId: o.id, articoloCodice: r.articoloCodice, servizio: r.servizio, descrizione: r.descrizione, qty: r.qty })));
     await annota(tx, io, { ordineId: o.id }, `Ordine creato da preventivo accettato ${p.codice}`);
-    await cambiaStato(tx, io, p.id, { stato: "Accettato" }, `Cliente ha accettato · Generato ordine ${codice}`);
+    await cambiaStato(tx, io, p.id, { stato: "Accettato", decisoIl: new Date() }, `Cliente ha accettato · Generato ordine ${codice}`);
     await aggiornaTrattativaCollegata(tx, io, p, "accettato");
     const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
     // #100: senza partita IVA o codice fiscale la riga del pacchetto per il commercialista resta vuota
@@ -596,7 +596,7 @@ export async function accettaPreventivo(dati: FormData) {
 export async function clienteRifiuta(dati: FormData) {
   return esegui(VENDITE, z.object({ id: idRiga, motivo: testo("Motivo", 500) }), dati, async ({ tx, io, dati }) => {
     const p = await preventivo(tx, io, dati.id, ["Inviato"]);
-    await cambiaStato(tx, io, p.id, { stato: "Non accettato" }, `Il cliente non ha accettato. Motivo: ${dati.motivo}`);
+    await cambiaStato(tx, io, p.id, { stato: "Non accettato", decisoIl: new Date() }, `Il cliente non ha accettato. Motivo: ${dati.motivo}`);
     await annota(tx, io, { clienteId: p.clienteId }, `Non ha accettato il preventivo ${p.codice}: ${dati.motivo}`);
     await aggiornaTrattativaCollegata(tx, io, p, "rifiutato");
     return `Preventivo ${p.codice} segnato come non accettato`;

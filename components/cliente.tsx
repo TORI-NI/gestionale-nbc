@@ -1,6 +1,8 @@
 import type { clienti } from "@/db/schema";
+import { type ValutazioneCliente, statoCommerciale } from "@/lib/analisi";
 import { OBBLIGATORI, completezza, datiMancanti, elencoMancanti, statoCliente } from "@/lib/cliente";
 import { CANALE_NON_INDICATO, CANALI_CLIENTE } from "@/lib/dominio";
+import { euro, giorno } from "@/lib/formato";
 import { salvaAnagrafica, salvaDatiFiscali } from "@/server/commerciale";
 import { FinestraModulo } from "./azioni";
 import { Link } from "./link";
@@ -29,6 +31,57 @@ export function AnagraficaIncompleta({ cliente }: { cliente: Cliente }) {
 
 /** Etichetta colorata con lo stato del cliente (#64). */
 export const StatoCliente = ({ cliente }: { cliente: Cliente }) => <Stato valore={statoCliente(cliente)} />;
+
+function TagValutazione({ valutazione }: { valutazione?: ValutazioneCliente }) {
+  const s = statoCommerciale(valutazione);
+  return (
+    <Tag colore={s.colore}>
+      {s.testo}
+      {s.punteggio !== undefined && ` · ${s.punteggio}%`}
+    </Tag>
+  );
+}
+
+/** #109: buono o cattivo cliente, con colore e percentuale; «Da completare» resta accanto se mancano dati. */
+export function StatoCommerciale({ cliente, valutazione }: { cliente: Cliente; valutazione?: ValutazioneCliente }) {
+  return (
+    <>
+      <TagValutazione valutazione={valutazione} />
+      {datiMancanti(cliente).length > 0 && (
+        <>
+          {" "}
+          <StatoCliente cliente={cliente} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** #109: i numeri da cui nasce la valutazione, nella scheda del cliente. */
+export function RiquadroValutazione({ valutazione: v }: { valutazione?: ValutazioneCliente }) {
+  return (
+    <div className="card">
+      <h2>
+        Valutazione <TagValutazione valutazione={v} />
+      </h2>
+      {!v?.inviati ? (
+        <div className="small mut">Nessun preventivo inviato: la valutazione parte dal primo invio.</div>
+      ) : (
+        ([
+          ["Preventivi a suo nome", `${v.preventivi} (${v.accettati} accettati, ${v.rifiutati} non accettati, ${v.aperti} aperti)`],
+          ["Venduto", euro(v.venduto)],
+          ["Giorni medi per decidere", v.giorniDecisione === null ? "—" : `${v.giorniDecisione.toLocaleString("it-IT")} giorni`],
+          ["Ultimo acquisto", v.ultimoAcquisto ? giorno(v.ultimoAcquisto) : "—"],
+        ] as const).map(([etichetta, valore]) => (
+          <div key={etichetta} className="chk">
+            {etichetta}: <span className="sp" />
+            <b>{valore}</b>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
 
 /** #64: barra con i soli dati obbligatori che mancano; sparisce quando il cliente è completo. */
 export function BarraCompletezza({ cliente }: { cliente: Cliente }) {

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { type PreventivoAnalisi, analizzaVendite, valutaClienti } from "./analisi";
+import { type PreventivoAnalisi, analizzaVendite, statoCommerciale, valutaClienti } from "./analisi";
 
-const prev = (codice: string, cliente: string, stato: string, data: string, prezzo: number, costo: number, responsabile = "Marco"): PreventivoAnalisi => ({
+const prev = (codice: string, cliente: string, stato: string, data: string, prezzo: number, costo: number, responsabile = "Marco", giorniDecisione: number | null = null): PreventivoAnalisi => ({
   codice,
   stato,
   data,
   cliente: { codice: cliente, nome: `Cliente ${cliente}` },
   responsabile,
   righe: [{ prezzo, costo, qty: 1, sconto: 0 }],
+  giorniDecisione,
 });
 
 const elenco = [
@@ -56,5 +57,26 @@ describe("valutazione clienti", () => {
   });
   it("chi ha solo preventivi aperti è classe D con punteggio zero", () => {
     expect(valutati.find((c) => c.codice === "C3")).toMatchObject({ classe: "D", punteggio: 0, ultimoAcquisto: "" });
+  });
+});
+
+describe("tempo di decisione e stato commerciale (#109)", () => {
+  const due = (giorni: number) => [prev("V1", "V", "Accettato", "2026-12-01", 1000, 600, "Marco", giorni), prev("R1", "R", "Accettato", "2026-12-01", 1000, 600, "Marco", 3)];
+  const di = (giorni: number) => valutaClienti(due(giorni), "2026-12-16").find((c) => c.codice === "V")!;
+
+  it("chi decide in fretta prende tutti i 15 punti, chi ci mette 45 giorni o più nessuno", () => {
+    expect(di(3).punteggio - di(45).punteggio).toBe(15);
+    expect(di(26).punteggio).toBe(di(45).punteggio + 8);
+    expect(di(3).giorniDecisione).toBe(3);
+  });
+
+  it("legge lo stato con colore e percentuale", () => {
+    expect(statoCommerciale(di(3))).toEqual({ testo: "Ottimo", colore: "grn", punteggio: di(3).punteggio });
+    const [aperto] = valutaClienti([prev("B1", "N", "Bozza", "2026-12-01", 100, 50)], "2026-12-16");
+    expect(statoCommerciale(aperto).testo).toBe("Nuovo");
+    expect(statoCommerciale(undefined).testo).toBe("Nuovo");
+    const no = (n: number) => valutaClienti(Array.from({ length: n }, (_, i) => prev(`N${i}`, "X", "Non accettato", "2026-12-01", 100, 50)), "2026-12-16")[0];
+    expect(statoCommerciale(no(2)).testo).toBe("Da convincere");
+    expect(statoCommerciale(no(3))).toMatchObject({ testo: "Cattivo", colore: "red" });
   });
 });

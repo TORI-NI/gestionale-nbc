@@ -70,8 +70,12 @@ export async function preventiviPerAnalisi(): Promise<PreventivoAnalisi[]> {
     cliente: { codice: p.cliente.codice, nome: p.cliente.nome },
     responsabile: p.responsabile.nome,
     righe: p.righe,
+    giorniDecisione: p.inviatoIl && p.decisoIl ? Math.max(0, Math.round((p.decisoIl.getTime() - p.inviatoIl.getTime()) / 86_400_000)) : null,
   }));
 }
+
+/** #109: valutazione di ogni cliente per codice, per la lista clienti e la scheda. */
+export const valutazioniClienti = async () => new Map(valutaClienti(await preventiviPerAnalisi(), isoData(new Date())).map((v) => [v.codice, v]));
 
 export async function esportaVendite(): Promise<File> {
   const { totale, perMese, perCommerciale } = analizzaVendite(await preventiviPerAnalisi());
@@ -85,7 +89,7 @@ export async function esportaVendite(): Promise<File> {
 
 export async function esportaValutazione(): Promise<File> {
   const valutati = valutaClienti(await preventiviPerAnalisi(), isoData(new Date()));
-  const intestazione = ["Classe", "Punteggio", "Codice", "Cliente", "Venduto (imponibile)", "Preventivi", "Accettati", "Conversione %", "Margine %", "Ultimo acquisto", "In trattativa"];
-  const righe = valutati.map((c) => [c.classe, c.punteggio, c.codice, c.nome, importo(c.venduto), c.preventivi, c.accettati, importo(c.conversione), importo(c.marginePercento), c.ultimoAcquisto, importo(c.inTrattativa)]);
+  const intestazione = ["Classe", "Punteggio", "Codice", "Cliente", "Venduto (imponibile)", "Preventivi", "Accettati", "Non accettati", "Conversione %", "Giorni per decidere", "Margine %", "Ultimo acquisto", "In trattativa"];
+  const righe = valutati.map((c) => [c.classe, c.punteggio, c.codice, c.nome, importo(c.venduto), c.preventivi, c.accettati, c.rifiutati, importo(c.conversione), c.giorniDecisione === null ? "" : importo(c.giorniDecisione), importo(c.marginePercento), c.ultimoAcquisto, importo(c.inTrattativa)]);
   return { corpo: creaCsv(intestazione, righe), tipo: CSV, nomeFile: conData("valutazione-clienti", "csv") };
 }
