@@ -136,6 +136,14 @@ export const Tabella = ({ colonne, children }: { colonne: (string | { testo: str
   </div>
 );
 
+/** Link di download verso /esporta: il file lo prepara il server, che ricontrolla il ruolo. */
+export const Esporta = ({ tipo, formato, testo = "Esporta CSV" }: { tipo: string; formato?: string; testo?: string }) => (
+  <a className="btn" href={`/esporta/${tipo}${formato ? `?formato=${formato}` : ""}`} download>
+    <Icona nome="dl" />
+    {testo}
+  </a>
+);
+
 /** Pagine di un elenco (lib/pagine.ts); con una pagina sola non compare. `parametri` sono i filtri da non perdere. */
 export function Paginatore({ base, parametri = {}, nomi, elenco: { pagina, pagine, totale } }: { base: string; parametri?: Record<string, string | undefined>; nomi: readonly [string, string]; elenco: Omit<Pagina<unknown>, "righe"> }) {
   if (pagine === 1) return null;

@@ -6,7 +6,7 @@ import { Pulsante } from "@/components/azioni";
 import { type CampoFiltro, Filtri } from "@/components/filtri";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { EtichetteScadenza } from "@/components/scadenza";
-import { Paginatore, Schede, Stato, Tabella, Testata } from "@/components/ui";
+import { Esporta, Paginatore, Schede, Stato, Tabella, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti, modelliPreventivo, preventivi } from "@/db/schema";
 import { totali } from "@/lib/dominio";
@@ -49,6 +49,7 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
   return (
     <>
       <Testata briciole="Preventivi" titolo="Preventivi (Setup & Periferiche)">
+        {vende && <Esporta tipo="preventivi" testo="Esporta tutti i preventivi" />}
         {vende && <NuovoPreventivo clienti={anagrafiche} modelli={modelli} trattative={aperte} />}
       </Testata>
       <Schede

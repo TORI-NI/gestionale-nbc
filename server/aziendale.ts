@@ -3,7 +3,7 @@ import { randomInt } from "node:crypto";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { apriDb } from "@/db";
-import { articoli, blocchiAccesso, bustePaga, clienti, commercialistaLog, comunicazioni, comunicazioniLetture, eventi, notifiche, ordini, permessi, preventivi, staff } from "@/db/schema";
+import { articoli, blocchiAccesso, bustePaga, clienti, commercialistaLog, comunicazioni, comunicazioniLetture, ddt, eventi, notifiche, ordini, permessi, preventivi, richiesteAcquisto, staff, trattative } from "@/db/schema";
 import { sbloccabile } from "@/lib/accessi";
 import { gestisciAccount } from "@/lib/auth";
 import { RUOLI, type Ruolo, TIPI_EVENTO, TIPI_PERMESSO, puoVedere } from "@/lib/dominio";
@@ -246,11 +246,19 @@ export async function cerca(domanda: string): Promise<Trovato[]> {
   const se = <T>(sezione: string, query: () => Promise<T[]>) => (puoVedere(io.ruolo, sezione) ? query() : Promise.resolve([] as T[]));
   const miei = io.ruolo === "tec" ? or(eq(ordini.tecnicoId, io.id), isNull(ordini.tecnicoId)) : undefined;
 
-  const [c, p, o, a] = await Promise.all([
-    se("/clienti", () => conn.select().from(clienti).where(contiene(q, clienti.nome, clienti.email)).limit(5)),
+  const [c, t, p, o, d, r, a] = await Promise.all([
+    se("/clienti", () => conn.select().from(clienti).where(contiene(q, clienti.nome, clienti.email, clienti.codice, clienti.telefono, clienti.piva)).limit(5)),
+    se("/trattative", () =>
+      conn.select({ titolo: trattative.titolo, fase: trattative.fase, cliente: clienti.nome }).from(trattative).innerJoin(clienti, eq(clienti.id, trattative.clienteId)).where(contiene(q, trattative.titolo, clienti.nome)).limit(4),
+    ),
     se("/preventivi", () => conn.select().from(preventivi).where(contiene(q, preventivi.codice, preventivi.titolo)).limit(5)),
     se("/ordini", () => conn.select().from(ordini).where(and(miei, contiene(q, ordini.codice, ordini.titolo))).limit(5)),
-    se("/inventario", () => conn.select().from(articoli).where(contiene(q, articoli.codice, articoli.nome)).limit(5)),
+    // i DDT li stampa chi vede l'inventario; il Tecnico vede solo i suoi ordini e non cerca bolle di altri
+    io.ruolo === "tec" ? Promise.resolve([]) : se("/inventario", () => conn.select().from(ddt).where(contiene(q, ddt.numero, ddt.destinatario, ddt.tracking)).limit(4)),
+    se("/inventario", () =>
+      conn.select({ codice: richiesteAcquisto.codice, stato: richiesteAcquisto.stato, articolo: articoli.nome }).from(richiesteAcquisto).innerJoin(articoli, eq(articoli.codice, richiesteAcquisto.articoloCodice)).where(contiene(q, richiesteAcquisto.codice, articoli.nome)).limit(3),
+    ),
+    se("/inventario", () => conn.select().from(articoli).where(contiene(q, articoli.codice, articoli.nome, articoli.ean)).limit(5)),
   ]);
   // l'archivio si cerca come il resto, ma si riconosce
   const nota = (archiviata: boolean) => (archiviata ? " (in archivio)" : "");
@@ -258,6 +266,9 @@ export async function cerca(domanda: string): Promise<Trovato[]> {
     ...c.map((x) => ({ tipo: "Cliente", testo: x.nome + nota(!!x.archiviatoIl), href: `/clienti/${x.codice}` })),
     ...p.map((x) => ({ tipo: "Preventivo", testo: `${x.codice} · ${x.titolo}${nota(!!x.archiviatoIl)}`, href: `/preventivi/${x.codice}` })),
     ...o.map((x) => ({ tipo: "Ordine", testo: `${x.codice} · ${x.titolo}`, href: `/ordini/${x.codice}` })),
+    ...d.map((x) => ({ tipo: "DDT", testo: `${x.numero} · ${x.destinatario}`, href: `/stampa/ddt/${encodeURIComponent(x.numero)}` })),
+    ...t.map((x) => ({ tipo: "Trattativa", testo: `${x.titolo} · ${x.cliente} (${x.fase})`, href: "/trattative" })),
     ...a.map((x) => ({ tipo: "Articolo", testo: `${x.nome} · ${x.qty} pz${nota(!x.attivo)}`, href: `/inventario/${encodeURIComponent(x.codice)}` })),
-  ].slice(0, 10);
+    ...r.map((x) => ({ tipo: "Acquisto", testo: `${x.codice} · ${x.articolo} (${x.stato})`, href: "/inventario?tab=acquisti" })),
+  ].slice(0, 14);
 }

@@ -154,7 +154,7 @@ function Risultati() {
       <input
         autoFocus
         aria-label="Cerca"
-        placeholder="Cerca cliente, preventivo, ordine, articolo…"
+        placeholder="Cerca cliente, trattativa, preventivo, ordine, DDT, articolo…"
         autoComplete="off"
         value={domanda}
         onChange={(e) => setDomanda(e.target.value)}
@@ -166,7 +166,7 @@ function Risultati() {
         }}
       />
       {trovati.map((t, i) => (
-        <Link key={t.tipo + t.testo} href={t.href} className={`it ${i === scelto ? "sel" : ""}`} onClick={chiudi}>
+        <Link key={t.tipo + t.href + t.testo} href={t.href} className={`it ${i === scelto ? "sel" : ""}`} onClick={chiudi}>
           <span className="tag t-blu">{t.tipo}</span>
           <b>{t.testo}</b>
         </Link>

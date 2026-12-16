@@ -5,7 +5,7 @@ import { AzioniArchivio, NotaArchivio, TagEliminazione } from "@/components/arch
 import { FinestraModulo } from "@/components/azioni";
 import { CampiEvento, EventoCalendario } from "@/components/evento";
 import { EtichetteScadenza } from "@/components/scadenza";
-import { Schede, Tabella, Tag, Testata } from "@/components/ui";
+import { Esporta, Schede, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { eventi, permessi, preventivi } from "@/db/schema";
 import { aggiungiGiorni, giorno, giornoSettimana, lunedi, oggi, periodo } from "@/lib/formato";
@@ -39,6 +39,8 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   return (
     <>
       <Testata briciole="Calendario condiviso" titolo="Calendario condiviso" sotto="Appuntamenti, installazioni, scadenze dei preventivi e ferie/permessi approvati dall'Amministrazione">
+        <Esporta tipo="calendario" formato="ics" testo="Esporta .ics" />
+        <Esporta tipo="calendario" formato="csv" testo="Esporta CSV" />
         <FinestraModulo titolo="Nuovo evento" bottone="+ Nuovo evento" classe="btn pri" azione={creaEvento} invia="Salva">
           <CampiEvento valori={{ data: oggi(), ora: "14:30" }} />
         </FinestraModulo>

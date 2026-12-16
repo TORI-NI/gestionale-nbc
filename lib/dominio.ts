@@ -197,6 +197,7 @@ export const SEZIONI = {
   "/clienti": ["ceo", "comm", "amm"],
   "/trattative": ["ceo", "comm"],
   "/preventivi": ["ceo", "comm", "tec"],
+  "/analisi": ["ceo", "comm", "amm"],
   "/calendario": RUOLI,
   "/ordini": ["ceo", "comm", "mag", "tec"],
   "/inventario": ["ceo", "mag", "tec", "amm"],

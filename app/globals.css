@@ -393,3 +393,32 @@ dialog.md[open]{animation:fin .15s ease}
   .foglio{max-width:none;margin:0;padding:0}
   .foglio .ddt{border:0;padding:0}
 }
+
+/* Accesso demo in un clic */
+.demo-accesso{margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--blu)}
+.demo-accesso h2{margin:0 0 2px;font-size:16px;color:var(--bluk)}
+.demo-accesso p{margin:0 0 10px}
+.demo-ruoli{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.demo-ruolo{display:flex;flex-direction:column;align-items:flex-start;gap:2px;height:auto;padding:10px 12px;text-align:left;white-space:normal;background:var(--card)}
+.demo-ruolo span{font-size:12px;color:var(--mut);font-weight:400;line-height:1.3}
+.demo-ruolo:hover{border-color:var(--acc)}
+.demo-oppure{text-align:center;margin:12px 0 0!important}
+@media(max-width:600px){.demo-ruoli{grid-template-columns:1fr}}
+
+/* Visita guidata */
+.visita-fondo{position:fixed;inset:0;background:rgba(10,20,35,.55);display:grid;place-items:center;z-index:50;padding:16px}
+.visita{width:min(480px,100%);background:var(--card);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.35);padding:22px 24px}
+.visita .passo{font-size:12px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.visita h2{margin:6px 0 8px;font-size:20px}
+.visita p{margin:0 0 16px;color:var(--ink)}
+.visita .punti{display:flex;gap:6px;margin-bottom:16px}
+.visita .punti i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.visita .punti i.on{background:var(--acc)}
+.visita .azioni{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.visita .azioni .salta{margin-right:auto}
+
+/* Analisi vendite */
+.barre{display:grid;gap:8px}
+.barra-riga{display:grid;grid-template-columns:120px 1fr auto;gap:10px;align-items:center;font-size:13px}
+.barra-traccia{height:10px;border-radius:5px;background:var(--soft);overflow:hidden}
+.barra-traccia i{display:block;height:100%;background:var(--acc);border-radius:5px}

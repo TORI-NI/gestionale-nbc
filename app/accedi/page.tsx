@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ModuloAccesso } from "@/components/accesso";
+import { AccessoDemo, ModuloAccesso } from "@/components/accesso";
 import { Arte } from "@/components/arte";
 import { db } from "@/db";
 import { sessioneInattiva } from "@/lib/attivita";
+import { leggiAccountDemo, ruoliDemo } from "@/lib/demo";
 import { auth } from "@/lib/auth";
 import { trovaPersona } from "@/lib/sessione";
 import { esci } from "@/server/accesso";
@@ -57,6 +58,7 @@ export default async function Pagina({ searchParams }: { searchParams: Promise<{
                   Sessione chiusa dopo 20 minuti di inattività. Accedi di nuovo per continuare.
                 </p>
               )}
+              <AccessoDemo ruoli={ruoliDemo(leggiAccountDemo(process.env.DEMO_ACCOUNT))} />
               <p className="mut small" style={{ margin: "0 0 16px" }}>
                 Account e password li rilascia l&apos;Amministrazione.
               </p>
