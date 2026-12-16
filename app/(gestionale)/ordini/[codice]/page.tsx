@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
+import { TrovaPezzo } from "@/components/fotocamera";
 import { Icona } from "@/components/icona";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
@@ -76,13 +77,18 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
   const tecnici = magazzino ? await db().select().from(staff).where(and(eq(staff.ruolo, "tec"), eq(staff.attivo, true))).orderBy(asc(staff.nome)) : [];
   const attuale = STATI_ORDINE.indexOf(o.stato);
   const concluso = o.stato === "Pronto / Spedito";
-  const { dove, giacenze, prelievi, altri } = await impegni(o, [...new Set(o.righe.flatMap((r) => r.articoloCodice ?? []))]);
+  const codiciArticoli = [...new Set(o.righe.flatMap((r) => r.articoloCodice ?? []))];
+  const { dove, giacenze, prelievi, altri } = await impegni(o, codiciArticoli);
+  // #101: codici a barre dei pezzi, per trovarli con la fotocamera
+  const eanPezzi = lavora && !concluso && codiciArticoli.length ? await db().select({ codice: articoli.codice, ean: articoli.ean }).from(articoli).where(inArray(articoli.codice, codiciArticoli)) : [];
+  const vociScansione = o.righe.flatMap((r) => (r.articoloCodice ? [{ riga: r.id, codice: r.articoloCodice, ean: eanPezzi.find((e) => e.codice === r.articoloCodice)?.ean ?? null }] : []));
   const inAttesa = o.righe.filter((r) => r.mancanteIl);
   const prima = (i: Impegno) => !i.prelevato && i.quando.getTime() <= o.creatoIl.getTime();
 
   return (
     <>
       <Testata briciole={`Ordini & Assemblaggio › ${o.codice}`} titolo={`${o.codice} · ${o.cliente.nome}`} indietro="/ordini" accanto={<Stato valore={o.stato} />}>
+        {lavora && !concluso && vociScansione.length > 0 && <TrovaPezzo voci={vociScansione} />}
         {magazzino && !o.ddt && o.prelevatoIl && (
           <FinestraModulo titolo={`Genera DDT · ${o.codice}`} bottone="Genera DDT" icona="print" azione={generaDdt} dati={{ id: o.id }} invia="Genera DDT">
             <div className="grid g2">
@@ -227,7 +233,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
                   inCodaPrima: usi.filter(prima).reduce((n, i) => n + i.qty, 0),
                 });
                 return (
-                  <tr key={r.id} style={r.mancanteIl ? { background: "var(--amb)" } : undefined}>
+                  <tr key={r.id} id={`riga-${r.id}`} style={r.mancanteIl ? { background: "var(--amb)" } : undefined}>
                     <td>
                       <b>{r.descrizione}</b>
                       <div className="small mut">{r.articoloCodice ?? "Voce personalizzata"}</div>
