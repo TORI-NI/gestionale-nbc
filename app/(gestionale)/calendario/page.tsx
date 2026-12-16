@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FinestraModulo } from "@/components/azioni";
 import { EtichetteScadenza } from "@/components/scadenza";
-import { Campo, Scelta, Tag, Testata } from "@/components/ui";
+import { Campo, Esporta, Scelta, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { eventi, permessi, preventivi } from "@/db/schema";
 import { TIPI_EVENTO } from "@/lib/dominio";
@@ -31,6 +31,8 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   return (
     <>
       <Testata briciole="Calendario condiviso" titolo="Calendario condiviso" sotto="Appuntamenti, installazioni, scadenze dei preventivi e ferie/permessi approvati dall'Amministrazione">
+        <Esporta tipo="calendario" formato="ics" testo="Esporta .ics" />
+        <Esporta tipo="calendario" formato="csv" testo="Esporta CSV" />
         <FinestraModulo titolo="Nuovo evento" bottone="+ Nuovo evento" classe="btn pri" azione={creaEvento} invia="Salva">
           <div className="grid g2">
             <Campo etichetta="Titolo *">

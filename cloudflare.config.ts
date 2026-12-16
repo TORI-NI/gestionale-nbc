@@ -22,6 +22,8 @@ export default defineConfig(({ mode }) => ({
       NEON_AUTH_COOKIE_SECRET: bindings.secret(),
       NEON_AUTH_SERVIZIO_EMAIL: bindings.secret(),
       NEON_AUTH_SERVIZIO_PASSWORD: bindings.secret(),
+      // Accesso demo in un clic: JSON ruolo → email e password (vedi lib/demo.ts)
+      DEMO_ACCOUNT: bindings.secret(),
       // Online il database passa da Hyperdrive (cache delle query spenta); in locale si va diretti su Neon.
       ...(mode === "development"
         ? { DATABASE_URL: bindings.secret() }

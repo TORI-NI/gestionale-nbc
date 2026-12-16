@@ -111,3 +111,11 @@ export const Tabella = ({ colonne, children }: { colonne: (string | { testo: str
     </table>
   </div>
 );
+
+/** Link di download verso /esporta: il file lo prepara il server, che ricontrolla il ruolo. */
+export const Esporta = ({ tipo, formato, testo = "Esporta CSV" }: { tipo: string; formato?: string; testo?: string }) => (
+  <a className="btn" href={`/esporta/${tipo}${formato ? `?formato=${formato}` : ""}`} download>
+    <Icona nome="dl" />
+    {testo}
+  </a>
+);

@@ -4,11 +4,13 @@ import { AggiornamentoAutomatico } from "@/components/aggiornamento";
 import { BottoneTema, Campanella, MenuLaterale, MenuTelefono, Ricerca, type VoceMenu } from "@/components/barra";
 import type { NomeIcona } from "@/components/icona";
 import { ControlloInattivita } from "@/components/inattivita";
+import { VisitaGuidata } from "@/components/visita";
 import { Avatar } from "@/components/ui";
 import { db } from "@/db";
 import { blocchiAccesso, bustePaga, comunicazioni, comunicazioniLetture, modificheFiscali, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteModifica, richiesteProroga } from "@/db/schema";
 import { NOME_RUOLO, type StatoAcquisto, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
+import { passiVisita } from "@/lib/visita";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { esci } from "@/server/accesso";
 import { controllaScadenze } from "@/server/scadenze";
@@ -19,6 +21,7 @@ const MENU: [href: string, nome: string, icona: NomeIcona, sezione: string][] = 
   ["/clienti", "Clienti", "clienti", "Commerciale"],
   ["/trattative", "Trattative", "trattative", "Commerciale"],
   ["/preventivi", "Preventivi", "preventivi", "Commerciale"],
+  ["/analisi", "Analisi vendite", "euro", "Commerciale"],
   ["/calendario", "Calendario condiviso", "calendario", "Commerciale"],
   ["/ordini", "Ordini & Assemblaggio", "ordini", "Operativo & Officina"],
   ["/inventario", "Inventario & DDT", "inventario", "Operativo & Officina"],
@@ -113,6 +116,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <header className="top">
             <Ricerca />
             <div className="sp" />
+            <VisitaGuidata personaId={io.id} passi={passiVisita(io.ruolo).filter((p) => !p.href || puoVedere(io.ruolo, p.href))} />
             <BottoneTema />
             <Campanella notifiche={avvisi.map((a) => ({ id: a.id, testo: a.testo, href: a.href, quando: istante(a.creatoIl), nuova: !a.lettaIl }))} />
             <form action={esci}>

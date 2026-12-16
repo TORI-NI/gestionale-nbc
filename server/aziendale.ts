@@ -3,7 +3,7 @@ import { randomInt } from "node:crypto";
 import { and, eq, ilike, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { apriDb } from "@/db";
-import { articoli, blocchiAccesso, bustePaga, clienti, commercialistaLog, comunicazioni, comunicazioniLetture, eventi, notifiche, ordini, permessi, preventivi, staff } from "@/db/schema";
+import { articoli, blocchiAccesso, bustePaga, clienti, commercialistaLog, comunicazioni, comunicazioniLetture, ddt, eventi, notifiche, ordini, permessi, preventivi, richiesteAcquisto, staff, trattative } from "@/db/schema";
 import { sbloccabile } from "@/lib/accessi";
 import { gestisciAccount } from "@/lib/auth";
 import { RUOLI, type Ruolo, TIPI_EVENTO, TIPI_PERMESSO, puoVedere } from "@/lib/dominio";
@@ -246,16 +246,34 @@ export async function cerca(domanda: string): Promise<Trovato[]> {
   const se = <T>(sezione: string, query: () => Promise<T[]>) => (puoVedere(io.ruolo, sezione) ? query() : Promise.resolve([] as T[]));
   const miei = io.ruolo === "tec" ? or(eq(ordini.tecnicoId, io.id), isNull(ordini.tecnicoId)) : undefined;
 
-  const [c, p, o, a] = await Promise.all([
-    se("/clienti", () => conn.select().from(clienti).where(or(ilike(clienti.nome, simile), ilike(clienti.email, simile))).limit(5)),
+  const [c, t, p, o, d, r, a] = await Promise.all([
+    se("/clienti", () =>
+      conn
+        .select()
+        .from(clienti)
+        .where(or(ilike(clienti.nome, simile), ilike(clienti.email, simile), ilike(clienti.codice, simile), ilike(clienti.telefono, simile), ilike(clienti.piva, simile)))
+        .limit(5),
+    ),
+    se("/trattative", () =>
+      conn.select({ titolo: trattative.titolo, fase: trattative.fase, cliente: clienti.nome }).from(trattative).innerJoin(clienti, eq(clienti.id, trattative.clienteId)).where(or(ilike(trattative.titolo, simile), ilike(clienti.nome, simile))).limit(4),
+    ),
     se("/preventivi", () => conn.select().from(preventivi).where(or(ilike(preventivi.codice, simile), ilike(preventivi.titolo, simile))).limit(5)),
     se("/ordini", () => conn.select().from(ordini).where(and(miei, or(ilike(ordini.codice, simile), ilike(ordini.titolo, simile)))).limit(5)),
-    se("/inventario", () => conn.select().from(articoli).where(or(ilike(articoli.codice, simile), ilike(articoli.nome, simile))).limit(5)),
+    // i DDT li stampa chi vede l'inventario; il Tecnico vede solo i suoi ordini e non cerca bolle di altri
+    io.ruolo === "tec" ? Promise.resolve([]) : se("/inventario", () => conn.select().from(ddt).where(or(ilike(ddt.numero, simile), ilike(ddt.destinatario, simile), ilike(ddt.tracking, simile))).limit(4)),
+    se("/inventario", () =>
+      conn.select({ codice: richiesteAcquisto.codice, stato: richiesteAcquisto.stato, articolo: articoli.nome }).from(richiesteAcquisto).innerJoin(articoli, eq(articoli.codice, richiesteAcquisto.articoloCodice)).where(or(ilike(richiesteAcquisto.codice, simile), ilike(articoli.nome, simile))).limit(3),
+    ),
+    se("/inventario", () => conn.select().from(articoli).where(or(ilike(articoli.codice, simile), ilike(articoli.nome, simile), ilike(articoli.ean, simile))).limit(5)),
   ]);
   return [
     ...c.map((x) => ({ tipo: "Cliente", testo: x.nome, href: `/clienti/${x.codice}` })),
     ...p.map((x) => ({ tipo: "Preventivo", testo: `${x.codice} · ${x.titolo}`, href: `/preventivi/${x.codice}` })),
     ...o.map((x) => ({ tipo: "Ordine", testo: `${x.codice} · ${x.titolo}`, href: `/ordini/${x.codice}` })),
-    ...a.map((x) => ({ tipo: "Articolo", testo: `${x.nome} · ${x.qty} pz`, href: "/inventario" })),
-  ].slice(0, 10);
+    ...d.map((x) => ({ tipo: "DDT", testo: `${x.numero} · ${x.destinatario}`, href: `/stampa/ddt/${encodeURIComponent(x.numero)}` })),
+    ...t.map((x) => ({ tipo: "Trattativa", testo: `${x.titolo} · ${x.cliente} (${x.fase})`, href: "/trattative" })),
+    // prima andava all'elenco: ora apre la scheda dell'articolo
+    ...a.map((x) => ({ tipo: "Articolo", testo: `${x.nome} · ${x.qty} pz`, href: `/inventario/${encodeURIComponent(x.codice)}` })),
+    ...r.map((x) => ({ tipo: "Acquisto", testo: `${x.codice} · ${x.articolo} (${x.stato})`, href: "/inventario?tab=acquisti" })),
+  ].slice(0, 14);
 }

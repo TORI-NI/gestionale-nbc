@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FinestraModulo } from "@/components/azioni";
 import { StatoCliente } from "@/components/cliente";
-import { Campo, Scelta, Schede, Tabella, Tag, Testata } from "@/components/ui";
+import { Campo, Esporta, Scelta, Schede, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti } from "@/db/schema";
 import { datiMancanti, elencoMancanti, giorniDa, statoCliente } from "@/lib/cliente";
@@ -33,6 +33,7 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
   return (
     <>
       <Testata briciole="Clienti" titolo="Anagrafica Clienti" accanto={<Tag>{tutti.length} clienti</Tag>}>
+        <Esporta tipo="clienti" testo="Esporta tutti i clienti" />
         {(io.ruolo === "ceo" || io.ruolo === "comm") && (
           <FinestraModulo titolo="Nuovo cliente" bottone="+ Nuovo cliente" classe="btn pri" azione={creaCliente} invia="Salva cliente">
             <p className="small mut" style={{ marginTop: 0 }}>

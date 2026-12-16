@@ -1,7 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
-import { accedi, richiediSblocco } from "@/server/accesso";
-import { useAzione } from "./azioni";
+import { NOME_RUOLO, type Ruolo } from "@/lib/dominio";
+import { accedi, accediDemo, richiediSblocco } from "@/server/accesso";
+import { Pulsante, useAzione } from "./azioni";
 import { Campo } from "./ui";
 
 export function ModuloAccesso() {
@@ -60,5 +61,33 @@ export function ModuloAccesso() {
         {inCorso ? "Accesso in corso…" : "Accedi"}
       </button>
     </form>
+  );
+}
+
+const DESCRIZIONE_DEMO: Record<Ruolo, string> = {
+  ceo: "Approva sconti e richieste, vede tutto",
+  comm: "Clienti, trattative e preventivi",
+  mag: "Inventario, ordini, DDT e spedizioni",
+  tec: "Assembla e collauda gli ordini",
+  amm: "HR, permessi, account e commercialista",
+};
+
+/** Un pulsante per ruolo: si entra nella demo senza copiare email e password. */
+export function AccessoDemo({ ruoli }: { ruoli: Ruolo[] }) {
+  if (ruoli.length === 0) return null;
+  return (
+    <section className="demo-accesso" aria-labelledby="demo-titolo">
+      <h2 id="demo-titolo">Prova la demo in un clic</h2>
+      <p className="mut small">Scegli un ruolo: entri subito con l&apos;account di esempio.</p>
+      <div className="demo-ruoli">
+        {ruoli.map((r) => (
+          <Pulsante key={r} azione={accediDemo} dati={{ ruolo: r }} classe="btn demo-ruolo">
+            <b>{NOME_RUOLO[r]}</b>
+            <span>{DESCRIZIONE_DEMO[r]}</span>
+          </Pulsante>
+        ))}
+      </div>
+      <p className="mut small demo-oppure">oppure accedi con le tue credenziali</p>
+    </section>
   );
 }

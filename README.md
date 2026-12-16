@@ -114,6 +114,14 @@ erDiagram
 
 I vincoli del database rafforzano le regole applicative: codici univoci, quantità e periodi validi, sconti tra 0 e 100 e righe figlie eliminate insieme al documento quando previsto. Il diagramma riassume i legami principali; `db/schema.ts` resta la fonte precisa per colonne, indici e vincoli.
 
+## Fruibilità
+
+- **Accesso demo in un clic.** Se è impostato il segreto `DEMO_ACCOUNT`, la pagina di accesso mostra un pulsante per ruolo. Il browser invia solo il ruolo; la password la legge il server e l'accesso passa dagli stessi controlli (blocchi e registro accessi) di quello normale.
+- **Visita guidata per ruolo.** Si apre al primo accesso di ogni persona e si riapre con «?» in alto.
+- **Ricerca rapida (⌘K) estesa** a trattative, DDT, richieste di acquisto, telefono, P.IVA ed EAN; un articolo trovato apre la sua scheda.
+- **Esportazioni** su `/esporta/<tipo>`: tutti i clienti, tutti i preventivi (solo CEO e Commerciale, perché contengono i margini), il calendario in CSV o `.ics`, l'analisi delle vendite e la valutazione dei clienti. Ogni download ricontrolla il ruolo sul server.
+- **Analisi vendite** (CEO, Commerciale, Amministrazione): venduto, margine, conversione e valore in trattativa, per mese e per commerciale; valutazione dei clienti con punteggio 0–100 e classi A/B/C/D (regole in `lib/analisi.ts`).
+
 ## Cosa è simulato
 
 - La lettura OCR della bolla usa righe di esempio nell’interfaccia. Dopo aver ricevuto quei dati, il carico vero viene validato, applicato e registrato nel magazzino.
