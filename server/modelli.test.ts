@@ -43,7 +43,7 @@ beforeEach(async () => {
   ceo = (await aggiungiPersona(db, "N. Bartoli", "ceo")) as unknown as Persona;
   tec = (await aggiungiPersona(db, "L. Marini", "tec")) as unknown as Persona;
   come(comm);
-  const [c] = await db.insert(clienti).values({ codice: "CL-00001", tipo: "Azienda", nome: "Alfa Demo Srl", email: "alfa@prova.example" }).returning();
+  const [c] = await db.insert(clienti).values({ codice: "CL-00001", tipo: "Azienda", nome: "Alfa Demo Srl", email: "alfa@prova.example", responsabileId: comm.id }).returning();
   clienteId = c.id;
   await db.insert(articoli).values([
     { codice: "GPU-4070S", nome: "NVIDIA RTX 4070 Super", tipo: "Componente", costo: 520, prezzo: 659, qty: 3, soglia: 2 },
@@ -113,12 +113,12 @@ describe("nuovo preventivo da un modello salvato (#70)", () => {
     expect(nota.testo).toBe("Preventivo creato dal modello «PC gaming base»");
   });
 
-  it("salta gli articoli disattivati e lo dice", async () => {
+  it("salta gli articoli archiviati e lo dice", async () => {
     await salvaGaming();
     await db.update(articoli).set({ attivo: false }).where(eq(articoli.codice, "RAM-32"));
     const r = await creaPreventivo(modulo({ clienteId, modello: `m-${(await ilModello()).id}`, titolo: "Gaming" }));
     expect(r).toMatchObject({ ok: true });
-    expect((r as { messaggio: string }).messaggio).toContain("1 articolo disattivato non copiato");
+    expect((r as { messaggio: string }).messaggio).toContain("1 articolo archiviato non copiato");
 
     const nuovo = await preventivoDa(codiceDa((r as { vai?: string }).vai));
     expect((await righeDi(nuovo.id)).map((v) => v.articoloCodice)).toEqual(["GPU-4070S"]);

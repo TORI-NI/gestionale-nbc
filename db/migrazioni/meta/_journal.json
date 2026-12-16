@@ -85,6 +85,20 @@
       "when": 1797355810184,
       "tag": "0011_modelli_preventivo",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797412472980,
+      "tag": "0012_archivio_eliminazioni",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797414911560,
+      "tag": "0013_motivi_e_ripensamento",
+      "breakpoints": true
     }
   ]
 }

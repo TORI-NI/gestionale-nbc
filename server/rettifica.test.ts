@@ -14,8 +14,9 @@ const { rettificaGiacenza } = await import("./operativo");
 let db: DbProva;
 let mag: Persona;
 
-const rettifica = (delta: string | number) => {
+const rettifica = (delta: string | number, motivo?: string) => {
   const fd = new FormData();
+  if (motivo !== undefined) fd.set("motivo", motivo);
   fd.set("codice", "RAM-32");
   fd.set("delta", String(delta));
   return rettificaGiacenza(fd);
@@ -31,7 +32,7 @@ beforeEach(async () => {
   await db.insert(articoli).values({ codice: "RAM-32", nome: "Kit RAM DDR5 32 GB", tipo: "Componente", costo: 95, prezzo: 135, qty: 8, soglia: 2 });
 });
 
-describe("quantità a mano nei movimenti rapidi (#16)", () => {
+describe("rettifica della giacenza dalla finestra «Aggiorna giacenza» (#16)", () => {
   it("aggiunge 20 pezzi con un solo movimento", async () => {
     expect(await rettifica(20)).toMatchObject({ ok: true, messaggio: "Kit RAM DDR5 32 GB: 28 pz" });
     expect(await giacenza()).toBe(28);
@@ -59,11 +60,11 @@ describe("quantità a mano nei movimenti rapidi (#16)", () => {
     expect(await registrati()).toHaveLength(0);
   });
 
-  it("i pulsanti −1 e +1 continuano a funzionare", async () => {
-    await rettifica(-1);
-    await rettifica(1);
+  it("il motivo, se c'è, finisce nella causale del movimento", async () => {
+    await rettifica(-1, "Pezzo rotto");
+    await rettifica(1, "  ");
     expect(await giacenza()).toBe(8);
-    expect(await registrati()).toHaveLength(2);
+    expect((await registrati()).map((m) => m.causale).sort()).toEqual(["Rettifica manuale", "Rettifica manuale: Pezzo rotto"]);
   });
 
   it("un tecnico non può rettificare la giacenza", async () => {

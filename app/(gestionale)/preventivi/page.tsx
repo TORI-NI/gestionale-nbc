@@ -1,35 +1,56 @@
-import { asc, desc, isNull } from "drizzle-orm";
+import { and, asc, desc, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { Pulsante } from "@/components/azioni";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { EtichetteScadenza } from "@/components/scadenza";
-import { Stato, Tabella, Testata } from "@/components/ui";
+import { Schede, Stato, Tabella, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti, modelliPreventivo, preventivi } from "@/db/schema";
 import { totali } from "@/lib/dominio";
 import { euro, giorno } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
 import { eliminaModello } from "@/server/commerciale";
+import { eliminazioniAperte } from "@/server/eliminazioni";
 
 export const metadata: Metadata = { title: "Preventivi" };
 
-export default async function Preventivi() {
+export default async function Preventivi({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const io = await richiediPersona("/preventivi");
   // l'Amministrazione vede i clienti (#64) ma non crea preventivi
   const vende = io.ruolo === "ceo" || io.ruolo === "comm";
-  const [elenco, anagrafiche, modelli] = await Promise.all([
-    db().query.preventivi.findMany({ with: { cliente: true, righe: true }, orderBy: desc(preventivi.id) }),
-    // #64: i clienti disattivati non ricevono nuovi preventivi
-    vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(isNull(clienti.disattivatoIl)).orderBy(asc(clienti.nome)) : [],
+  const inArchivio = (await searchParams).tab === "archiviati";
+  const [tutti, anagrafiche, modelli, eliminazioni] = await Promise.all([
+    db().query.preventivi.findMany({ with: { cliente: true, righe: true, archiviatoDa: { columns: { nome: true } } }, orderBy: desc(preventivi.id) }),
+    // #64: i clienti disattivati o archiviati non ricevono nuovi preventivi
+    vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(and(isNull(clienti.disattivatoIl), isNull(clienti.archiviatoIl))).orderBy(asc(clienti.nome)) : [],
     vende ? db().query.modelliPreventivo.findMany({ with: { righe: true, autore: true }, orderBy: asc(modelliPreventivo.nome) }) : [],
+    eliminazioniAperte("Preventivo"),
   ]);
+  const archiviati = tutti.filter((p) => p.archiviatoIl);
+  const elenco = inArchivio ? archiviati : tutti.filter((p) => !p.archiviatoIl);
   return (
     <>
       <Testata briciole="Preventivi" titolo="Preventivi (Setup & Periferiche)">
         {vende && <NuovoPreventivo clienti={anagrafiche} modelli={modelli} />}
       </Testata>
-      <Tabella colonne={["Preventivo", "Cliente", "Oggetto", "Stato", "Scadenza", { testo: "Totale (IVA incl.)", n: true }]}>
+      <Schede
+        base="/preventivi"
+        attiva={inArchivio ? "archiviati" : "elenco"}
+        voci={[
+          ["elenco", "Preventivi"],
+          ["archiviati", `Archiviati (${archiviati.length})`],
+        ]}
+      />
+      <Tabella colonne={["Preventivo", "Cliente", "Oggetto", "Stato", inArchivio ? "Motivo dell'archiviazione" : "Scadenza", { testo: "Totale (IVA incl.)", n: true }]}>
+        {elenco.length === 0 && (
+          <tr>
+            <td colSpan={6} className="empty">
+              {inArchivio ? "Nessun preventivo in archivio." : "Nessun preventivo."}
+            </td>
+          </tr>
+        )}
         {elenco.map((p) => (
           <tr key={p.id} className="click">
             <td>
@@ -41,10 +62,12 @@ export default async function Preventivi() {
             <td>{p.cliente.nome}</td>
             <td>{p.titolo}</td>
             <td>
-              <Stato valore={p.stato} />
+              <Stato valore={p.stato} /> <TagEliminazione eliminazione={eliminazioni.get(String(p.id))} />
             </td>
             <td className="small">
-              {p.scadenza && p.stato !== "Accettato" ? (
+              {inArchivio ? (
+                <NotaArchivio motivo={p.motivoArchivio} il={p.archiviatoIl} da={p.archiviatoDa?.nome} />
+              ) : p.scadenza && p.stato !== "Accettato" ? (
                 <>
                   {giorno(p.scadenza)} <EtichetteScadenza p={p} conTipo={false} />
                 </>
@@ -58,7 +81,7 @@ export default async function Preventivi() {
           </tr>
         ))}
       </Tabella>
-      {vende && modelli.length > 0 && (
+      {vende && !inArchivio && modelli.length > 0 && (
         <>
           <h3 style={{ margin: "22px 0 8px" }}>Modelli salvati</h3>
           <Tabella colonne={["Modello", "Descrizione", { testo: "Voci", n: true }, "Creato da", ""]}>

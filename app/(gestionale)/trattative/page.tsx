@@ -1,51 +1,104 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
+import { AzioniArchivio, NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { FinestraModulo } from "@/components/azioni";
-import { Kanban } from "@/components/trattative";
-import { Campo, Scelta, Tag, Testata } from "@/components/ui";
+import { CampiTrattativa, Kanban } from "@/components/trattative";
+import { Schede, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti, staff, trattative } from "@/db/schema";
+import { FASI } from "@/lib/dominio";
 import { aggiungiGiorni, euro, oggi } from "@/lib/formato";
+import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
 import { richiediPersona } from "@/lib/sessione";
 import { puoModificareTrattativa } from "@/lib/permessi-trattative";
 import { creaTrattativa } from "@/server/commerciale";
+import { eliminazioniAperte } from "@/server/eliminazioni";
 
 export const metadata: Metadata = { title: "Trattative" };
 
-export default async function Trattative() {
+export default async function Trattative({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const io = await richiediPersona("/trattative");
-  const [elenco, anagrafiche, responsabili] = await Promise.all([
-    db().query.trattative.findMany({ with: { cliente: true, responsabile: { columns: { nome: true, ruolo: true } } }, orderBy: desc(trattative.id) }),
-    // #64: i clienti disattivati non ricevono nuove trattative
-    db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(isNull(clienti.disattivatoIl)).orderBy(asc(clienti.nome)),
+  const inArchivio = (await searchParams).tab === "archiviate";
+  const [elenco, anagrafiche, responsabili, eliminazioni] = await Promise.all([
+    db().query.trattative.findMany({ with: { cliente: true, responsabile: { columns: { nome: true, ruolo: true } }, archiviatoDa: { columns: { nome: true } } }, orderBy: desc(trattative.id) }),
+    // #64: i clienti disattivati o archiviati non ricevono nuove trattative
+    db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(and(isNull(clienti.disattivatoIl), isNull(clienti.archiviatoIl))).orderBy(asc(clienti.nome)),
     io.ruolo === "ceo" ? db().select({ id: staff.id, nome: staff.nome }).from(staff).where(and(eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"]))).orderBy(asc(staff.nome)) : Promise.resolve([]),
+    eliminazioniAperte("Trattativa"),
   ]);
-  const attive = elenco.filter((t) => t.fase !== "vinta" && t.fase !== "persa").reduce((s, t) => s + t.valore, 0);
+  const visibili = elenco.filter((t) => !t.archiviatoIl);
+  const archiviate = elenco.filter((t) => t.archiviatoIl);
+  const attive = visibili.filter((t) => t.fase !== "vinta" && t.fase !== "persa").reduce((s, t) => s + t.valore, 0);
+  const decide = decideEliminazioni(io.ruolo);
 
   return (
     <>
-      <Testata briciole="Trattative" titolo="Trattative" accanto={<Tag colore="blu">Pipeline attiva: {euro(attive)}</Tag>} sotto="Trascina le schede tra le fasi o cambia dal menu">
+      <Testata briciole="Trattative" titolo="Trattative" accanto={<Tag colore="blu">Pipeline attiva: {euro(attive)}</Tag>} sotto={inArchivio ? "Fuori dalla pipeline finché non si ripristinano" : "Trascina una scheda per cambiare fase, cliccala per modificarla"}>
         <FinestraModulo titolo="Nuova trattativa" bottone="+ Nuova trattativa" classe="btn pri" azione={creaTrattativa} invia="Crea trattativa" aggiornaDopoSuccesso>
-          <div className="grid g2">
-            <Campo etichetta="Cliente">
-              <Scelta name="clienteId" voci={anagrafiche.map((c) => ({ valore: c.id, testo: c.nome }))} />
-            </Campo>
-            <Campo etichetta="Oggetto *">
-              <input className="in" name="titolo" required placeholder="Es. 2 Workstation + Monitor" />
-            </Campo>
-            <Campo etichetta="Valore stimato €">
-              <input className="in" type="number" name="valore" min="0" step="0.01" defaultValue="2500" />
-            </Campo>
-            <Campo etichetta="Prossima azione">
-              <input className="in" name="prossimaAzione" defaultValue="Preparare preventivo" />
-            </Campo>
-            <Campo etichetta="Entro il">
-              <input className="in" type="date" name="entro" defaultValue={aggiungiGiorni(oggi(), 3)} />
-            </Campo>
-          </div>
+          <CampiTrattativa clienti={anagrafiche} valori={{ valore: 2500, prossimaAzione: "Preparare preventivo", entro: aggiungiGiorni(oggi(), 3) }} />
         </FinestraModulo>
       </Testata>
-      <Kanban responsabili={responsabili} puoAssegnare={io.ruolo === "ceo"} schede={elenco.map((t) => ({ id: t.id, cliente: t.cliente.nome, titolo: t.titolo, valore: t.valore, fase: t.fase, prossimaAzione: t.prossimaAzione, entro: t.entro, responsabile: t.responsabile, responsabileId: t.responsabileId, aggiornatoIl: t.aggiornatoIl.toISOString(), modificabile: puoModificareTrattativa(io.ruolo, io.id, t.responsabileId) }))} />
+      <Schede
+        base="/trattative"
+        attiva={inArchivio ? "archiviate" : "elenco"}
+        voci={[
+          ["elenco", "Trattative"],
+          ["archiviate", `Archiviate (${archiviate.length})`],
+        ]}
+      />
+      {inArchivio ? (
+        <Tabella colonne={["Trattativa", "Cliente", "Responsabile", "Fase", { testo: "Valore", n: true }, "Motivo dell'archiviazione", ""]}>
+          {archiviate.length === 0 && (
+            <tr>
+              <td colSpan={7} className="empty">
+                Nessuna trattativa in archivio.
+              </td>
+            </tr>
+          )}
+          {archiviate.map((t) => {
+            const eliminazione = eliminazioni.get(String(t.id));
+            return (
+              <tr key={t.id}>
+                <td>
+                  <b>{t.titolo}</b> <TagEliminazione eliminazione={eliminazione} />
+                </td>
+                <td>{t.cliente.nome}</td>
+                <td className="small">{t.responsabile.nome}</td>
+                <td className="small">{FASI.find((f) => f.id === t.fase)?.nome ?? t.fase}</td>
+                <td className="n">{euro(t.valore)}</td>
+                <td>
+                  <NotaArchivio motivo={t.motivoArchivio} il={t.archiviatoIl} da={t.archiviatoDa?.nome} />
+                </td>
+                <td className="n">
+                  {puoArchiviare("Trattativa", io.ruolo, io.id, t.responsabileId) && <AzioniArchivio tipo="Trattativa" id={t.id} nome={`la trattativa «${t.titolo}»`} decide={decide} eliminazione={eliminazione} />}
+                </td>
+              </tr>
+            );
+          })}
+        </Tabella>
+      ) : (
+        <Kanban
+          responsabili={responsabili}
+          clienti={anagrafiche}
+          puoAssegnare={io.ruolo === "ceo"}
+          decide={decide}
+          schede={visibili.map((t) => ({
+            id: t.id,
+            clienteId: t.clienteId,
+            cliente: t.cliente.nome,
+            titolo: t.titolo,
+            valore: t.valore,
+            fase: t.fase,
+            prossimaAzione: t.prossimaAzione,
+            entro: t.entro,
+            responsabile: t.responsabile,
+            responsabileId: t.responsabileId,
+            aggiornatoIl: t.aggiornatoIl.toISOString(),
+            modificabile: puoModificareTrattativa(io.ruolo, io.id, t.responsabileId),
+            inAttesa: eliminazioni.has(String(t.id)),
+          }))}
+        />
+      )}
     </>
   );
 }

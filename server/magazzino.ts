@@ -7,6 +7,10 @@ import { causaleIn, giacenzePerMagazzino, magazzinoDi } from "@/lib/magazzini";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, avvisa } from "./esegui";
 
+/** Causali delle correzioni a mano: non sono merce arrivata o uscita davvero (server/schede.ts). */
+export const GIACENZA_INIZIALE = "Giacenza iniziale";
+export const RETTIFICA = "Rettifica manuale";
+
 /**
  * Cambia la giacenza e registra il movimento; non fa mai scendere sotto zero (restituisce undefined).
  * Quando l'articolo entra sotto scorta avvisa Commerciale e CEO, una volta sola: non a ogni pezzo in meno.

@@ -1,17 +1,56 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useOptimistic, useState, useTransition } from "react";
+import { type MouseEvent, useOptimistic, useState, useTransition } from "react";
 import { FASI, transizioneTrattativaConsentita, type Ruolo } from "@/lib/dominio";
 import { euro, giorno } from "@/lib/formato";
-import { spostaTrattativa } from "@/server/commerciale";
+import { modificaTrattativa, spostaTrattativa } from "@/server/commerciale";
+import { Archivia, Elimina, EliminazioneInAttesa } from "./archivio";
 import { componi, FinestraModulo } from "./azioni";
 import { assegnaResponsabileTrattativa } from "@/server/responsabile-trattativa";
 import { mostra } from "./toast";
-import { Avatar } from "./ui";
+import { Avatar, Campo, Scelta } from "./ui";
 
-type Scheda = { modificabile: boolean; responsabileId: number; aggiornatoIl: string; id: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
+type ClienteScelto = { id: number; nome: string };
+type Scheda = { modificabile: boolean; inAttesa: boolean; responsabileId: number; aggiornatoIl: string; id: number; clienteId: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
 
-export function Kanban({ schede, responsabili, puoAssegnare }: { schede: Scheda[]; responsabili: { id: number; nome: string }[]; puoAssegnare: boolean }) {
+/** Campi della trattativa, uguali per crearla e per modificarla. */
+export const CampiTrattativa = ({ clienti, valori: v }: { clienti: ClienteScelto[]; valori: { fase?: string; clienteId?: number; titolo?: string; valore: number; prossimaAzione: string; entro: string | null } }) => (
+  <div className="grid g2">
+    <Campo etichetta="Cliente">
+      <Scelta name="clienteId" required defaultValue={v.clienteId} voci={clienti.map((c) => ({ valore: c.id, testo: c.nome }))} />
+    </Campo>
+    <Campo etichetta="Oggetto *">
+      <input className="in" name="titolo" required defaultValue={v.titolo} placeholder="Es. 2 Workstation + Monitor" />
+    </Campo>
+    <Campo etichetta="Valore stimato €">
+      <input className="in" type="number" name="valore" min="0" step="0.01" defaultValue={v.valore} />
+    </Campo>
+    <Campo etichetta="Prossima azione">
+      <input className="in" name="prossimaAzione" defaultValue={v.prossimaAzione} />
+    </Campo>
+    <Campo etichetta="Entro il">
+      <input className="in" type="date" name="entro" defaultValue={v.entro ?? ""} />
+    </Campo>
+    {v.fase && (
+      <Campo etichetta="Fase" aiuto="Vinta e persa sono definitive: dopo non si sposta più">
+        <select className="in" name="fase" defaultValue={v.fase}>
+          {FASI.map((f) => (
+            <option key={f.id} value={f.id} disabled={!transizioneTrattativaConsentita(v.fase!, f.id)}>
+              {f.nome}
+            </option>
+          ))}
+        </select>
+      </Campo>
+    )}
+  </div>
+);
+
+/** Un clic in qualsiasi punto della scheda vale come sul suo titolo; pulsanti e finestre aperte fanno il loro lavoro. */
+const apri = (e: MouseEvent<HTMLElement>) => {
+  if (!(e.target as Element).closest("button, dialog")) e.currentTarget.querySelector<HTMLButtonElement>("button.apri")?.click();
+};
+
+export function Kanban({ schede, clienti, responsabili, puoAssegnare, decide }: { schede: Scheda[]; clienti: ClienteScelto[]; responsabili: { id: number; nome: string }[]; puoAssegnare: boolean; decide: boolean }) {
   const [filtro, setFiltro] = useState("");
   const persone = Array.from(new Map(schede.map((s) => [s.responsabileId, { id: s.responsabileId, nome: s.responsabile.nome }])).values()).sort((a, b) => a.nome.localeCompare(b.nome));
   const router = useRouter();
@@ -77,8 +116,19 @@ export function Kanban({ schede, responsabili, puoAssegnare }: { schede: Scheda[
               <span className="small mut">{qui.length}</span>
             </div>
             {qui.map((s) => (
-              <div key={s.id} className="kc" draggable={s.modificabile && FASI.some((f) => f.id !== s.fase && transizioneTrattativaConsentita(s.fase, f.id))} onDragStart={(e) => e.dataTransfer.setData("text/plain", String(s.id))}>
-                <b>{s.cliente}</b>
+              <div key={s.id} className={`kc ${s.modificabile ? "clic" : ""}`} onClick={apri} draggable={s.modificabile && FASI.some((f) => f.id !== s.fase && transizioneTrattativaConsentita(s.fase, f.id))} onDragStart={(e) => {
+                // con una finestra aperta si sta selezionando testo, non spostando la scheda
+                if (e.currentTarget.querySelector("dialog[open]")) e.preventDefault();
+                else e.dataTransfer.setData("text/plain", String(s.id));
+              }}>
+                {s.modificabile ? (
+                  <FinestraModulo titolo="Modifica trattativa" bottone={s.cliente} nomeAccessibile={`Modifica la trattativa ${s.titolo} di ${s.cliente}`} classe="apri" azione={modificaTrattativa} dati={{ id: s.id, aggiornatoIl: s.aggiornatoIl }} invia="Salva modifiche" aggiornaDopoSuccesso>
+                    {/* il cliente attuale resta tra le scelte anche se nel frattempo è stato disattivato */}
+                    <CampiTrattativa clienti={clienti.some((c) => c.id === s.clienteId) ? clienti : [{ id: s.clienteId, nome: s.cliente }, ...clienti]} valori={s} />
+                  </FinestraModulo>
+                ) : (
+                  <b>{s.cliente}</b>
+                )}
                 <div className="small mut">{s.titolo}</div>
                 <div className="row" style={{ marginTop: 6 }}>
                   <b className="small">{euro(s.valore)}</b>
@@ -104,13 +154,13 @@ export function Kanban({ schede, responsabili, puoAssegnare }: { schede: Scheda[
                   </div>
                 )}
                 {!s.modificabile && <div className="small mut" style={{ marginTop: 6 }}>Sola consultazione</div>}
-                <select className="in basso" style={{ marginTop: 8 }} aria-label={`Fase di ${s.titolo}`} disabled={!s.modificabile} value={s.fase} onChange={(e) => cambia(s.id, e.target.value)}>
-                  {FASI.map((x) => (
-                    <option key={x.id} value={x.id} disabled={!transizioneTrattativaConsentita(s.fase, x.id)}>
-                      {x.nome}
-                    </option>
-                  ))}
-                </select>
+                {s.inAttesa && <EliminazioneInAttesa style={{ marginTop: 8 }} />}
+                {s.modificabile && (
+                  <div className="row" style={{ marginTop: 8, gap: 6 }}>
+                    <Archivia tipo="Trattativa" id={s.id} nome={`la trattativa «${s.titolo}»`} classe="btn sm" />
+                    {!s.inAttesa && <Elimina tipo="Trattativa" id={s.id} nome={`la trattativa «${s.titolo}»`} classe="btn sm" decide={decide} />}
+                  </div>
+                )}
               </div>
             ))}
           </section>

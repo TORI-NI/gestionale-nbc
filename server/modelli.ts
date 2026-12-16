@@ -29,7 +29,7 @@ export async function salvaComeModello(tx: Tx, io: Persona, r: { preventivoId: n
 
 /**
  * Voci pronte da inserire in un nuovo preventivo, con descrizione e prezzi del listino attuale.
- * Gli articoli disattivati non si possono più offrire: vengono saltati e restituiti in `saltati`.
+ * Gli articoli archiviati non si possono più offrire: vengono saltati e restituiti in `saltati`.
  */
 export async function vociDaModello(tx: Tx, modelloId: number) {
   const [m] = await tx.select().from(modelliPreventivo).where(eq(modelliPreventivo.id, modelloId));

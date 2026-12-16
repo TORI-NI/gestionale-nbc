@@ -9,7 +9,7 @@ import { oggi } from "@/lib/formato";
 import { causaleIn } from "@/lib/magazzini";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota, avvisa, cifre, esegui, facoltativo, idRiga, importo, intero, prossimo, salvaSeNonCambiato, testo, versioneLetta } from "./esegui";
-import { giacenzeMagazzini, magazziniOrdini, muovi } from "./magazzino";
+import { GIACENZA_INIZIALE, RETTIFICA, giacenzeMagazzini, magazziniOrdini, muovi } from "./magazzino";
 
 const MAGAZZINO = ["ceo", "mag"] as const;
 const OFFICINA = ["ceo", "mag", "tec"] as const;
@@ -201,8 +201,8 @@ const MAX_RETTIFICA = 9999;
 
 export async function rettificaGiacenza(dati: FormData) {
   const delta = intero("Quantità", -MAX_RETTIFICA, MAX_RETTIFICA).refine((n) => n !== 0, "Quantità: serve un numero diverso da zero");
-  return esegui(MAGAZZINO, z.object({ codice: testo("Articolo", 60), delta }), dati, async ({ tx, io, dati }) => {
-    const a = await muovi(tx, io, dati.codice, dati.delta, "Rettifica manuale");
+  return esegui(MAGAZZINO, z.object({ codice: testo("Articolo", 60), delta, motivo: facoltativo(120) }), dati, async ({ tx, io, dati }) => {
+    const a = await muovi(tx, io, dati.codice, dati.delta, dati.motivo ? `${RETTIFICA}: ${dati.motivo}` : RETTIFICA);
     if (!a) throw new Avviso("La giacenza non può scendere sotto zero.");
     return `${a.nome}: ${a.qty} pz`;
   });
@@ -241,7 +241,7 @@ export async function creaArticolo(dati: FormData) {
     await eanLibero(tx, campi.ean);
     const [a] = await tx.insert(articoli).values({ ...campi, qty: 0 }).onConflictDoNothing().returning();
     if (!a) throw new Avviso(`Il codice ${campi.codice} esiste già.`);
-    if (qty) await muovi(tx, io, a.codice, qty, "Giacenza iniziale");
+    if (qty) await muovi(tx, io, a.codice, qty, GIACENZA_INIZIALE);
     return "Articolo aggiunto";
   });
 }
@@ -266,14 +266,5 @@ export async function modificaArticolo(dati: FormData) {
     const scheda = { nome: `Articolo ${a.codice} ${a.nome}`, href: `/inventario/${encodeURIComponent(a.codice)}` };
     await salvaSeNonCambiato(tx, io, articoli, dove, { aggiornatoIl, cambiati }, campi, scheda);
     return `Articolo ${campi.nome} aggiornato`;
-  });
-}
-
-export async function impostaArticoloAttivo(dati: FormData) {
-  const schema = z.object({ codice: testo("Articolo", 60), attivo: z.enum(["true", "false"]).transform((v) => v === "true") });
-  return esegui(MAGAZZINO, schema, dati, async ({ tx, dati }) => {
-    const [a] = await tx.update(articoli).set({ attivo: dati.attivo }).where(eq(articoli.codice, dati.codice)).returning();
-    if (!a) throw new Avviso("Articolo non trovato.");
-    return `${a.nome} ${a.attivo ? "riattivato" : "disattivato"}`;
   });
 }

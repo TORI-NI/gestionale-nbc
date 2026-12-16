@@ -6,11 +6,12 @@ import type { NomeIcona } from "@/components/icona";
 import { ControlloInattivita } from "@/components/inattivita";
 import { Avatar } from "@/components/ui";
 import { db } from "@/db";
-import { blocchiAccesso, bustePaga, comunicazioni, comunicazioniLetture, modificheFiscali, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteModifica, richiesteProroga } from "@/db/schema";
+import { blocchiAccesso, bustePaga, comunicazioni, comunicazioniLetture, modificheFiscali, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteEliminazione, richiesteModifica, richiesteProroga } from "@/db/schema";
 import { NOME_RUOLO, type StatoAcquisto, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { esci } from "@/server/accesso";
+import { concludiEliminazioni } from "@/server/eliminazioni";
 import { controllaScadenze } from "@/server/scadenze";
 
 const MENU: [href: string, nome: string, icona: NomeIcona, sezione: string][] = [
@@ -34,14 +35,15 @@ async function conteggi(io: Persona): Promise<Record<string, number>> {
   const n = (q: Promise<{ n: number }[]>) => q.then(([r]) => r.n);
   const perRuolo = {
     ceo: async () => {
-      const [p, m, pr, f] = await Promise.all([
-        n(conn.select({ n: count() }).from(preventivi).where(eq(preventivi.stato, "In approvazione CEO"))),
+      const [p, m, pr, f, el] = await Promise.all([
+        n(conn.select({ n: count() }).from(preventivi).where(and(eq(preventivi.stato, "In approvazione CEO"), isNull(preventivi.archiviatoIl)))),
         n(conn.select({ n: count() }).from(richiesteModifica).where(eq(richiesteModifica.stato, "In attesa CEO"))),
         // #61: proroghe delle scadenze e cambi di dati fiscali
         n(conn.select({ n: count() }).from(richiesteProroga).where(eq(richiesteProroga.stato, "In attesa CEO"))),
         n(conn.select({ n: count() }).from(modificheFiscali).where(eq(modificheFiscali.stato, "In attesa CEO"))),
+        n(conn.select({ n: count() }).from(richiesteEliminazione).where(eq(richiesteEliminazione.stato, "In attesa CEO"))),
       ]);
-      return { "/approvazioni": p + m + pr + f, "/hr": (await permessiInAttesa()) + (await sblocchiRichiesti()), "/inventario": await acquisti(["In attesa"]) };
+      return { "/approvazioni": p + m + pr + f + el, "/hr": (await permessiInAttesa()) + (await sblocchiRichiesti()), "/inventario": await acquisti(["In attesa"]) };
     },
     comm: async () => ({}),
     mag: async () => ({
@@ -82,6 +84,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const io = await richiediPersona();
   // #37: prima di leggere la campanella, genera gli alert di scadenza dei preventivi di questa persona
   await controllaScadenze(io).catch((errore) => console.error("controllaScadenze non riuscito", { persona: io.id, errore }));
+  await concludiEliminazioni().catch((errore) => console.error("concludiEliminazioni non riuscito", { errore }));
   const [numeri, avvisi] = await Promise.all([
     conteggi(io),
     db().select().from(notifiche).where(eq(notifiche.staffId, io.id)).orderBy(desc(notifiche.creatoIl), desc(notifiche.id)).limit(20),

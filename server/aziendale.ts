@@ -35,7 +35,7 @@ export async function modificaEvento(dati: FormData) {
   return esegui(TUTTI, schema, dati, async ({ tx, io, dati }) => {
     const { id, ...campi } = dati;
     const [evento] = await tx.update(eventi).set(campi)
-      .where(and(eq(eventi.id, id), eq(eventi.staffId, io.id)))
+      .where(and(eq(eventi.id, id), eq(eventi.staffId, io.id), isNull(eventi.archiviatoIl)))
       .returning({ id: eventi.id });
     if (!evento) throw new Avviso("Evento non trovato o non modificabile da questo utente.");
     return "Evento aggiornato nel calendario condiviso";
@@ -252,10 +252,12 @@ export async function cerca(domanda: string): Promise<Trovato[]> {
     se("/ordini", () => conn.select().from(ordini).where(and(miei, or(ilike(ordini.codice, simile), ilike(ordini.titolo, simile)))).limit(5)),
     se("/inventario", () => conn.select().from(articoli).where(or(ilike(articoli.codice, simile), ilike(articoli.nome, simile))).limit(5)),
   ]);
+  // l'archivio si cerca come il resto, ma si riconosce
+  const nota = (archiviata: boolean) => (archiviata ? " (in archivio)" : "");
   return [
-    ...c.map((x) => ({ tipo: "Cliente", testo: x.nome, href: `/clienti/${x.codice}` })),
-    ...p.map((x) => ({ tipo: "Preventivo", testo: `${x.codice} · ${x.titolo}`, href: `/preventivi/${x.codice}` })),
+    ...c.map((x) => ({ tipo: "Cliente", testo: x.nome + nota(!!x.archiviatoIl), href: `/clienti/${x.codice}` })),
+    ...p.map((x) => ({ tipo: "Preventivo", testo: `${x.codice} · ${x.titolo}${nota(!!x.archiviatoIl)}`, href: `/preventivi/${x.codice}` })),
     ...o.map((x) => ({ tipo: "Ordine", testo: `${x.codice} · ${x.titolo}`, href: `/ordini/${x.codice}` })),
-    ...a.map((x) => ({ tipo: "Articolo", testo: `${x.nome} · ${x.qty} pz`, href: "/inventario" })),
+    ...a.map((x) => ({ tipo: "Articolo", testo: `${x.nome} · ${x.qty} pz${nota(!x.attivo)}`, href: x.attivo ? "/inventario" : `/inventario/${encodeURIComponent(x.codice)}` })),
   ].slice(0, 10);
 }
