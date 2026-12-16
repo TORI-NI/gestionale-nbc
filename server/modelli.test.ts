@@ -43,7 +43,7 @@ beforeEach(async () => {
   ceo = (await aggiungiPersona(db, "N. Bartoli", "ceo")) as unknown as Persona;
   tec = (await aggiungiPersona(db, "L. Marini", "tec")) as unknown as Persona;
   come(comm);
-  const [c] = await db.insert(clienti).values({ codice: "CL-00001", tipo: "Azienda", nome: "Alfa Demo Srl", email: "alfa@prova.example" }).returning();
+  const [c] = await db.insert(clienti).values({ codice: "CL-00001", tipo: "Azienda", nome: "Alfa Demo Srl", email: "alfa@prova.example", responsabileId: comm.id }).returning();
   clienteId = c.id;
   await db.insert(articoli).values([
     { codice: "GPU-4070S", nome: "NVIDIA RTX 4070 Super", tipo: "Componente", costo: 520, prezzo: 659, qty: 3, soglia: 2 },

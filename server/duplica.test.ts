@@ -27,8 +27,8 @@ beforeEach(async () => {
   const [a, b] = await db
     .insert(clienti)
     .values([
-      { codice: "CL-1", tipo: "Azienda", nome: "Alfa Demo Srl", email: "alfa@prova.example" },
-      { codice: "CL-2", tipo: "Azienda", nome: "Beta Demo Srl", email: "beta@prova.example" },
+      { codice: "CL-1", tipo: "Azienda", nome: "Alfa Demo Srl", email: "alfa@prova.example", responsabileId: io.id },
+      { codice: "CL-2", tipo: "Azienda", nome: "Beta Demo Srl", email: "beta@prova.example", responsabileId: io.id },
     ])
     .returning();
   clienteA = a.id;

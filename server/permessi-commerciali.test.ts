@@ -26,6 +26,7 @@ const come = (chi: keyof typeof persone) => {
   ambiente.io = persone[chi];
 };
 const rifiutato = { ok: false, messaggio: "Preventivo di un altro commerciale: puoi solo consultarlo." };
+const versione = (riga: { aggiornatoIl: Date }) => riga.aggiornatoIl.toISOString();
 const ilPreventivo = async () => (await db.select().from(preventivi))[0];
 const ilCliente = async () => (await db.select().from(clienti).where(eq(clienti.id, cliente.id)))[0];
 const avvisiDi = async (chi: keyof typeof persone) => (await db.select().from(notifiche).where(eq(notifiche.staffId, persone[chi].id))).map((n) => n.testo);
@@ -61,10 +62,10 @@ describe("preventivi di un altro commerciale (#61)", () => {
     const [riga] = await db.select().from(preventivoRighe);
     come("b");
     expect(await c.aggiungiVoce(modulo({ id: p.id, codice: "MOUSE" }))).toMatchObject(rifiutato);
-    expect(await c.salvaVoce(modulo({ id: p.id, rigaId: riga.id, qty: 3 }))).toMatchObject(rifiutato);
+    expect(await c.salvaVoce(modulo({ id: p.id, rigaId: riga.id, qty: 3, aggiornatoIl: versione(riga) }))).toMatchObject(rifiutato);
     expect(await c.rimuoviVoce(modulo({ id: p.id, rigaId: riga.id }))).toMatchObject(rifiutato);
     expect(await c.confermaPreventivo(modulo({ id: p.id }))).toMatchObject(rifiutato);
-    expect(await c.salvaScadenza(modulo({ id: p.id, scadenza: aggiungiGiorni(oggi(), 5), promemoriaGiorni: 3, priorita: "Alta" }))).toMatchObject(rifiutato);
+    expect(await c.salvaScadenza(modulo({ id: p.id, scadenza: aggiungiGiorni(oggi(), 5), promemoriaGiorni: 3, priorita: "Alta", aggiornatoIl: versione(p) }))).toMatchObject(rifiutato);
     await db.update(preventivi).set({ stato: "Approvato" });
     expect(await c.segnaInviato(modulo({ id: p.id }))).toMatchObject(rifiutato);
     await db.update(preventivi).set({ stato: "Inviato" });
@@ -86,8 +87,10 @@ describe("preventivi di un altro commerciale (#61)", () => {
 });
 
 describe("scadenza dei preventivi (#61)", () => {
-  const scadenza = (p: { id: number }, giorni: number, extra: Record<string, string> = {}) =>
-    c.salvaScadenza(modulo({ id: p.id, scadenza: aggiungiGiorni(oggi(), giorni), promemoriaGiorni: 3, priorita: "Media", ...extra }));
+  const scadenza = async (p: { id: number }, giorni: number, extra: Record<string, string> = {}) => {
+    const attuale = (await db.select().from(preventivi).where(eq(preventivi.id, p.id)))[0];
+    return c.salvaScadenza(modulo({ id: p.id, scadenza: aggiungiGiorni(oggi(), giorni), promemoriaGiorni: 3, priorita: "Media", aggiornatoIl: versione(attuale), ...extra }));
+  };
 
   it("entro 30 giorni il responsabile la sposta; oltre va al CEO; lo storico tiene la data di prima e quella nuova", async () => {
     const p = await preventivoDiA();
@@ -133,22 +136,23 @@ describe("clienti (#61)", () => {
   it("il commerciale di riferimento cambia il telefono ma non la partita IVA", async () => {
     expect(cliente.responsabileId).toBe(persone.a.id);
     come("a");
-    expect(await c.salvaAnagrafica(modulo({ id: cliente.id, nome: "Rossi Srl", email: "r@esempio.it", telefono: "055 2", indirizzo: "Via Roma 1" }))).toMatchObject({ ok: true });
-    expect(await c.salvaDatiFiscali(modulo({ id: cliente.id, piva: "09876543217", sdi: "M5UXCR1" }))).toMatchObject({ ok: false });
+    expect(await c.salvaAnagrafica(modulo({ id: cliente.id, nome: "Rossi Srl", email: "r@esempio.it", telefono: "055 2", indirizzo: "Via Roma 1", aggiornatoIl: versione(cliente) }))).toMatchObject({ ok: true });
+    const aggiornato = await ilCliente();
+    expect(await c.salvaDatiFiscali(modulo({ id: cliente.id, piva: "09876543217", sdi: "M5UXCR1", aggiornatoIl: versione(aggiornato) }))).toMatchObject({ ok: false });
     expect(await ilCliente()).toMatchObject({ telefono: "055 2", piva: "01234567897" });
     expect(await testiStorico()).toContain("Anagrafica modificata da M. Bianchi. Telefono: «055 1» → «055 2»");
   });
 
   it("un altro commerciale vede il cliente e aggiunge note, ma non cambia i dati", async () => {
     come("b");
-    expect(await c.salvaAnagrafica(modulo({ id: cliente.id, nome: "Altro", email: "r@esempio.it" }))).toMatchObject({ ok: false });
+    expect(await c.salvaAnagrafica(modulo({ id: cliente.id, nome: "Altro", email: "r@esempio.it", aggiornatoIl: versione(cliente) }))).toMatchObject({ ok: false });
     expect(await c.aggiungiNota(modulo({ id: cliente.id, nota: "Richiamato" }))).toMatchObject({ ok: true });
     expect((await ilCliente()).nome).toBe("Rossi Srl");
   });
 
   it("l'Amministrazione cambia lo SDI subito: A riceve la notifica e lo storico tiene prima e dopo", async () => {
     come("amm");
-    expect(await c.salvaDatiFiscali(modulo({ id: cliente.id, piva: "01234567897", sdi: "KRRH6B9" }))).toMatchObject({ ok: true });
+    expect(await c.salvaDatiFiscali(modulo({ id: cliente.id, piva: "01234567897", sdi: "KRRH6B9", aggiornatoIl: versione(cliente) }))).toMatchObject({ ok: true });
     expect((await ilCliente()).sdi).toBe("KRRH6B9");
     expect(await avvisiDi("a")).toEqual(["A. Conti ha cambiato SDI / PEC di Rossi Srl (CL-00001)"]);
     expect(await testiStorico()).toContain("Dati fiscali modificati da A. Conti. SDI / PEC: «M5UXCR1» → «KRRH6B9»");
@@ -157,7 +161,7 @@ describe("clienti (#61)", () => {
   it("cliente con ordini: la nuova partita IVA aspetta il CEO, poi viene salvata e chi l'ha chiesta riceve l'esito", async () => {
     await db.insert(ordini).values({ codice: "OC-1", clienteId: cliente.id, titolo: "PC" });
     come("amm");
-    expect(await c.salvaDatiFiscali(modulo({ id: cliente.id, piva: "09876543217", sdi: "M5UXCR1" }))).toMatchObject({ ok: true, messaggio: "Partita IVA in attesa del CEO: il cliente ha già ordini" });
+    expect(await c.salvaDatiFiscali(modulo({ id: cliente.id, piva: "09876543217", sdi: "M5UXCR1", aggiornatoIl: versione(cliente) }))).toMatchObject({ ok: true, messaggio: "Partita IVA in attesa del CEO: il cliente ha già ordini" });
     expect((await ilCliente()).piva).toBe("01234567897");
     const [m] = await db.select().from(modificheFiscali);
     come("ceo");
@@ -171,8 +175,9 @@ describe("clienti (#61)", () => {
     come("ceo");
     expect(await c.assegnaResponsabileCliente(modulo({ id: cliente.id, responsabileId: persone.b.id }))).toMatchObject({ ok: true });
     come("b");
-    expect(await c.salvaAnagrafica(modulo({ id: cliente.id, nome: "Rossi Srl", email: "r@esempio.it", telefono: "055 3" }))).toMatchObject({ ok: true });
+    expect(await c.salvaAnagrafica(modulo({ id: cliente.id, nome: "Rossi Srl", email: "r@esempio.it", telefono: "055 3", aggiornatoIl: versione(cliente) }))).toMatchObject({ ok: true });
     come("a");
-    expect(await c.salvaAnagrafica(modulo({ id: cliente.id, nome: "Rossi Srl", email: "r@esempio.it", telefono: "055 4" }))).toMatchObject({ ok: false });
+    const aggiornato = await ilCliente();
+    expect(await c.salvaAnagrafica(modulo({ id: cliente.id, nome: "Rossi Srl", email: "r@esempio.it", telefono: "055 4", aggiornatoIl: versione(aggiornato) }))).toMatchObject({ ok: false });
   });
 });
