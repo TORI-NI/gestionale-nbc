@@ -30,7 +30,7 @@ export default async function Pagina() {
       <div className="grid g4" style={{ marginBottom: 14 }}>
         <Kpi etichetta="Venduto" valore={euro(totale.venduto)} sotto={`${totale.accettati} preventivi accettati`} icona="euro" colore="grn" />
         <Kpi etichetta="Margine" valore={euro(totale.margine)} sotto={`${pct(totale.marginePercento)} sul venduto`} icona="check" colore="blu" />
-        <Kpi etichetta="Conversione" valore={pct(totale.conversione)} sotto={`${totale.accettati} accettati · ${totale.rifiutati} rifiutati`} icona="trattative" colore="vio" />
+        <Kpi etichetta="Conversione" valore={pct(totale.conversione)} sotto={`${totale.accettati} accettati · ${totale.rifiutati} non accettati`} icona="trattative" colore="vio" />
         <Kpi etichetta="In trattativa" valore={euro(totale.inTrattativa)} sotto={`${totale.aperti} preventivi aperti`} icona="preventivi" colore="amb" />
       </div>
 

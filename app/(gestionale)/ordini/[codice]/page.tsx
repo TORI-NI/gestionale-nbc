@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Archivia, AvvisoArchivio, AvvisoEliminazione, Elimina, Ripristina } from "@/components/archivio";
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
+import { TrovaPezzo } from "@/components/fotocamera";
 import { Icona } from "@/components/icona";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
@@ -213,13 +214,18 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
   const attuale = STATI_ORDINE.indexOf(o.stato);
   const archivio: Archivio = { decide: decideEliminazioni(io.ruolo), daEliminare: magazzino ? (await eliminazioniAperte("Ordine")).get(String(o.id)) : undefined };
   if (o.stato === "Pronto / Spedito") return <Riepilogo o={o} magazzino={magazzino} archivio={archivio} />;
-  const { dove, giacenze, prelievi, altri } = await impegni(o, [...new Set(o.righe.flatMap((r) => r.articoloCodice ?? []))]);
+  const codiciArticoli = [...new Set(o.righe.flatMap((r) => r.articoloCodice ?? []))];
+  const { dove, giacenze, prelievi, altri } = await impegni(o, codiciArticoli);
+  // #101: codici a barre dei pezzi, per trovarli con la fotocamera (qui l'ordine non è ancora concluso)
+  const eanPezzi = lavora && codiciArticoli.length ? await db().select({ codice: articoli.codice, ean: articoli.ean }).from(articoli).where(inArray(articoli.codice, codiciArticoli)) : [];
+  const vociScansione = o.righe.flatMap((r) => (r.articoloCodice ? [{ riga: r.id, codice: r.articoloCodice, ean: eanPezzi.find((e) => e.codice === r.articoloCodice)?.ean ?? null }] : []));
   const inAttesa = o.righe.filter((r) => r.mancanteIl);
   const prima = (i: Impegno) => !i.prelevato && i.quando.getTime() <= o.creatoIl.getTime();
 
   return (
     <>
       <Testata sezione="/ordini" briciole={[[o.codice]]} titolo={`${o.codice} · ${o.cliente.nome}`} indietro="/ordini" accanto={<Stato valore={o.stato} />}>
+        {lavora && vociScansione.length > 0 && <TrovaPezzo voci={vociScansione} />}
         <Spedizione o={o} magazzino={magazzino} />
         {magazzino && <ComandiArchivio o={o} {...archivio} />}
         {officina && (
@@ -337,7 +343,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
                   inCodaPrima: usi.filter(prima).reduce((n, i) => n + i.qty, 0),
                 });
                 return (
-                  <tr key={r.id} style={r.mancanteIl ? { background: "var(--amb)" } : undefined}>
+                  <tr key={r.id} id={`riga-${r.id}`} style={r.mancanteIl ? { background: "var(--amb)" } : undefined}>
                     <td>
                       <b>{r.descrizione}</b>
                       <div className="small mut">{r.articoloCodice ?? "Voce personalizzata"}</div>
