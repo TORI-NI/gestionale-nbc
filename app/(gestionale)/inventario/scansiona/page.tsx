@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { NuovoArticolo, Scansiona } from "@/components/articolo";
+import { Link } from "@/components/link";
 import { Testata } from "@/components/ui";
 import { eanValido, normalizzaEan } from "@/lib/ean";
 import { richiediPersona } from "@/lib/sessione";

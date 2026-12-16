@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type MouseEvent, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { FASI, NOME_RUOLO, nomeStatoPreventivo, type Ruolo, type StatoPreventivo, bloccoFase, transizioneTrattativaConsentita, trattativaConclusa as conclusa } from "@/lib/dominio";
@@ -9,6 +8,7 @@ import { assegnaResponsabileTrattativa } from "@/server/responsabile-trattativa"
 import { Archivia, Elimina, EliminazioneInAttesa } from "./archivio";
 import { FinestraModulo, componi } from "./azioni";
 import { Icona } from "./icona";
+import { Link } from "./link";
 import { type ModelloSalvato, NuovoPreventivo } from "./nuovo-preventivo";
 import { mostra } from "./toast";
 import { Avatar, Campo, Scelta, Segmenti, Sezione, Stato, Tag } from "./ui";

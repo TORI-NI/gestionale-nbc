@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { type CampoFiltro, Filtri } from "@/components/filtri";
+import { Link } from "@/components/link";
 import { Avatar, Paginatore, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { ordini } from "@/db/schema";

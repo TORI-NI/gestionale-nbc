@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Archivia, AvvisoArchivio, AvvisoEliminazione, Elimina, Ripristina } from "@/components/archivio";
 import { ModificaArticolo } from "@/components/articolo";
 import { AggiornaGiacenza } from "@/components/giacenza";
+import { Link } from "@/components/link";
 import { Trasferisci } from "@/components/trasferisci";
 import { Kpi, Paginatore, Tabella, Tag, Testata } from "@/components/ui";
 import { CENTRALE, nomeMagazzino } from "@/lib/dominio";

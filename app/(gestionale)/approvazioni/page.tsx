@@ -1,8 +1,8 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { AnnullaEliminazione, testoDecisione, testoEliminazione } from "@/components/archivio";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
+import { Link } from "@/components/link";
 import { Avatar, Campo, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { modificheFiscali, permessi, preventivi, richiesteEliminazione, richiesteModifica, richiesteProroga } from "@/db/schema";

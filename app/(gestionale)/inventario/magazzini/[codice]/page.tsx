@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { type CampoFiltro, Filtri } from "@/components/filtri";
+import { Link } from "@/components/link";
 import { Trasferisci } from "@/components/trasferisci";
 import { Kpi, Paginatore, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";

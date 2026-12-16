@@ -1,9 +1,9 @@
 import { and, between, desc, eq, gte, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { AzioniArchivio, NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { FinestraModulo } from "@/components/azioni";
 import { CampiEvento, EventoCalendario } from "@/components/evento";
+import { Link } from "@/components/link";
 import { EtichetteScadenza } from "@/components/scadenza";
 import { Esporta, Schede, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";

@@ -1,6 +1,5 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import Link from "next/link";
 import { db } from "@/db";
 import { salvataggiFermati, staff } from "@/db/schema";
 import { istante } from "@/lib/formato";
@@ -8,6 +7,7 @@ import { puoGestireSalvataggi } from "@/lib/salvataggi";
 import type { Persona } from "@/lib/sessione";
 import { impostaDelegaSalvataggi, rispondiSalvataggio } from "@/server/salvataggi";
 import { FinestraModulo, Pulsante } from "./azioni";
+import { Link } from "./link";
 import { Campo, Tag } from "./ui";
 
 const primo = alias(staff, "primo");

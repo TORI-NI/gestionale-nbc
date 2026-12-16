@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { type Colore, NOME_RUOLO, type Ruolo, coloreStato } from "@/lib/dominio";
 import { iniziali, istante } from "@/lib/formato";
 import { MENU, coloreGruppo } from "@/lib/menu";
 import { PER_PAGINA, type Pagina, indirizzo, numeriPagina, quanti } from "@/lib/pagine";
 import { Icona, type NomeIcona } from "./icona";
+import { Link } from "./link";
 
 export const Tag = ({ colore = "gry", children }: { colore?: Colore; children: ReactNode }) => <span className={`tag t-${colore}`}>{children}</span>;
 export const Stato = ({ valore, testo = valore }: { valore: string; testo?: string }) => <Tag colore={coloreStato(valore)}>{testo}</Tag>;

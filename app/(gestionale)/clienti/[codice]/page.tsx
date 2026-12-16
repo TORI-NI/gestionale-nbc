@@ -1,10 +1,10 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Archivia, AvvisoArchivio, AvvisoEliminazione, Elimina, Ripristina } from "@/components/archivio";
 import { FinestraModulo, Modulo } from "@/components/azioni";
 import { BarraCompletezza, Dato, ModificaAnagrafica, ModificaDatiFiscali, RiquadroValutazione, StatoCommerciale } from "@/components/cliente";
+import { Link } from "@/components/link";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";

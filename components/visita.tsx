@@ -1,7 +1,7 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { type Passo, chiaveVisita } from "@/lib/visita";
+import { Link } from "./link";
 
 /**
  * Visita guidata per ruolo: si apre da sola al primo accesso di ogni persona (ricordato nel browser)
