@@ -7,14 +7,17 @@ import { Archivia, AvvisoArchivio, AvvisoEliminazione, Elimina, Ripristina } fro
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
 import { TrovaPezzo } from "@/components/fotocamera";
 import { Icona } from "@/components/icona";
+import { CopiaLinkCliente } from "@/components/link-cliente";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, movimenti, ordineRighe, ordini, staff, storico } from "@/db/schema";
 import { AVVISI_MANCANTE, CENTRALE, CORRIERI, MOTIVI_MANCANTE, STATI_ORDINE, disponibilita, nomeMagazzino } from "@/lib/dominio";
 import { giorno, istante } from "@/lib/formato";
+import { percorsoCliente } from "@/lib/link-cliente";
 import { decideEliminazioni } from "@/lib/permessi-archivio";
 import { richiediPersona } from "@/lib/sessione";
 import { eliminazioniAperte } from "@/server/eliminazioni";
+import { creaLinkCliente, rigeneraLinkCliente, salvaNotaCliente } from "@/server/link-cliente";
 import { giacenzeMagazzini, magazziniOrdini } from "@/server/magazzino";
 import { impostaArrivoPrevisto, inviaTaskPezzi, pezzoArrivato, segnalaMancante } from "@/server/mancanti";
 import { aggiornaStatoOrdine, assegnaOrdine, generaDdt, registraSpedizione, richiediModifica, salvaNoteTecniche, salvaSeriali, segnaPronto } from "@/server/operativo";
@@ -140,10 +143,38 @@ function Spedizione({ o, magazzino }: { o: Dettaglio; magazzino: boolean }) {
 }
 
 /** #98: un ordine «Pronto / Spedito» è un riepilogo in sola lettura, senza comandi di lavorazione. */
-function Riepilogo({ o, magazzino, archivio }: { o: Dettaglio; magazzino: boolean; archivio: Archivio }) {
+/** #106: link pubblico per il cliente e nota che vede nella pagina del suo ordine. */
+function LinkCliente({ o }: { o: Dettaglio }) {
+  return (
+    <>
+      {o.codicePubblico ? (
+        <>
+          <CopiaLinkCliente percorso={percorsoCliente(o.codice, o.codicePubblico)} />
+          <Pulsante azione={rigeneraLinkCliente} dati={{ id: o.id }} classe="btn sm">
+            Rigenera link
+          </Pulsante>
+        </>
+      ) : (
+        <Pulsante azione={creaLinkCliente} dati={{ id: o.id }} classe="btn">
+          Crea link per il cliente
+        </Pulsante>
+      )}
+      <FinestraModulo titolo={`Nota per il cliente · ${o.codice}`} bottone={o.notaCliente ? "Modifica nota per il cliente" : "Nota per il cliente"} azione={salvaNotaCliente} dati={{ id: o.id }} invia="Salva nota">
+        <p className="small mut nota">Il cliente la vede nella pagina del suo ordine. Lascia vuoto per toglierla.</p>
+        <Campo etichetta="Messaggio per il cliente">
+          <textarea className="in" name="nota" rows={3} maxLength={500} defaultValue={o.notaCliente} placeholder="La scheda video arriva venerdì: consegna prevista lunedì." />
+        </Campo>
+      </FinestraModulo>
+    </>
+  );
+}
+
+// un ordine spedito resta da seguire per il cliente: link e nota restano anche nel riepilogo
+function Riepilogo({ o, magazzino, archivio, conCliente }: { o: Dettaglio; magazzino: boolean; archivio: Archivio; conCliente: boolean }) {
   return (
     <>
       <Testata sezione="/ordini" briciole={[[o.codice]]} titolo={`${o.codice} · ${o.cliente.nome}`} indietro="/ordini" accanto={<Stato valore={o.stato} />}>
+        {conCliente && <LinkCliente o={o} />}
         <Spedizione o={o} magazzino={magazzino} />
         {magazzino && <ComandiArchivio o={o} {...archivio} />}
       </Testata>
@@ -212,8 +243,10 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
   const lavora = magazzino || officina;
   const tecnici = magazzino ? await db().select().from(staff).where(and(eq(staff.ruolo, "tec"), eq(staff.attivo, true))).orderBy(asc(staff.nome)) : [];
   const attuale = STATI_ORDINE.indexOf(o.stato);
+  // #106: chi parla con il cliente gestisce il suo link pubblico e la nota che vede
+  const conCliente = io.ruolo === "ceo" || io.ruolo === "comm" || io.ruolo === "mag";
   const archivio: Archivio = { decide: decideEliminazioni(io.ruolo), daEliminare: magazzino ? (await eliminazioniAperte("Ordine")).get(String(o.id)) : undefined };
-  if (o.stato === "Pronto / Spedito") return <Riepilogo o={o} magazzino={magazzino} archivio={archivio} />;
+  if (o.stato === "Pronto / Spedito") return <Riepilogo o={o} magazzino={magazzino} archivio={archivio} conCliente={conCliente} />;
   const codiciArticoli = [...new Set(o.righe.flatMap((r) => r.articoloCodice ?? []))];
   const { dove, giacenze, prelievi, altri } = await impegni(o, codiciArticoli);
   // #101: codici a barre dei pezzi, per trovarli con la fotocamera (qui l'ordine non è ancora concluso)
@@ -226,6 +259,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
     <>
       <Testata sezione="/ordini" briciole={[[o.codice]]} titolo={`${o.codice} · ${o.cliente.nome}`} indietro="/ordini" accanto={<Stato valore={o.stato} />}>
         {lavora && vociScansione.length > 0 && <TrovaPezzo voci={vociScansione} />}
+        {conCliente && <LinkCliente o={o} />}
         <Spedizione o={o} magazzino={magazzino} />
         {magazzino && <ComandiArchivio o={o} {...archivio} />}
         {officina && (
