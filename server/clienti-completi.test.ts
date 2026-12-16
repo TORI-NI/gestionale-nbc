@@ -109,6 +109,10 @@ describe("preventivo per un privato con dati fiscali mancanti (#100)", () => {
     ambiente.io = comm;
     expect(await segnaInviato(modulo({ id: p.id }))).toMatchObject({ ok: true });
     expect(await accettaPreventivo(modulo({ id: p.id }))).toMatchObject({ ok: true });
+    // #109: invio e risposta danno il tempo di decisione
+    const [datato] = await db.select().from(preventivi).where(eq(preventivi.id, p.id));
+    expect(datato.inviatoIl).not.toBeNull();
+    expect(datato.decisoIl!.getTime()).toBeGreaterThanOrEqual(datato.inviatoIl!.getTime());
     const note = (await db.select().from(storico).where(eq(storico.preventivoId, p.id))).map((n) => n.testo);
     expect(note).toContain("Confermato con anagrafica incompleta: manca Codice fiscale");
     expect(note).toContain("Inviato con anagrafica incompleta: manca Codice fiscale");

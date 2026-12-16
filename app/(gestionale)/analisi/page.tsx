@@ -73,12 +73,12 @@ export default async function Pagina() {
         ))}
       </div>
       <p className="small mut" style={{ margin: "4px 0 10px" }}>
-        Punteggio 0–100: quanto compra (40), quanti preventivi accetta (25), margine (20) e acquisto recente (15). A ≥ 70 · B ≥ 45 · C sotto · D senza acquisti.
+        Punteggio 0–100: quanto compra (35), quanti preventivi accetta (20), quanto è veloce a decidere (15: fino a 7 giorni pieno, 45 o più zero), margine (15) e acquisto recente (15). A ≥ 70 · B ≥ 45 · C sotto · D senza acquisti.
       </p>
-      <Tabella colonne={["Cliente", "Classe", { testo: "Punteggio", n: true }, { testo: "Venduto", n: true }, { testo: "Accettati", n: true }, { testo: "Margine", n: true }, "Ultimo acquisto"]}>
+      <Tabella colonne={["Cliente", "Classe", { testo: "Punteggio", n: true }, { testo: "Venduto", n: true }, { testo: "Accettati", n: true }, { testo: "Giorni per decidere", n: true }, { testo: "Margine", n: true }, "Ultimo acquisto"]}>
         {valutati.length === 0 && (
           <tr>
-            <td colSpan={7} className="mut">
+            <td colSpan={8} className="mut">
               Nessun cliente con preventivi.
             </td>
           </tr>
@@ -98,6 +98,7 @@ export default async function Pagina() {
             <td data-l="Accettati" className="n">
               {c.accettati}/{c.preventivi}
             </td>
+            <td data-l="Giorni per decidere" className="n">{c.giorniDecisione ?? "—"}</td>
             <td data-l="Margine" className="n">{c.accettati ? pct(c.marginePercento) : "—"}</td>
             <td data-l="Ultimo acquisto">{c.ultimoAcquisto ? c.ultimoAcquisto.split("-").reverse().join("/") : "—"}</td>
           </tr>

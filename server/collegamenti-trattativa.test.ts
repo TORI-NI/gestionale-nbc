@@ -202,7 +202,7 @@ describe("il cliente rifiuta il preventivo (#105)", () => {
     const t = await aggiungiTrattativa({ fase: "preventivo" });
     const p = await aggiungiPreventivo({ trattativaId: t.id, stato: "Inviato" });
     expect(await rifiuta(p.id)).toMatchObject({ ok: true, messaggio: `Preventivo ${p.codice} segnato come non accettato` });
-    expect((await db.select().from(preventivi).where(eq(preventivi.id, p.id)))[0].stato).toBe("Non accettato");
+    expect((await db.select().from(preventivi).where(eq(preventivi.id, p.id)))[0]).toMatchObject({ stato: "Non accettato", decisoIl: expect.any(Date) });
     expect((await laTrattativa(t.id)).fase).toBe("persa");
     expect(await storicoDi(p.id)).toEqual(["Il cliente non ha accettato. Motivo: Ha scelto un altro fornitore", "Trattativa «Due workstation» spostata in «Persa»"]);
   });

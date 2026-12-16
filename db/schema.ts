@@ -254,6 +254,9 @@ export const preventivi = pgTable(
     notaScadenza: text("nota_scadenza").notNull().default(""),
     // ultimo stato dell'alert già notificato al responsabile: evita di avvisare due volte
     avvisoScadenza: text("avviso_scadenza").notNull().default(""),
+    // #109: quando è partito l'ultimo invio al cliente e quando il cliente ha risposto, per il tempo di decisione
+    inviatoIl: istante("inviato_il"),
+    decisoIl: istante("deciso_il"),
     creatoIl: creatoIl(),
     ...ultimaModifica(),
     ...archiviazione(),

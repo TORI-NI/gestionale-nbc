@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NotaArchivio, TagEliminazione } from "@/components/archivio";
-import { StatoCliente } from "@/components/cliente";
+import { StatoCommerciale } from "@/components/cliente";
 import { type CampoFiltro, Filtri } from "@/components/filtri";
 import { NuovoCliente } from "@/components/nuovo-cliente";
 import { Esporta, Paginatore, Schede, Tabella, Tag, Testata } from "@/components/ui";
@@ -11,6 +11,7 @@ import { quanti, testoFiltro } from "@/lib/pagine";
 import { richiediPersona } from "@/lib/sessione";
 import { contaClienti, elencoClienti } from "@/server/elenchi";
 import { eliminazioniAperte } from "@/server/eliminazioni";
+import { valutazioniClienti } from "@/server/esportazioni";
 
 export const metadata: Metadata = { title: "Clienti" };
 
@@ -34,7 +35,7 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
   const scheda = schede.find(([id]) => id === tab) ?? schede[0];
   // i clienti archiviati compaiono solo nella loro scheda
   const inArchivio = scheda[0] === "archiviati";
-  const [elenco, conta, eliminazioni] = await Promise.all([elencoClienti({ q, stato: scheda[2], archiviati: inArchivio }, pagina), contaClienti(), eliminazioniAperte("Cliente")]);
+  const [elenco, conta, eliminazioni, valutazioni] = await Promise.all([elencoClienti({ q, stato: scheda[2], archiviati: inArchivio }, pagina), contaClienti(), eliminazioniAperte("Cliente"), valutazioniClienti()]);
   const daCompletare = scheda[0] === "da-completare";
 
   return (
@@ -73,7 +74,7 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
               </div>
             </td>
             <td>
-              <StatoCliente cliente={c} /> <TagEliminazione eliminazione={eliminazioni.get(String(c.id))} />
+              <StatoCommerciale cliente={c} valutazione={valutazioni.get(c.codice)} /> <TagEliminazione eliminazione={eliminazioni.get(String(c.id))} />
             </td>
             {inArchivio ? (
               <td>

@@ -211,7 +211,7 @@ const ordine: Carica = async (tx, io, [id]) => {
       await tx.delete(richiesteModifica).where(eq(richiesteModifica.ordineId, o.id));
       await tx.delete(ordini).where(eq(ordini.id, o.id)); // le righe seguono l'ordine
       if (!o.preventivoId) return;
-      const [p] = await tx.update(preventivi).set({ stato: "Inviato" }).where(eq(preventivi.id, o.preventivoId)).returning();
+      const [p] = await tx.update(preventivi).set({ stato: "Inviato", decisoIl: null }).where(eq(preventivi.id, o.preventivoId)).returning();
       await annota(tx, io, { preventivoId: p.id }, `Ordine ${o.codice} eliminato: il preventivo torna «Inviato»`);
       const persone = [p.responsabileId, ...(o.tecnicoId ? [o.tecnicoId] : [])];
       await avvisa(tx, io, { persone }, `Ordine ${o.codice} eliminato dal CEO: ${p.codice} torna «Inviato»`, `/preventivi/${p.codice}`);
