@@ -8,20 +8,13 @@ import { BarraCompletezza, Dato, ModificaAnagrafica, ModificaDatiFiscali, StatoC
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { clienti, modificheFiscali, ordini, preventivi, richiesteCliente, staff, storico } from "@/db/schema";
-import { puoVedere } from "@/lib/dominio";
+import { clienti, modificheFiscali, ordini, preventivi, staff, storico } from "@/db/schema";
+import { nomeStatoPreventivo, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
 import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
 import { DATI_FISCALI, type CampoFiscale, puoModificareAnagrafica, puoModificareDatiFiscali } from "@/lib/permessi-commerciali";
 import { richiediPersona } from "@/lib/sessione";
-import {
-  aggiungiNota,
-  assegnaResponsabileCliente,
-  chiediDisattivazione,
-  chiediRiattivazione,
-  disattivaCliente,
-  riattivaCliente,
-} from "@/server/commerciale";
+import { aggiungiNota, assegnaResponsabileCliente } from "@/server/commerciale";
 import { eliminazioniAperte } from "@/server/eliminazioni";
 import { trattativeAperte } from "@/server/trattative-aperte";
 
@@ -31,15 +24,21 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
   const io = await richiediPersona("/clienti");
   const [c] = await db().select().from(clienti).where(eq(clienti.codice, (await params).codice));
   if (!c) notFound();
-  const [pv, od, note, [inAttesa], [disattivatoDa], [responsabile], fiscaliInAttesa, commerciali, [archiviatoDa], eliminazioni] = await Promise.all([
+  // #95: un cliente archiviato lo vede solo il CEO
+  if (c.archiviatoIl && io.ruolo !== "ceo") {
+    return (
+      <>
+        <Testata sezione="/clienti" briciole={[[c.nome]]} titolo={c.nome} indietro="/clienti" />
+        <div className="alert a-amb" role="status">
+          Cliente archiviato il {istante(c.archiviatoIl)}: ora lo gestisce il CEO.
+        </div>
+      </>
+    );
+  }
+  const [pv, od, note, [responsabile], fiscaliInAttesa, commerciali, [archiviatoDa], eliminazioni] = await Promise.all([
     db().select().from(preventivi).where(eq(preventivi.clienteId, c.id)).orderBy(desc(preventivi.id)),
     db().select().from(ordini).where(eq(ordini.clienteId, c.id)).orderBy(desc(ordini.id)),
     db().select().from(storico).where(eq(storico.clienteId, c.id)).orderBy(desc(storico.creatoIl), desc(storico.id)),
-    db()
-      .select()
-      .from(richiesteCliente)
-      .where(and(eq(richiesteCliente.clienteId, c.id), eq(richiesteCliente.stato, "In attesa CEO"))),
-    c.disattivatoDaId ? db().select({ nome: staff.nome }).from(staff).where(eq(staff.id, c.disattivatoDaId)) : [],
     db().select({ nome: staff.nome }).from(staff).where(eq(staff.id, c.responsabileId)),
     db().select().from(modificheFiscali).where(and(eq(modificheFiscali.clienteId, c.id), eq(modificheFiscali.stato, "In attesa CEO"))),
     io.ruolo === "ceo" ? db().select({ id: staff.id, nome: staff.nome }).from(staff).where(and(eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"]))) : [],
@@ -59,7 +58,8 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
   return (
     <>
       <Testata
-        briciole={`Clienti › ${c.nome}`}
+        sezione="/clienti"
+        briciole={[[c.nome]]}
         titolo={c.nome}
         indietro="/clienti"
         accanto={
@@ -68,68 +68,16 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
           </>
         }
       >
-        {vende && !c.disattivatoIl && !c.archiviatoIl && <NuovoPreventivo clienti={[c]} trattative={aperte} />}
-        {io.ruolo === "ceo" && !c.disattivatoIl && (
-          <FinestraModulo titolo={`Disattiva ${c.nome}`} bottone="Disattiva cliente" classe="btn dang" azione={disattivaCliente} dati={{ id: c.id }} invia="Disattiva">
-            <p className="small mut" style={{ marginTop: 0 }}>
-              Il cliente non viene cancellato: resta nello storico con preventivi e ordini, ma non si può scegliere per nuove trattative o preventivi. Serve che non abbia trattative, ordini o preventivi aperti.
-            </p>
-            <Campo etichetta="Motivo *">
-              <textarea className="in" name="motivo" required rows={3} />
-            </Campo>
-          </FinestraModulo>
-        )}
-        {io.ruolo === "amm" && !c.disattivatoIl && !inAttesa && (
-          <FinestraModulo titolo={`Chiedi di disattivare ${c.nome}`} bottone="Chiedi disattivazione" classe="btn" azione={chiediDisattivazione} dati={{ id: c.id }} invia="Invia al CEO">
-            <p className="small mut" style={{ marginTop: 0 }}>
-              La richiesta arriva al CEO in Approvazioni. Il cliente resta attivo finché il CEO non approva.
-            </p>
-            <Campo etichetta="Motivo *">
-              <textarea className="in" name="motivo" required rows={3} />
-            </Campo>
-          </FinestraModulo>
-        )}
+        {vende && !c.archiviatoIl && <NuovoPreventivo clienti={[c]} trattative={aperte} />}
         {gestisce && !c.archiviatoIl && <Archivia {...comune} />}
-        {gestisce && !daEliminare && <Elimina {...comune} decide={decide} />}
+        {decide && c.archiviatoIl && !daEliminare && <Elimina {...comune} decide />}
       </Testata>
       {c.archiviatoIl && daEliminare?.stato !== "Programmata" && (
         <AvvisoArchivio testo="Cliente archiviato" motivo={c.motivoArchivio} il={c.archiviatoIl} da={archiviatoDa?.nome}>
-          {gestisce && <Ripristina {...comune} classe="btn sm" />}
+          {decide && <Ripristina {...comune} classe="btn sm" />}
         </AvvisoArchivio>
       )}
       <AvvisoEliminazione eliminazione={daEliminare} nome={c.nome} decide={decide} />
-      {inAttesa && (
-        <div className="alert a-vio" role="status">
-          <span>
-            <b>{inAttesa.tipo} richiesta al CEO</b> il {istante(inAttesa.creatoIl)}. Motivo: {inAttesa.motivo}
-          </span>
-        </div>
-      )}
-      {c.disattivatoIl && (
-        <div className="alert a-red" role="status" style={{ justifyContent: "space-between" }}>
-          <span>
-            <b>Cliente disattivato</b> il {istante(c.disattivatoIl)}
-            {disattivatoDa && ` da ${disattivatoDa.nome}`}. Motivo: {c.motivoDisattivazione}
-          </span>
-          {io.ruolo === "ceo" && (
-            <FinestraModulo titolo={`Riattiva ${c.nome}`} bottone="Riattiva" classe="btn sm" azione={riattivaCliente} dati={{ id: c.id }} invia="Riattiva">
-              <Campo etichetta="Motivo *">
-                <textarea className="in" name="motivo" required rows={3} />
-              </Campo>
-            </FinestraModulo>
-          )}
-          {io.ruolo === "comm" && !inAttesa && (
-            <FinestraModulo titolo={`Chiedi di riattivare ${c.nome}`} bottone="Chiedi riattivazione" classe="btn sm" azione={chiediRiattivazione} dati={{ id: c.id }} invia="Invia al CEO">
-              <p className="small mut" style={{ marginTop: 0 }}>
-                La richiesta arriva al CEO in Approvazioni: solo il CEO riattiva un cliente.
-              </p>
-              <Campo etichetta="Motivo *">
-                <textarea className="in" name="motivo" required rows={3} />
-              </Campo>
-            </FinestraModulo>
-          )}
-        </div>
-      )}
       <BarraCompletezza cliente={c} />
       <div className="grid side2">
         <div className="grid" style={{ alignContent: "start" }}>
@@ -218,7 +166,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
               )}
               <span className="sp" />
               {p.archiviatoIl && <Tag>Archiviato</Tag>}
-              <Stato valore={p.stato} />
+              <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} />
             </div>
           ))}
           <h2 style={{ marginTop: 14 }}>Ordini ({od.length})</h2>

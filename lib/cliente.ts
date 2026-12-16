@@ -22,10 +22,9 @@ export const elencoMancanti = (mancanti: string[]) => `${mancanti.length === 1 ?
 
 /**
  * Stato del cliente (#64), calcolato dai dati così non resta mai indietro:
- * «Disattivato» se il CEO lo ha disattivato, «Da completare» se manca un dato obbligatorio, altrimenti «Attivo».
+ * «Da completare» se manca un dato obbligatorio, altrimenti «Attivo». Un cliente archiviato non lavora più, ma il suo stato resta questo (#95).
  */
-export const statoCliente = (c: Anagrafica & { disattivatoIl: Date | null }): StatoCliente =>
-  c.disattivatoIl ? "Disattivato" : datiMancanti(c).length ? "Da completare" : "Attivo";
+export const statoCliente = (c: Anagrafica): StatoCliente => (datiMancanti(c).length ? "Da completare" : "Attivo");
 
 /** Percentuale dei dati obbligatori presenti, contando anche nome ed email (#64). */
 export function completezza(c: Anagrafica & { nome: string; email: string }) {

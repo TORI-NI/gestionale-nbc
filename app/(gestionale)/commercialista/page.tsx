@@ -1,7 +1,6 @@
 import { and, asc, count, desc, eq, gte, lt, lte } from "drizzle-orm";
 import type { Metadata } from "next";
 import { Pulsante } from "@/components/azioni";
-import { CaricaBusta } from "@/components/hr";
 import { ScaricaPacchetto } from "@/components/pacchetto";
 import { Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
@@ -30,7 +29,7 @@ export default async function Commercialista() {
   ]);
   return (
     <>
-      <Testata briciole="Amministrazione › Commercialista esterno" titolo="Area Commercialista Esterno">
+      <Testata sezione="/commercialista" titolo="Area Commercialista Esterno">
         <ScaricaPacchetto mese={corrente} />
       </Testata>
       <div className="alert a-blu">
@@ -61,7 +60,6 @@ export default async function Commercialista() {
             <Pulsante azione={registraInvio} classe="btn ok">
               Registra invio al Commercialista
             </Pulsante>
-            <CaricaBusta persone={persone} bottone="Importa cedolini ricevuti" />
           </div>
         </div>
         <div className="card">

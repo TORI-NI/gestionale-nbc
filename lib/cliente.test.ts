@@ -23,16 +23,11 @@ describe("anagrafica cliente completa (#39, #40)", () => {
 });
 
 describe("stato del cliente (#64)", () => {
-  const cliente = { ...completo, nome: "Prova Srl", email: "p@esempio.it", disattivatoIl: null };
+  const cliente = { ...completo, nome: "Prova Srl", email: "p@esempio.it" };
 
   it("con tutti i dati obbligatori è «Attivo», se ne manca uno è «Da completare»", () => {
     expect(statoCliente(cliente)).toBe("Attivo");
     expect(statoCliente({ ...cliente, sdi: "" })).toBe("Da completare");
-  });
-
-  it("un cliente disattivato resta «Disattivato» anche se i dati sono incompleti", () => {
-    expect(statoCliente({ ...cliente, disattivatoIl: new Date() })).toBe("Disattivato");
-    expect(statoCliente({ ...cliente, sdi: "", disattivatoIl: new Date() })).toBe("Disattivato");
   });
 
   it("la completezza conta i dati obbligatori presenti", () => {

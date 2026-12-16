@@ -9,7 +9,7 @@ import { EtichetteScadenza } from "@/components/scadenza";
 import { Esporta, Paginatore, Schede, Stato, Tabella, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti, modelliPreventivo, preventivi } from "@/db/schema";
-import { totali } from "@/lib/dominio";
+import { nomeStatoPreventivo, totali } from "@/lib/dominio";
 import { euro, giorno } from "@/lib/formato";
 import { quanti, sfoglia, testoFiltro } from "@/lib/pagine";
 import { richiediPersona } from "@/lib/sessione";
@@ -39,8 +39,8 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
       db().query.preventivi.findMany({ where: dove, with: { cliente: true, righe: true, archiviatoDa: { columns: { nome: true } } }, orderBy: desc(preventivi.id), limit, offset }),
     ),
     db().$count(preventivi, isNotNull(preventivi.archiviatoIl)),
-    // #64: i clienti disattivati o archiviati non ricevono nuovi preventivi
-    vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(and(isNull(clienti.disattivatoIl), isNull(clienti.archiviatoIl))).orderBy(asc(clienti.nome)) : [],
+    // i clienti archiviati non ricevono nuovi preventivi
+    vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(isNull(clienti.archiviatoIl)).orderBy(asc(clienti.nome)) : [],
     vende ? db().query.modelliPreventivo.findMany({ with: { righe: true, autore: true }, orderBy: asc(modelliPreventivo.nome) }) : [],
     eliminazioniAperte("Preventivo"),
     vende ? trattativeAperte(io) : [],
@@ -48,7 +48,7 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
   const scheda = inArchivio ? "archiviati" : "elenco";
   return (
     <>
-      <Testata briciole="Preventivi" titolo="Preventivi (Setup & Periferiche)">
+      <Testata sezione="/preventivi" titolo="Preventivi (Setup & Periferiche)">
         {vende && <Esporta tipo="preventivi" testo="Esporta tutti i preventivi" />}
         {vende && <NuovoPreventivo clienti={anagrafiche} modelli={modelli} trattative={aperte} />}
       </Testata>
@@ -80,7 +80,7 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
             <td>{p.cliente.nome}</td>
             <td>{p.titolo}</td>
             <td>
-              <Stato valore={p.stato} /> <TagEliminazione eliminazione={eliminazioni.get(String(p.id))} />
+              <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} /> <TagEliminazione eliminazione={eliminazioni.get(String(p.id))} />
             </td>
             <td className="small">
               {inArchivio ? (

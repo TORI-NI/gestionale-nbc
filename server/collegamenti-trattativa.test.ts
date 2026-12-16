@@ -10,7 +10,7 @@ vi.mock("@/db", () => ({ apriDb: () => ambiente.db, db: () => ambiente.db }));
 vi.mock("@/lib/sessione", () => ({ trovaPersona: async () => ambiente.io }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const { creaPreventivo, creaTrattativa, modificaTrattativa, spostaTrattativa } = await import("./commerciale");
+const { clienteRifiuta, creaPreventivo, creaTrattativa, modificaTrattativa, spostaTrattativa } = await import("./commerciale");
 
 let db: DbProva;
 let comm: Persona;
@@ -175,5 +175,48 @@ describe("controllo quando si sposta una trattativa", () => {
   it("una trattativa già avanti si può ancora correggere senza cambiare fase", async () => {
     const t = await aggiungiTrattativa({ fase: "preventivo" });
     expect(await modifica(t.id, { valore: 900 })).toMatchObject({ ok: true });
+  });
+
+  it("collegando un preventivo già inviato o accettato la fase si allinea da sola", async () => {
+    const t = await aggiungiTrattativa();
+    const inviato = await aggiungiPreventivo({ stato: "Inviato" });
+    expect(await modifica(t.id, { preventivi: inviato.id })).toMatchObject({ ok: true });
+    expect((await laTrattativa(t.id)).fase).toBe("preventivo");
+    const accettato = await aggiungiPreventivo({ stato: "Accettato" });
+    expect(await modifica(t.id, { preventivi: `${inviato.id},${accettato.id}` })).toMatchObject({ ok: true });
+    expect((await laTrattativa(t.id)).fase).toBe("vinta");
+    expect(await storicoDi(accettato.id)).toContain("Trattativa «Due workstation» spostata in «Vinta»");
+
+    const nuova = { titolo: "Nuova", valore: 100, prossimaAzione: "", entro: "", clienteId: alfa };
+    const altro = await aggiungiPreventivo({ stato: "Accettato" });
+    expect(await creaTrattativa(modulo({ ...nuova, preventivi: altro.id }))).toMatchObject({ ok: true });
+    const [creata] = await db.select().from(trattative).where(eq(trattative.titolo, "Nuova"));
+    expect(creata.fase).toBe("vinta");
+  });
+});
+
+describe("il cliente rifiuta il preventivo (#105)", () => {
+  const rifiuta = (id: number) => clienteRifiuta(modulo({ id, motivo: "Ha scelto un altro fornitore" }));
+
+  it("il preventivo diventa «Non accettato» e la trattativa senza altri preventivi in corso è persa", async () => {
+    const t = await aggiungiTrattativa({ fase: "preventivo" });
+    const p = await aggiungiPreventivo({ trattativaId: t.id, stato: "Inviato" });
+    expect(await rifiuta(p.id)).toMatchObject({ ok: true, messaggio: `Preventivo ${p.codice} segnato come non accettato` });
+    expect((await db.select().from(preventivi).where(eq(preventivi.id, p.id)))[0].stato).toBe("Non accettato");
+    expect((await laTrattativa(t.id)).fase).toBe("persa");
+    expect(await storicoDi(p.id)).toEqual(["Il cliente non ha accettato. Motivo: Ha scelto un altro fornitore", "Trattativa «Due workstation» spostata in «Persa»"]);
+  });
+
+  it("con un altro preventivo ancora in corso la trattativa resta aperta", async () => {
+    const t = await aggiungiTrattativa({ fase: "preventivo" });
+    const p = await aggiungiPreventivo({ trattativaId: t.id, stato: "Inviato" });
+    await aggiungiPreventivo({ trattativaId: t.id, stato: "Bozza" });
+    expect(await rifiuta(p.id)).toMatchObject({ ok: true });
+    expect((await laTrattativa(t.id)).fase).toBe("preventivo");
+  });
+
+  it("si rifiuta solo un preventivo inviato", async () => {
+    const p = await aggiungiPreventivo({ stato: "Bozza" });
+    expect(await rifiuta(p.id)).toMatchObject({ ok: false });
   });
 });

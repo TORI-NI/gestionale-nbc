@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { blocchiAccesso, logAttivita, notifiche, registroAccessi, staff } from "@/db/schema";
+import { blocchiAccesso, notifiche, registroAccessi, staff } from "@/db/schema";
 import { MESSAGGI } from "@/lib/accessi";
 import type { Persona } from "@/lib/sessione";
 import { type DbProva, aggiungiPersona, creaDbProva } from "@/test/db-prova";
@@ -120,12 +120,11 @@ describe("richiesta di sblocco e pulsante «Sblocca» (#63)", () => {
     expect(await richiediSblocco(modulo({ email: EMAIL }))).toMatchObject({ ok: true, messaggio: MESSAGGI.richiesta });
 
     ambiente.io = persone.amm;
-    expect(await sbloccaAccount(modulo({ id: persone.tec.id }))).toMatchObject({ ok: true });
+    expect(await sbloccaAccount(modulo({ id: persone.tec.id }))).toMatchObject({ ok: true, messaggio: "Account di L. Marini sbloccato: può di nuovo accedere" });
     expect(await prova("giusta")).toMatchObject({ ok: true });
     expect(ambiente.neon.map(([op]) => op)).toEqual(["ban-user", "unban-user", "revoke-user-sessions"]);
     const sblocco = (await db.select().from(registroAccessi).where(eq(registroAccessi.esito, "Sblocco")))[0];
     expect(sblocco.nota).toBe("Sbloccato da A. Conti");
-    expect((await db.select().from(logAttivita))[0].azione).toBe("Account di L. Marini sbloccato: può di nuovo accedere");
   });
 
   it("la richiesta avvisa CEO e Amministrazione con notifica ed email", async () => {

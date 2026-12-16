@@ -26,7 +26,7 @@ describe("puoVedere", () => {
   it("segue la sezione anche nelle sottopagine", () => {
     expect(puoVedere("mag", "/clienti/CL-00101")).toBe(false);
     expect(puoVedere("comm", "/clienti/CL-00101")).toBe(true);
-    expect(puoVedere("tec", "/hr?tab=buste")).toBe(false);
+    expect(puoVedere("tec", "/hr?tab=dipendenti")).toBe(false);
     expect(puoVedere("amm", "/")).toBe(true);
   });
   it("nega ciò che non conosce", () => expect(puoVedere("ceo", "/altro")).toBe(false));

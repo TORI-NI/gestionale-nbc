@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALTRO_MOTIVO, MOTIVI_ARCHIVIO, RUOLI, TIPI_SCHEDA, type TipoScheda } from "./dominio";
-import { decideEliminazioni, puoArchiviare } from "./permessi-archivio";
+import { decideEliminazioni, puoArchiviare, puoGestireEvento } from "./permessi-archivio";
 
 const IO = 7;
 const ALTRO = 8;
@@ -23,9 +23,14 @@ describe("chi può archiviare e chiedere di eliminare", () => {
     expect(chi("Evento", ALTRO)).toEqual(["ceo"]);
   });
 
-  it("articoli e log dipendono solo dal ruolo", () => {
+  it("gli eventi amministrativi li gestisce anche l'Amministrazione (#87)", () => {
+    const di = (tipo: string) => RUOLI.filter((r) => puoGestireEvento(r, IO, { staffId: ALTRO, tipo }));
+    expect(di("Amministrazione")).toEqual(["ceo", "amm"]);
+    expect(di("Consegna")).toEqual(["ceo"]);
+  });
+
+  it("gli articoli dipendono solo dal ruolo", () => {
     expect(chi("Articolo", null)).toEqual(["ceo", "mag"]);
-    expect(chi("Log", null)).toEqual(["ceo", "amm"]);
   });
 
   it("il CEO può sempre, ed è l'unico che decide le eliminazioni", () => {

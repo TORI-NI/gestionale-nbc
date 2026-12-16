@@ -32,8 +32,8 @@ describe("pagine da 25", () => {
 describe("indirizzo e numeri", () => {
   it("tiene solo i parametri con un valore", () => {
     expect(indirizzo("/inventario", { tab: "giacenze", q: "", pagina: undefined })).toBe("/inventario?tab=giacenze");
-    expect(indirizzo("/log", {})).toBe("/log");
-    expect(indirizzo("/log", { q: "a&b c" })).toBe("/log?q=a%26b+c");
+    expect(indirizzo("/hr", {})).toBe("/hr");
+    expect(indirizzo("/hr", { q: "a&b c" })).toBe("/hr?q=a%26b+c");
   });
 
   it("mostra la prima, l'ultima e le vicine, senza puntini al posto di una pagina sola", () => {

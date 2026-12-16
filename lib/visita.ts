@@ -37,13 +37,13 @@ const PER_RUOLO: Record<Ruolo, Passo[]> = {
   ],
   mag: [
     { titolo: "Ordini da preparare", testo: "Assegni ogni ordine a un tecnico: al primo passaggio i componenti vengono prelevati dal magazzino.", href: "/ordini" },
-    { titolo: "Inventario e DDT", testo: "Carichi, scarichi, richieste di acquisto e DDT di spedizione sono tutti in Inventario & DDT.", href: "/inventario" },
+    { titolo: "Magazzino", testo: "Carichi, scarichi, richieste di acquisto e DDT di spedizione sono tutti in Magazzino.", href: "/inventario" },
   ],
   tec: [
     { titolo: "I tuoi ordini", testo: "Vedi gli ordini assegnati a te: avanza lo stato, annota seriali e componenti, segnala modifiche al CEO.", href: "/ordini" },
   ],
   amm: [
-    { titolo: "Persone e permessi", testo: "In HR decidi le richieste di assenza, gestisci account, buste paga e accessi bloccati.", href: "/hr" },
+    { titolo: "Persone e permessi", testo: "In HR decidi le richieste di assenza, gestisci account e accessi bloccati.", href: "/hr" },
     { titolo: "Commercialista", testo: "Prepari il pacchetto mensile con assenze approvate e DDT per lo Studio.", href: "/commercialista" },
   ],
 };

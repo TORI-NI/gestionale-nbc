@@ -24,6 +24,13 @@ async function ordine(tx: Tx, io: Persona, id: number): Promise<Ordine> {
   return o;
 }
 
+/** #98: un ordine «Pronto / Spedito» è un riepilogo in sola lettura; restano solo DDT e spedizione. */
+async function ordineInLavorazione(tx: Tx, io: Persona, id: number) {
+  const o = await ordine(tx, io, id);
+  if (o.stato === "Pronto / Spedito") throw new Avviso(`L'ordine ${o.codice} è pronto: non si modifica più.`);
+  return o;
+}
+
 /**
  * Scarica i pezzi dal magazzino, una volta sola, quando l'ordine esce da «Da preparare».
  * I pezzi escono dal magazzino dell'ordine (#76): il Centrale, o il negozio dove sono stati trasferiti.
@@ -59,10 +66,9 @@ async function preleva(tx: Tx, io: Persona, o: Ordine) {
 export async function assegnaOrdine(dati: FormData) {
   const schema = z.object({ id: idRiga, tecnicoId: z.coerce.number().int().positive("Seleziona un tecnico") });
   return esegui(MAGAZZINO, schema, dati, async ({ tx, io, dati }) => {
-    const o = await ordine(tx, io, dati.id);
+    const o = await ordineInLavorazione(tx, io, dati.id);
     const [tecnico] = await tx.select().from(staff).where(and(eq(staff.id, dati.tecnicoId), eq(staff.ruolo, "tec"), eq(staff.attivo, true)));
     if (!tecnico) throw new Avviso("Seleziona un tecnico.");
-    if (o.stato === "Pronto / Spedito") throw new Avviso("L'ordine è già concluso.");
     await preleva(tx, io, o);
     await tx
       .update(ordini)
@@ -76,7 +82,7 @@ export async function assegnaOrdine(dati: FormData) {
 
 export async function aggiornaStatoOrdine(dati: FormData) {
   return esegui(["ceo", "tec"], z.object({ id: idRiga, stato: z.enum(STATI_ORDINE) }), dati, async ({ tx, io, dati }) => {
-    const o = await ordine(tx, io, dati.id);
+    const o = await ordineInLavorazione(tx, io, dati.id);
     if (dati.stato === o.stato) throw new Avviso(`L'ordine è già in stato «${o.stato}».`);
     if (dati.stato === "Da preparare") throw new Avviso("I pezzi sono già stati prelevati: l'ordine non può tornare da preparare.");
     if (!o.tecnicoId) throw new Avviso("Prima assegna l'ordine a un tecnico.");
@@ -91,7 +97,7 @@ export async function aggiornaStatoOrdine(dati: FormData) {
 
 export async function segnaPronto(dati: FormData) {
   return esegui(OFFICINA, z.object({ id: idRiga, rigaId: idRiga, pronto: z.stringbool() }), dati, async ({ tx, io, dati }) => {
-    await ordine(tx, io, dati.id);
+    await ordineInLavorazione(tx, io, dati.id);
     const [r] = await tx.select().from(ordineRighe).where(and(eq(ordineRighe.id, dati.rigaId), eq(ordineRighe.ordineId, dati.id)));
     if (dati.pronto && r?.mancanteIl) throw new Avviso(`${r.descrizione} è in attesa del pezzo: prima segna «Pezzo arrivato».`);
     await tx.update(ordineRighe).set({ pronto: dati.pronto }).where(and(eq(ordineRighe.id, dati.rigaId), eq(ordineRighe.ordineId, dati.id)));
@@ -101,7 +107,7 @@ export async function segnaPronto(dati: FormData) {
 
 export async function salvaSeriali(dati: FormData) {
   return esegui(OFFICINA, z.object({ id: idRiga, rigaId: idRiga, seriali: facoltativo(500), ...versioneLetta }), dati, async ({ tx, io, dati }) => {
-    const o = await ordine(tx, io, dati.id);
+    const o = await ordineInLavorazione(tx, io, dati.id);
     const riga = and(eq(ordineRighe.id, dati.rigaId), eq(ordineRighe.ordineId, dati.id));
     await salvaSeNonCambiato(tx, io, ordineRighe, riga, dati, { seriali: dati.seriali }, { nome: `Ordine ${o.codice}`, href: `/ordini/${o.codice}` });
     return "Seriali salvati";
@@ -110,7 +116,7 @@ export async function salvaSeriali(dati: FormData) {
 
 export async function salvaNoteTecniche(dati: FormData) {
   return esegui(OFFICINA, z.object({ id: idRiga, note: facoltativo(4000), ...versioneLetta }), dati, async ({ tx, io, dati }) => {
-    const o = await ordine(tx, io, dati.id);
+    const o = await ordineInLavorazione(tx, io, dati.id);
     await salvaSeNonCambiato(tx, io, ordini, eq(ordini.id, o.id), dati, { noteTecniche: dati.note }, { nome: `Ordine ${o.codice}`, href: `/ordini/${o.codice}` });
     return "Note tecniche salvate";
   });
@@ -121,7 +127,7 @@ export async function salvaNoteTecniche(dati: FormData) {
 export async function richiediModifica(dati: FormData) {
   const schema = z.object({ id: idRiga, oggetto: testo("Descrizione modifica", 1000), impatto: facoltativo() });
   return esegui(["ceo", "tec"], schema, dati, async ({ tx, io, dati }) => {
-    const o = await ordine(tx, io, dati.id);
+    const o = await ordineInLavorazione(tx, io, dati.id);
     const codice = "MOD-" + cifre(await prossimo(tx, "MOD"), 3);
     await tx.insert(richiesteModifica).values({ codice, ordineId: o.id, richiedenteId: io.id, oggetto: dati.oggetto, impatto: dati.impatto || "Da valutare" });
     await annota(tx, io, { ordineId: o.id }, `Richiesta modifica preventivo ${codice}: ${dati.oggetto}`);
@@ -188,6 +194,7 @@ export async function registraSpedizione(dati: FormData) {
   const schema = z.object({ id: idRiga, corriere: z.enum(CORRIERI), tracking: facoltativo(80) });
   return esegui(MAGAZZINO, schema, dati, async ({ tx, io, dati }) => {
     const o = await ordine(tx, io, dati.id);
+    if (o.corriere && o.stato === "Pronto / Spedito") throw new Avviso(`L'ordine ${o.codice} è già stato affidato a ${o.corriere}.`);
     if (!dati.tracking && dati.corriere !== "Ritiro in sede") throw new Avviso("Inserisci il codice tracking del corriere.");
     await preleva(tx, io, o);
     await tx.update(ordini).set({ corriere: dati.corriere, tracking: dati.tracking, stato: "Pronto / Spedito" }).where(eq(ordini.id, o.id));

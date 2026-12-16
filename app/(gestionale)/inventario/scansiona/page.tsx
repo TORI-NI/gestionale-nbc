@@ -19,7 +19,7 @@ export default async function Scansione({ searchParams }: { searchParams: Promis
   const puoCreare = (io.ruolo === "ceo" || io.ruolo === "mag") && eanValido(ean);
   return (
     <>
-      <Testata briciole="Inventario & DDT › Scansione" titolo="Codice non trovato" indietro="/inventario">
+      <Testata sezione="/inventario" briciole={[["Scansione"]]} titolo="Codice non trovato" indietro="/inventario">
         <Scansiona />
       </Testata>
       <div className="card empty">

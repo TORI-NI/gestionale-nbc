@@ -31,7 +31,7 @@ export default async function Articolo({ params, searchParams }: { params: Promi
 
   return (
     <>
-      <Testata briciole={`Inventario & DDT › ${a.codice}`} titolo={a.nome} indietro="/inventario" sotto={a.ean ? `Codice a barre ${a.ean}` : "Nessun codice a barre"} accanto={
+      <Testata sezione="/inventario" briciole={[[a.codice]]} titolo={a.nome} indietro="/inventario" sotto={a.ean ? `Codice a barre ${a.ean}` : "Nessun codice a barre"} accanto={
           <>
             <Tag>{a.tipo}</Tag> {!a.attivo && <Tag>Archiviato</Tag>}
           </>

@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type MouseEvent, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { FASI, NOME_RUOLO, type Ruolo, type StatoPreventivo, bloccoFase, transizioneTrattativaConsentita, trattativaConclusa as conclusa } from "@/lib/dominio";
-import { euro, giorno } from "@/lib/formato";
+import { FASI, NOME_RUOLO, nomeStatoPreventivo, type Ruolo, type StatoPreventivo, bloccoFase, transizioneTrattativaConsentita, trattativaConclusa as conclusa } from "@/lib/dominio";
+import { euro, giorno, oggi } from "@/lib/formato";
 import { modificaTrattativa, spostaTrattativa } from "@/server/commerciale";
 import { assegnaResponsabileTrattativa } from "@/server/responsabile-trattativa";
 import { Archivia, Elimina, EliminazioneInAttesa } from "./archivio";
@@ -94,7 +94,7 @@ export function CampiTrattativa({ clienti, preventivi, valori: v }: { clienti: C
                 <label>
                   <input type="checkbox" checked={scelti.includes(p.id)} onChange={(e) => setScelti(e.target.checked ? [...scelti, p.id] : scelti.filter((id) => id !== p.id))} />
                   <span>
-                    <b>{p.codice}</b> <Stato valore={p.stato} /> {p.archiviato && <Tag>Archiviato</Tag>}
+                    <b>{p.codice}</b> <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} /> {p.archiviato && <Tag>Archiviato</Tag>}
                     <small>
                       {p.titolo} · {euro(p.netto)} + IVA
                     </small>
@@ -128,7 +128,7 @@ const CreaPreventivo = ({ s, modelli }: { s: Scheda; modelli: ModelloSalvato[] }
 const Codici = ({ preventivi }: { preventivi: Collegabile[] }) =>
   preventivi.map((p) => (
     <span key={p.id} className="row" style={{ gap: "4px 6px" }}>
-      <b>{p.codice}</b> <Stato valore={p.stato} /> {p.archiviato && <Tag>Archiviato</Tag>}
+      <b>{p.codice}</b> <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} /> {p.archiviato && <Tag>Archiviato</Tag>}
     </span>
   ));
 
@@ -327,6 +327,8 @@ export function Kanban({ schede, clienti, preventivi, modelli, responsabili, puo
             </div>
             {qui.map((s) => {
               const suoi = collegati(s);
+              // scadenza passata e trattativa ancora aperta: va ripresa in mano
+              const scaduta = !!s.entro && s.entro < oggi() && !conclusa(s.fase);
               return (
               <div key={s.id} id={`trattativa-${s.id}`} className={`kc ${s.modificabile ? "clic" : ""}`} onClick={apri} draggable={s.modificabile && FASI.some((f) => f.id !== s.fase && transizioneTrattativaConsentita(s.fase, f.id))} onDragStart={(e) => {
                 // con una finestra aperta si sta selezionando testo, non spostando la scheda
@@ -366,7 +368,7 @@ export function Kanban({ schede, clienti, preventivi, modelli, responsabili, puo
                     }
                   >
                     {s.inAttesa && <EliminazioneInAttesa style={{ marginBottom: 16 }} />}
-                    {/* il cliente attuale resta tra le scelte anche se nel frattempo è stato disattivato */}
+                    {/* il cliente attuale resta tra le scelte anche se nel frattempo è stato archiviato */}
                     <CampiTrattativa clienti={clienti.some((c) => c.id === s.clienteId) ? clienti : [{ id: s.clienteId, nome: s.cliente }, ...clienti]} preventivi={preventivi} valori={s} />
                   </FinestraModulo>
                 ) : (
@@ -385,9 +387,10 @@ export function Kanban({ schede, clienti, preventivi, modelli, responsabili, puo
                 )}
                 <div className="small" style={{ marginTop: 6 }}>Responsabile: {s.responsabile.nome}</div>
                 {s.prossimaAzione && (
-                  <div className="small mut" style={{ marginTop: 6 }}>
+                  <div className={`small ${scaduta ? "scaduta" : "mut"}`} style={{ marginTop: 6 }}>
                     → {s.prossimaAzione}
                     {s.entro && ` (entro ${giorno(s.entro)})`}
+                    {scaduta && " · scaduta"}
                   </div>
                 )}
                 {!s.modificabile && <div className="small mut" style={{ marginTop: 6 }}>Sola consultazione</div>}

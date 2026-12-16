@@ -22,8 +22,8 @@ export default async function Trattative({ searchParams }: { searchParams: Promi
   const inArchivio = tab === "archiviate";
   const [elenco, anagrafiche, responsabili, eliminazioni, proposte, modelli] = await Promise.all([
     db().query.trattative.findMany({ with: { cliente: true, responsabile: { columns: { nome: true, ruolo: true } }, archiviatoDa: { columns: { nome: true } } }, orderBy: desc(trattative.id) }),
-    // #64: i clienti disattivati o archiviati non ricevono nuove trattative
-    db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(and(isNull(clienti.disattivatoIl), isNull(clienti.archiviatoIl))).orderBy(asc(clienti.nome)),
+    // i clienti archiviati non ricevono nuove trattative
+    db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(isNull(clienti.archiviatoIl)).orderBy(asc(clienti.nome)),
     io.ruolo === "ceo" ? db().select({ id: staff.id, nome: staff.nome }).from(staff).where(and(eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"]))).orderBy(asc(staff.nome)) : Promise.resolve([]),
     eliminazioniAperte("Trattativa"),
     // un preventivo in archivio resta visibile solo dove è già collegato
@@ -43,7 +43,7 @@ export default async function Trattative({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <Testata briciole="Trattative" titolo="Trattative" accanto={<Tag colore="blu">Pipeline attiva: {euro(attive)}</Tag>} sotto={inArchivio ? "Fuori dalla pipeline finché non si ripristinano" : "Trascina una scheda per cambiare fase, cliccala per modificarla"}>
+      <Testata sezione="/trattative" titolo="Trattative" accanto={<Tag colore="blu">Pipeline attiva: {euro(attive)}</Tag>} sotto={inArchivio ? "Fuori dalla pipeline finché non si ripristinano" : "Trascina una scheda per cambiare fase, cliccala per modificarla"}>
         <FinestraModulo titolo="Nuova trattativa" sotto="Parte da «Primo contatto» e ne sei responsabile" bottone="+ Nuova trattativa" classe="btn pri" azione={creaTrattativa} invia="Crea trattativa" aggiornaDopoSuccesso>
           <CampiTrattativa clienti={anagrafiche} preventivi={collegabili} valori={{ valore: 2500, prossimaAzione: "Preparare preventivo", entro: aggiungiGiorni(oggi(), 3) }} />
         </FinestraModulo>

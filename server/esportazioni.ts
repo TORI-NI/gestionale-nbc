@@ -18,9 +18,9 @@ const conData = (base: string, est: string) => `${base}-${isoData(new Date())}.$
 export async function esportaClienti(): Promise<File> {
   const elenco = await db().query.clienti.findMany({ with: { responsabile: true }, orderBy: asc(clienti.nome) });
   const righe = elenco.map((c) => [
-    c.codice, c.nome, c.tipo, statoCliente(c), c.email, c.telefono, c.indirizzo, c.piva, c.codiceFiscale, c.sdi, c.canale, c.responsabile.nome, isoData(c.creatoIl), c.disattivatoIl ? isoData(c.disattivatoIl) : "",
+    c.codice, c.nome, c.tipo, statoCliente(c), c.email, c.telefono, c.indirizzo, c.piva, c.codiceFiscale, c.sdi, c.canale, c.responsabile.nome, isoData(c.creatoIl), c.archiviatoIl ? isoData(c.archiviatoIl) : "",
   ]);
-  const intestazione = ["Codice", "Nome", "Tipo", "Stato", "Email", "Telefono", "Indirizzo", "P.IVA", "Codice fiscale", "SDI o PEC", "Canale", "Commerciale", "Creato il", "Disattivato il"];
+  const intestazione = ["Codice", "Nome", "Tipo", "Stato", "Email", "Telefono", "Indirizzo", "P.IVA", "Codice fiscale", "SDI o PEC", "Canale", "Commerciale", "Creato il", "Archiviato il"];
   return { corpo: creaCsv(intestazione, righe), tipo: CSV, nomeFile: conData("clienti", "csv") };
 }
 
@@ -78,7 +78,7 @@ export async function esportaVendite(): Promise<File> {
   const riga = (gruppo: string, chiave: string, r: typeof totale) => [
     gruppo, chiave, r.preventivi, r.accettati, r.rifiutati, r.aperti, importo(r.conversione), importo(r.venduto), importo(r.margine), importo(r.marginePercento), importo(r.valoreMedio), importo(r.inTrattativa),
   ];
-  const intestazione = ["Vista", "Periodo o commerciale", "Preventivi", "Accettati", "Rifiutati", "Aperti", "Conversione %", "Venduto (imponibile)", "Margine €", "Margine %", "Valore medio", "In trattativa"];
+  const intestazione = ["Vista", "Periodo o commerciale", "Preventivi", "Accettati", "Non accettati", "Aperti", "Conversione %", "Venduto (imponibile)", "Margine €", "Margine %", "Valore medio", "In trattativa"];
   const righe = [riga("Totale", "Tutto", totale), ...perMese.map((m) => riga("Mese", m.chiave, m)), ...perCommerciale.map((c) => riga("Commerciale", c.chiave, c))];
   return { corpo: creaCsv(intestazione, righe), tipo: CSV, nomeFile: conData("analisi-vendite", "csv") };
 }

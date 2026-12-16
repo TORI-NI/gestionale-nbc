@@ -2,35 +2,19 @@ import { and, count, desc, eq, inArray, isNotNull, isNull, ne, notExists } from 
 import Link from "next/link";
 import { AggiornamentoAutomatico } from "@/components/aggiornamento";
 import { BottoneTema, Campanella, MenuLaterale, MenuTelefono, Ricerca, type VoceMenu } from "@/components/barra";
-import type { NomeIcona } from "@/components/icona";
 import { ControlloInattivita } from "@/components/inattivita";
 import { VisitaGuidata } from "@/components/visita";
 import { Avatar } from "@/components/ui";
 import { db } from "@/db";
-import { blocchiAccesso, bustePaga, comunicazioni, comunicazioniLetture, modificheFiscali, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteEliminazione, richiesteModifica, richiesteProroga } from "@/db/schema";
+import { blocchiAccesso, comunicazioni, comunicazioniLetture, modificheFiscali, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteEliminazione, richiesteModifica, richiesteProroga } from "@/db/schema";
 import { NOME_RUOLO, type StatoAcquisto, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
+import { MENU } from "@/lib/menu";
 import { passiVisita } from "@/lib/visita";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { esci } from "@/server/accesso";
 import { concludiEliminazioni } from "@/server/eliminazioni";
 import { controllaScadenze } from "@/server/scadenze";
-
-const MENU: [href: string, nome: string, icona: NomeIcona, sezione: string][] = [
-  ["/", "Panoramica", "dash", ""],
-  ["/approvazioni", "Validazioni CEO", "approvazioni", ""],
-  ["/clienti", "Clienti", "clienti", "Commerciale"],
-  ["/trattative", "Trattative", "trattative", "Commerciale"],
-  ["/preventivi", "Preventivi", "preventivi", "Commerciale"],
-  ["/analisi", "Analisi vendite", "euro", "Commerciale"],
-  ["/calendario", "Calendario condiviso", "calendario", "Commerciale"],
-  ["/ordini", "Ordini & Assemblaggio", "ordini", "Operativo & Officina"],
-  ["/inventario", "Inventario & DDT", "inventario", "Operativo & Officina"],
-  ["/hr", "HR, Buste paga & Permessi", "hr", "Amministrazione & HR"],
-  ["/commercialista", "Commercialista esterno", "commercialista", "Amministrazione & HR"],
-  ["/spazio", "Il mio spazio", "spazio", "Area Personale"],
-  ["/log", "Log attività", "log", "Amministrazione & HR"],
-];
 
 /** Numeri accanto alle voci del menu: cose che aspettano questa persona. */
 async function conteggi(io: Persona): Promise<Record<string, number>> {
@@ -63,9 +47,8 @@ async function conteggi(io: Persona): Promise<Record<string, number>> {
   // richieste di acquisto che aspettano qualcosa da questo ruolo
   const acquisti = (stati: StatoAcquisto[]) => n(conn.select({ n: count() }).from(richiesteAcquisto).where(inArray(richiesteAcquisto.stato, stati)));
 
-  const [miei, buste, com] = await Promise.all([
+  const [miei, com] = await Promise.all([
     perRuolo[io.ruolo](),
-    n(conn.select({ n: count() }).from(bustePaga).where(and(eq(bustePaga.staffId, io.id), isNull(bustePaga.lettaIl)))),
     n(
       conn
         .select({ n: count() })
@@ -80,7 +63,7 @@ async function conteggi(io: Persona): Promise<Record<string, number>> {
         ),
     ),
   ]);
-  return { ...miei, "/spazio": buste + com };
+  return { ...miei, "/spazio": com };
 }
 
 export default async function Layout({ children }: { children: React.ReactNode }) {

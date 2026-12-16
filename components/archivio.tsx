@@ -25,6 +25,7 @@ const EFFETTO: Partial<Record<TipoScheda, string>> = {
   Cliente: "Non si può scegliere per nuove trattative o preventivi, e non deve avere trattative, ordini o preventivi aperti.",
   Trattativa: "Non conta più nella pipeline attiva.",
   Preventivo: "Non si può modificare né inviare e i promemoria di scadenza si fermano.",
+  Ordine: "Esce dall'elenco degli ordini; DDT, scheda cliente e pacchetto per il commercialista restano invariati.",
   Articolo: "Non si può aggiungere ai nuovi preventivi; ordini, preventivi e movimenti già registrati restano visibili.",
 };
 

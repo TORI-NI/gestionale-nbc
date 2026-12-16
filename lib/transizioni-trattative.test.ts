@@ -30,6 +30,10 @@ describe("fase della trattativa dopo il suo preventivo", () => {
   });
   it("l'accettazione chiude la trattativa come vinta", () => {
     for (const da of ["contatto", "valutazione", "preventivo"]) expect(faseDopoPreventivo(da, "accettato")).toBe("vinta");
+    // #105: il no del cliente chiude la trattativa solo se non restano altri preventivi in corso
+    expect(faseDopoPreventivo("preventivo", "rifiutato")).toBe("persa");
+    expect(faseDopoPreventivo("preventivo", "rifiutato", true)).toBeNull();
+    expect(faseDopoPreventivo("vinta", "rifiutato")).toBeNull();
   });
   it("non tocca le trattative già concluse", () => {
     for (const da of ["vinta", "persa"]) {
