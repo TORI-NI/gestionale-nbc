@@ -1,14 +1,16 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AnnullaEliminazione, testoDecisione, testoEliminazione } from "@/components/archivio";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { Avatar, Campo, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { modificheFiscali, permessi, preventivi, richiesteCliente, richiesteModifica, richiesteProroga } from "@/db/schema";
-import { totali } from "@/lib/dominio";
+import { logAttivita, modificheFiscali, permessi, preventivi, richiesteCliente, richiesteEliminazione, richiesteModifica, richiesteProroga } from "@/db/schema";
+import { GIORNI_RIPENSAMENTO, totali } from "@/lib/dominio";
 import { euro, giorno, istante, periodo } from "@/lib/formato";
 import { type CampoFiscale, DATI_FISCALI } from "@/lib/permessi-commerciali";
 import { richiediPersona } from "@/lib/sessione";
+import { decidiEliminazione } from "@/server/archivio";
 import { decidiPermesso } from "@/server/aziendale";
 import { decidiModificaFiscale, decidiPreventivo, decidiProroga, decidiRichiestaCliente } from "@/server/commerciale";
 import { decidiModifica } from "@/server/operativo";
@@ -17,8 +19,8 @@ export const metadata: Metadata = { title: "Validazioni CEO" };
 
 export default async function Approvazioni() {
   await richiediPersona("/approvazioni");
-  const [pv, modifiche, ferie, disattivazioni, proroghe, fiscali] = await Promise.all([
-    db().query.preventivi.findMany({ where: eq(preventivi.stato, "In approvazione CEO"), with: { cliente: true, righe: true }, orderBy: asc(preventivi.creatoIl) }),
+  const [pv, modifiche, ferie, disattivazioni, proroghe, fiscali, aperte] = await Promise.all([
+    db().query.preventivi.findMany({ where: and(eq(preventivi.stato, "In approvazione CEO"), isNull(preventivi.archiviatoIl)), with: { cliente: true, righe: true }, orderBy: asc(preventivi.creatoIl) }),
     db().query.richiesteModifica.findMany({ where: eq(richiesteModifica.stato, "In attesa CEO"), with: { ordine: true, richiedente: true }, orderBy: asc(richiesteModifica.creatoIl) }),
     db().query.permessi.findMany({ where: eq(permessi.stato, "In attesa"), with: { persona: true }, orderBy: asc(permessi.dal) }),
     db().query.richiesteCliente.findMany({
@@ -28,7 +30,28 @@ export default async function Approvazioni() {
     }),
     db().query.richiesteProroga.findMany({ where: eq(richiesteProroga.stato, "In attesa CEO"), with: { preventivo: true, richiedente: true }, orderBy: asc(richiesteProroga.creatoIl) }),
     db().query.modificheFiscali.findMany({ where: eq(modificheFiscali.stato, "In attesa CEO"), with: { cliente: true, richiedente: true }, orderBy: asc(modificheFiscali.creatoIl) }),
+    db().query.richiesteEliminazione.findMany({ where: inArray(richiesteEliminazione.stato, ["In attesa CEO", "Programmata"]), with: { richiedente: true, decisoDa: true }, orderBy: asc(richiesteEliminazione.creatoIl) }),
   ]);
+  // le attività del log non hanno una pagina propria: si leggono qui prima di decidere
+  const idLog = aperte.flatMap((r) => (r.tipo === "Log" ? r.riferimenti.map(Number) : []));
+  const attivita = idLog.length ? await db().select().from(logAttivita).where(inArray(logAttivita.id, idLog)).orderBy(asc(logAttivita.id)) : [];
+  const eliminazioni = aperte.filter((r) => r.stato === "In attesa CEO");
+  const programmate = aperte.filter((r) => r.stato === "Programmata");
+  const attivitaDi = (r: (typeof aperte)[number]) =>
+    r.tipo === "Log" && (
+      <details className="small" style={{ marginTop: 4 }}>
+        <summary style={{ cursor: "pointer" }}>Attività da eliminare</summary>
+        <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+          {attivita
+            .filter((a) => r.riferimenti.includes(String(a.id)))
+            .map((a) => (
+              <li key={a.id}>
+                {istante(a.creatoIl)} · {a.nome}: {a.azione}
+              </li>
+            ))}
+        </ul>
+      </details>
+    );
 
   return (
     <>
@@ -206,6 +229,52 @@ export default async function Approvazioni() {
                   </Campo>
                 </FinestraModulo>
               </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="card">
+          <h2>7. Richieste di eliminazione ({eliminazioni.length})</h2>
+          {eliminazioni.length === 0 && <div className="small mut">Nessuna eliminazione in attesa.</div>}
+          {eliminazioni.map((r) => (
+            <div key={r.id} className="alert a-red" style={{ justifyContent: "space-between" }}>
+              <div>
+                <b>{r.nome}</b> (da {r.richiedente.nome}, {istante(r.creatoIl)})
+                <br />
+                Motivo: {r.motivo}
+                {attivitaDi(r)}
+              </div>
+              <div className="row">
+                {r.tipo !== "Log" && (
+                  <Link className="btn sm" href={r.href}>
+                    Dettaglio
+                  </Link>
+                )}
+                <FinestraModulo titolo={`Approvi l'eliminazione? ${r.nome}`} bottone="Approva" classe="btn sm ok" azione={decidiEliminazione} dati={{ id: r.id, esito: "Approvata" }} invia={`Elimina tra ${GIORNI_RIPENSAMENTO} giorni`}>
+                  <p className="nota">Va subito in archivio e tra {GIORNI_RIPENSAMENTO} giorni si elimina da sola, per sempre. Fino ad allora puoi annullare da qui, tra le eliminazioni programmate.</p>
+                </FinestraModulo>
+                <FinestraModulo titolo={`Rifiuta l'eliminazione: ${r.nome}`} bottone="Rifiuta" classe="btn sm dang" azione={decidiEliminazione} dati={{ id: r.id, esito: "Rifiutata" }} invia="Rifiuta">
+                  <Campo etichetta={`Commento per ${r.richiedente.nome} *`}>
+                    <textarea className="in" name="commento" required maxLength={500} rows={3} />
+                  </Campo>
+                </FinestraModulo>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="card">
+          <h2>8. Eliminazioni programmate ({programmate.length})</h2>
+          {programmate.length === 0 && <div className="small mut">Nessuna eliminazione programmata.</div>}
+          {programmate.map((r) => (
+            <div key={r.id} className="alert a-amb" style={{ justifyContent: "space-between" }}>
+              <div>
+                <b>{r.nome}</b> · {testoEliminazione(r).toLowerCase()}
+                <br />
+                Eliminazione {testoDecisione(r)}. Motivo: {r.motivo}
+                {attivitaDi(r)}
+              </div>
+              <AnnullaEliminazione id={r.id} nome={r.nome} />
             </div>
           ))}
         </div>

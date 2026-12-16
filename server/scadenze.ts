@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNotNull, ne } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { notifiche, preventivi } from "@/db/schema";
 import { oggi } from "@/lib/formato";
@@ -16,7 +16,7 @@ export async function controllaScadenze(io: Persona) {
   const miei = await db()
     .select()
     .from(preventivi)
-    .where(and(eq(preventivi.responsabileId, io.id), ne(preventivi.stato, "Accettato"), isNotNull(preventivi.scadenza)));
+    .where(and(eq(preventivi.responsabileId, io.id), ne(preventivi.stato, "Accettato"), isNotNull(preventivi.scadenza), isNull(preventivi.archiviatoIl)));
   const giorno = oggi();
   for (const p of miei) {
     const s = statoScadenza(p, giorno);

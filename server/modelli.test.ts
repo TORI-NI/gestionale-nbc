@@ -113,12 +113,12 @@ describe("nuovo preventivo da un modello salvato (#70)", () => {
     expect(nota.testo).toBe("Preventivo creato dal modello «PC gaming base»");
   });
 
-  it("salta gli articoli disattivati e lo dice", async () => {
+  it("salta gli articoli archiviati e lo dice", async () => {
     await salvaGaming();
     await db.update(articoli).set({ attivo: false }).where(eq(articoli.codice, "RAM-32"));
     const r = await creaPreventivo(modulo({ clienteId, modello: `m-${(await ilModello()).id}`, titolo: "Gaming" }));
     expect(r).toMatchObject({ ok: true });
-    expect((r as { messaggio: string }).messaggio).toContain("1 articolo disattivato non copiato");
+    expect((r as { messaggio: string }).messaggio).toContain("1 articolo archiviato non copiato");
 
     const nuovo = await preventivoDa(codiceDa((r as { vai?: string }).vai));
     expect((await righeDi(nuovo.id)).map((v) => v.articoloCodice)).toEqual(["GPU-4070S"]);

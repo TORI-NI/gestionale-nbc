@@ -20,7 +20,7 @@ export type RichiestaDuplica = {
 /**
  * Crea un nuovo preventivo in «Bozza» copiando voci, quantità e sconti di uno esistente (#38).
  * Il nuovo preventivo ha un codice suo, versione 1, chi duplica come responsabile e una scadenza nuova (#37).
- * Le voci di articoli disattivati non vengono copiate: non si possono più offrire.
+ * Le voci di articoli archiviati non vengono copiate: non si possono più offrire.
  * L'originale non viene modificato: riceve solo una nota nello storico.
  */
 export async function duplicaPreventivo(tx: Tx, io: Persona, r: RichiestaDuplica) {
@@ -35,8 +35,8 @@ export async function duplicaPreventivo(tx: Tx, io: Persona, r: RichiestaDuplica
   const catalogo = righe.length
     ? await tx.select().from(articoli).where(inArray(articoli.codice, righe.map((v) => v.articoloCodice)))
     : [];
-  const disattivati = righe.filter((v) => catalogo.find((a) => a.codice === v.articoloCodice)?.attivo === false);
-  const daCopiare = righe.filter((v) => !disattivati.includes(v));
+  const archiviati = righe.filter((v) => catalogo.find((a) => a.codice === v.articoloCodice)?.attivo === false);
+  const daCopiare = righe.filter((v) => !archiviati.includes(v));
 
   const anno = oggi().slice(0, 4);
   const codice = `PV-${anno}-${cifre(await prossimo(tx, `PV-${anno}`), 3)}`;
@@ -77,9 +77,9 @@ export async function duplicaPreventivo(tx: Tx, io: Persona, r: RichiestaDuplica
       ? ` · ${prezziCambiati} ${prezziCambiati === 1 ? "prezzo aggiornato" : "prezzi aggiornati"} al listino attuale`
       : " · prezzi già allineati al listino"
     : " · prezzi dell'originale";
-  const saltate = disattivati.length ? ` · non copiate perché disattivate: ${disattivati.map((v) => v.articoloCodice).join(", ")}` : "";
+  const saltate = archiviati.length ? ` · non copiate perché archiviate: ${archiviati.map((v) => v.articoloCodice).join(", ")}` : "";
   await annota(tx, io, { preventivoId: nuovo.id }, `Preventivo creato duplicando ${origine.codice}${clienteId !== origine.clienteId ? ` per ${cliente.nome}` : ""}${listino}${saltate}`);
   await annota(tx, io, { preventivoId: origine.id }, `Duplicato nel nuovo preventivo ${codice}`);
 
-  return { codice, prezziCambiati, vociSaltate: disattivati.length };
+  return { codice, prezziCambiati, vociSaltate: archiviati.length };
 }

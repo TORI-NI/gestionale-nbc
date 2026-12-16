@@ -71,6 +71,30 @@ export type StatoOrdine = (typeof STATI_ORDINE)[number];
 export const STATI_PERMESSO = ["In attesa", "Approvato", "Rifiutato"] as const;
 export const DECISIONI_MODIFICA = ["In attesa CEO", "Approvata", "Rifiutata"] as const;
 
+/* ---------- Archivio ed eliminazioni ---------- */
+
+/** Schede che si possono archiviare ed eliminare; l'eliminazione passa sempre dal CEO (server/archivio.ts). */
+export const TIPI_SCHEDA = ["Cliente", "Trattativa", "Evento", "Preventivo", "Log", "Articolo"] as const;
+export type TipoScheda = (typeof TIPI_SCHEDA)[number];
+
+/** «Programmata» = approvata dal CEO, che fino alla data prevista può ancora annullarla. */
+export const STATI_ELIMINAZIONE = ["In attesa CEO", "Programmata", "Approvata", "Rifiutata", "Annullata"] as const;
+export type StatoEliminazione = (typeof STATI_ELIMINAZIONE)[number];
+/** Giorni tra l'approvazione del CEO e l'eliminazione vera: fino ad allora può ripensarci. */
+export const GIORNI_RIPENSAMENTO = 30;
+
+/** Con questo motivo la spiegazione a parole è obbligatoria. */
+export const ALTRO_MOTIVO = "Altro";
+/** Motivi tra cui scegliere quando si archivia: dicono al CEO perché la scheda è uscita dal lavoro. */
+export const MOTIVI_ARCHIVIO: Record<TipoScheda, readonly string[]> = {
+  Cliente: ["Non compra più", "Passato a un concorrente", "Attività cessata", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+  Trattativa: ["Il cliente non risponde", "Progetto rimandato", "Conclusa, non serve più in elenco", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+  Evento: ["Già svolto", "Annullato", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+  Preventivo: ["Sostituito da un nuovo preventivo", "Il cliente ha rinunciato", "Scaduto", "Concluso, non serve più in elenco", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+  Log: ["Periodo già controllato", "Attività non rilevanti", "Operazioni di prova", ALTRO_MOTIVO],
+  Articolo: ["Fuori produzione", "Non lo vendiamo più", "Sostituito da un altro articolo", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+};
+
 /* ---------- Richieste di acquisto ---------- */
 
 export const STATI_ACQUISTO = ["In attesa", "Approvata", "Ordinata", "Arrivata", "Rifiutata"] as const;

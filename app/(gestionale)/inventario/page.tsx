@@ -4,19 +4,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { CaricaBolla } from "@/components/bolla";
-import { QuantitaRapida } from "@/components/quantita";
+import { AzioniArchivio, NotaArchivio, TagEliminazione } from "@/components/archivio";
+import { AggiornaGiacenza } from "@/components/giacenza";
 import { Campo, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, ddt, movimenti, ordineRighe, ordini, richiesteAcquisto, staff } from "@/db/schema";
 import { CATEGORIE_MAGAZZINO, CENTRALE, MAGAZZINI, RUOLI_ACQUISTO, type Ruolo, passoAcquisto } from "@/lib/dominio";
 import { euro, giorno, istante } from "@/lib/formato";
 import { statoMagazzino } from "@/lib/magazzini";
+import { decideEliminazioni } from "@/lib/permessi-archivio";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { decidiAcquisto, richiediAcquisto, segnaArrivato, segnaOrdinata } from "@/server/acquisti";
 import { giacenzeMagazzini, magazziniOrdini } from "@/server/magazzino";
-import { rettificaGiacenza } from "@/server/operativo";
+import { eliminazioniAperte } from "@/server/eliminazioni";
 import { generaDdtTrasferimento, trasferisciPezzi } from "@/server/trasferimenti";
-import { AttivaArticolo, NuovoArticolo, Scansiona } from "@/components/articolo";
+import { NuovoArticolo, Scansiona } from "@/components/articolo";
 
 export const metadata: Metadata = { title: "Inventario & DDT" };
 
@@ -44,16 +46,16 @@ const RichiediAcquisto = ({ codice, nome, suggerita, urgente }: { codice: string
 
 /* ---------- Ricerca e filtri delle giacenze (issue #23) ---------- */
 
-type Filtri = { q: string; cat: string; scorta: boolean; disattivati: boolean };
+type Filtri = { q: string; cat: string; scorta: boolean; archiviati: boolean };
 
-function leggiFiltri(p: { q?: string; cat?: string; scorta?: string; disattivati?: string }): Filtri {
+function leggiFiltri(p: { q?: string; cat?: string; scorta?: string; archiviati?: string }): Filtri {
   const q = (p.q ?? "").trim().slice(0, 60);
   const cat = (CATEGORIE_MAGAZZINO as readonly string[]).includes(p.cat ?? "") ? (p.cat as string) : "";
-  return { q, cat, scorta: p.scorta === "1", disattivati: p.disattivati === "1" };
+  return { q, cat, scorta: p.scorta === "1", archiviati: p.archiviati === "1" };
 }
 
 function BarraFiltri({ filtri, mostrati, totale }: { filtri: Filtri; mostrati: number; totale: number }) {
-  const attivi = filtri.q !== "" || filtri.cat !== "" || filtri.scorta || filtri.disattivati;
+  const attivi = filtri.q !== "" || filtri.cat !== "" || filtri.scorta || filtri.archiviati;
   return (
     <form method="get" action="/inventario" role="search" aria-label="Cerca negli articoli" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", margin: "0 0 14px" }}>
       <input type="hidden" name="tab" value="giacenze" />
@@ -79,7 +81,7 @@ function BarraFiltri({ filtri, mostrati, totale }: { filtri: Filtri; mostrati: n
         <input type="checkbox" name="scorta" value="1" defaultChecked={filtri.scorta} /> Solo sotto scorta
       </label>
       <label className="small" style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", cursor: "pointer" }}>
-        <input type="checkbox" name="disattivati" value="1" defaultChecked={filtri.disattivati} /> Mostra disattivati
+        <input type="checkbox" name="archiviati" value="1" defaultChecked={filtri.archiviati} /> Mostra archiviati
       </label>
       <button type="submit" className="btn sm pri">
         Filtra
@@ -96,9 +98,12 @@ function BarraFiltri({ filtri, mostrati, totale }: { filtri: Filtri; mostrati: n
   );
 }
 
-async function Giacenze({ modifica, filtri }: { modifica: boolean; filtri: Filtri }) {
-  const visibili = filtri.disattivati ? ne(articoli.tipo, "Servizio") : and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true));
-  const tutti = await db().select().from(articoli).where(visibili).orderBy(asc(articoli.tipo), asc(articoli.nome));
+async function Giacenze({ modifica, filtri, decide }: { modifica: boolean; filtri: Filtri; decide: boolean }) {
+  const visibili = filtri.archiviati ? ne(articoli.tipo, "Servizio") : and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true));
+  const [tutti, eliminazioni] = await Promise.all([
+    db().query.articoli.findMany({ where: visibili, with: { archiviatoDa: { columns: { nome: true } } }, orderBy: [asc(articoli.tipo), asc(articoli.nome)] }),
+    eliminazioniAperte("Articolo"),
+  ]);
   // Il magazzino ha poche centinaia di articoli: filtrarli qui è semplice e veloce.
   const cerca = filtri.q.toLocaleLowerCase("it");
   const elenco = tutti.filter(
@@ -126,27 +131,26 @@ async function Giacenze({ modifica, filtri }: { modifica: boolean; filtri: Filtr
             <Link href={`/inventario/${encodeURIComponent(a.codice)}`}>
               <b>{a.nome}</b>
             </Link>
+            {!a.attivo && (
+              <div className="small">
+                <NotaArchivio motivo={a.motivoArchivio} il={a.archiviatoIl} da={a.archiviatoDa?.nome} />
+              </div>
+            )}
           </td>
           <td>
-            <Tag>{a.tipo}</Tag> {!a.attivo && <Tag colore="red">Disattivato</Tag>}
+            <Tag>{a.tipo}</Tag> {!a.attivo && <Tag>Archiviato</Tag>} <TagEliminazione eliminazione={eliminazioni.get(a.codice)} />
           </td>
           <td className="n">{euro(a.prezzo)}</td>
           <td className="n">{a.qty <= a.soglia ? <Tag colore="red">{a.qty} pz (Sotto scorta)</Tag> : <Tag colore="grn">{a.qty} pz</Tag>}</td>
           {modifica && !a.attivo && (
             <td className="n">
-              <AttivaArticolo codice={a.codice} nome={a.nome} attivo={false} />
+              <AzioniArchivio tipo="Articolo" id={a.codice} nome={a.nome} decide={decide} eliminazione={eliminazioni.get(a.codice)} />
             </td>
           )}
           {modifica && a.attivo && (
             <td className="n">
               <RichiediAcquisto codice={a.codice} nome={a.nome} suggerita={Math.max(1, a.soglia * 2 - a.qty)} urgente={a.qty <= a.soglia} />{" "}
-              <Pulsante azione={rettificaGiacenza} dati={{ codice: a.codice, delta: -1 }} classe="btn sm">
-                <span aria-label={`Togli un pezzo di ${a.nome}`}>−1</span>
-              </Pulsante>{" "}
-              <Pulsante azione={rettificaGiacenza} dati={{ codice: a.codice, delta: 1 }} classe="btn sm">
-                <span aria-label={`Aggiungi un pezzo di ${a.nome}`}>+1</span>
-              </Pulsante>
-              <QuantitaRapida azione={rettificaGiacenza} codice={a.codice} nome={a.nome} />
+              <AggiornaGiacenza codice={a.codice} nome={a.nome} qty={a.qty} classe="btn sm" />
             </td>
           )}
         </tr>
@@ -480,7 +484,7 @@ async function Documenti({ modifica }: { modifica: boolean }) {
   );
 }
 
-export default async function Inventario({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; cat?: string; scorta?: string; disattivati?: string; mag?: string; mancanti?: string }> }) {
+export default async function Inventario({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; cat?: string; scorta?: string; archiviati?: string; mag?: string; mancanti?: string }> }) {
   const io = await richiediPersona("/inventario");
   // l'Amministrazione entra in Inventario per approvare gli acquisti
   const parametri = await searchParams;
@@ -522,7 +526,7 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
       ) : tab === "acquisti" ? (
         <Acquisti io={io} />
       ) : (
-        <Giacenze modifica={modifica} filtri={filtri} />
+        <Giacenze modifica={modifica} filtri={filtri} decide={decideEliminazioni(io.ruolo)} />
       )}
     </>
   );

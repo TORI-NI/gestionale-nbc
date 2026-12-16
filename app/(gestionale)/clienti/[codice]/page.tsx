@@ -2,6 +2,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Archivia, AvvisoArchivio, AvvisoEliminazione, Elimina, Ripristina } from "@/components/archivio";
 import { FinestraModulo, Modulo } from "@/components/azioni";
 import { BarraCompletezza, StatoCliente } from "@/components/cliente";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
@@ -10,6 +11,7 @@ import { db } from "@/db";
 import { clienti, modificheFiscali, ordini, preventivi, richiesteCliente, staff, storico } from "@/db/schema";
 import { CANALE_NON_INDICATO, CANALI_CLIENTE, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
+import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
 import { DATI_FISCALI, type CampoFiscale, puoModificareAnagrafica, puoModificareDatiFiscali } from "@/lib/permessi-commerciali";
 import { richiediPersona } from "@/lib/sessione";
 import {
@@ -22,6 +24,7 @@ import {
   salvaAnagrafica,
   salvaDatiFiscali,
 } from "@/server/commerciale";
+import { eliminazioniAperte } from "@/server/eliminazioni";
 
 export const metadata: Metadata = { title: "Cliente" };
 
@@ -29,7 +32,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
   const io = await richiediPersona("/clienti");
   const [c] = await db().select().from(clienti).where(eq(clienti.codice, (await params).codice));
   if (!c) notFound();
-  const [pv, od, note, [inAttesa], [disattivatoDa], [responsabile], fiscaliInAttesa, commerciali] = await Promise.all([
+  const [pv, od, note, [inAttesa], [disattivatoDa], [responsabile], fiscaliInAttesa, commerciali, [archiviatoDa], eliminazioni] = await Promise.all([
     db().select().from(preventivi).where(eq(preventivi.clienteId, c.id)).orderBy(desc(preventivi.id)),
     db().select().from(ordini).where(eq(ordini.clienteId, c.id)).orderBy(desc(ordini.id)),
     db().select().from(storico).where(eq(storico.clienteId, c.id)).orderBy(desc(storico.creatoIl), desc(storico.id)),
@@ -41,11 +44,17 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
     db().select({ nome: staff.nome }).from(staff).where(eq(staff.id, c.responsabileId)),
     db().select().from(modificheFiscali).where(and(eq(modificheFiscali.clienteId, c.id), eq(modificheFiscali.stato, "In attesa CEO"))),
     io.ruolo === "ceo" ? db().select({ id: staff.id, nome: staff.nome }).from(staff).where(and(eq(staff.attivo, true), inArray(staff.ruolo, ["ceo", "comm"]))) : [],
+    c.archiviatoDaId ? db().select({ nome: staff.nome }).from(staff).where(eq(staff.id, c.archiviatoDaId)) : [],
+    eliminazioniAperte("Cliente"),
   ]);
   const vende = io.ruolo === "ceo" || io.ruolo === "comm";
   // #61: chi può cambiare i dati; gli altri commerciali vedono il cliente e aggiungono note
   const anagrafica = puoModificareAnagrafica(io.ruolo, io.id, c.responsabileId);
   const fiscali = puoModificareDatiFiscali(io.ruolo);
+  const daEliminare = eliminazioni.get(String(c.id));
+  const decide = decideEliminazioni(io.ruolo);
+  const gestisce = puoArchiviare("Cliente", io.ruolo, io.id, c.responsabileId);
+  const comune = { tipo: "Cliente", id: c.id, nome: c.nome } as const;
   const canali = c.canale === CANALE_NON_INDICATO ? [CANALE_NON_INDICATO, ...CANALI_CLIENTE] : CANALI_CLIENTE;
 
   return (
@@ -56,11 +65,11 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
         indietro="/clienti"
         accanto={
           <>
-            <Tag colore={c.tipo === "Azienda" ? "vio" : "blu"}>{c.tipo}</Tag> <StatoCliente cliente={c} />
+            <Tag colore={c.tipo === "Azienda" ? "vio" : "blu"}>{c.tipo}</Tag> <StatoCliente cliente={c} /> {c.archiviatoIl && <Tag>Archiviato</Tag>}
           </>
         }
       >
-        {vende && !c.disattivatoIl && <NuovoPreventivo clienti={[c]} />}
+        {vende && !c.disattivatoIl && !c.archiviatoIl && <NuovoPreventivo clienti={[c]} />}
         {io.ruolo === "ceo" && !c.disattivatoIl && (
           <FinestraModulo titolo={`Disattiva ${c.nome}`} bottone="Disattiva cliente" classe="btn dang" azione={disattivaCliente} dati={{ id: c.id }} invia="Disattiva">
             <p className="small mut" style={{ marginTop: 0 }}>
@@ -81,7 +90,15 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
             </Campo>
           </FinestraModulo>
         )}
+        {gestisce && !c.archiviatoIl && <Archivia {...comune} />}
+        {gestisce && !daEliminare && <Elimina {...comune} decide={decide} />}
       </Testata>
+      {c.archiviatoIl && daEliminare?.stato !== "Programmata" && (
+        <AvvisoArchivio testo="Cliente archiviato" motivo={c.motivoArchivio} il={c.archiviatoIl} da={archiviatoDa?.nome}>
+          {gestisce && <Ripristina {...comune} classe="btn sm" />}
+        </AvvisoArchivio>
+      )}
+      <AvvisoEliminazione eliminazione={daEliminare} nome={c.nome} decide={decide} />
       {inAttesa && (
         <div className="alert a-vio" role="status">
           <span>
@@ -131,7 +148,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
             </span>
           </div>
           {!anagrafica && <p className="small mut">Cliente di un altro commerciale: puoi consultarlo e aggiungere note, non cambiarne i dati.</p>}
-          <Modulo key={c.aggiornatoIl.toISOString()} azione={salvaAnagrafica} dati={{ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() }}>
+          <Modulo key={`anagrafica-${c.aggiornatoIl.toISOString()}`} azione={salvaAnagrafica} dati={{ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() }}>
             <fieldset disabled={!anagrafica} className="grid g2" style={{ border: 0, padding: 0, margin: "12px 0 0", minWidth: 0 }}>
               <Campo etichetta="Ragione sociale / Nome *">
                 <input className="in" name="nome" defaultValue={c.nome} required />
@@ -164,7 +181,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
               </span>
             </div>
           ))}
-          <Modulo key={c.aggiornatoIl.toISOString()} azione={salvaDatiFiscali} dati={{ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() }}>
+          <Modulo key={`fiscali-${c.aggiornatoIl.toISOString()}`} azione={salvaDatiFiscali} dati={{ id: c.id, aggiornatoIl: c.aggiornatoIl.toISOString() }}>
             <fieldset disabled={!fiscali} className="grid g2" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
               <Campo etichetta={c.tipo === "Azienda" ? "Partita IVA *" : "Partita IVA"}>
                 <input className="in" name="piva" inputMode="numeric" defaultValue={c.piva} />
@@ -204,6 +221,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
                 <b>{p.codice}</b>
               )}
               <span className="sp" />
+              {p.archiviatoIl && <Tag>Archiviato</Tag>}
               <Stato valore={p.stato} />
             </div>
           ))}

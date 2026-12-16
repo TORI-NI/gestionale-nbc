@@ -110,7 +110,7 @@ describe("duplicazione preventivo (#38)", () => {
     expect(await preventivoDa(r.codice)).toMatchObject({ scadenza: "2026-12-29", priorita: "Alta", promemoriaGiorni: 5, avvisoScadenza: "" });
   });
 
-  it("non copia le voci di articoli disattivati e lo scrive nello storico", async () => {
+  it("non copia le voci di articoli archiviati e lo scrive nello storico", async () => {
     await db.update(articoli).set({ attivo: false }).where(eq(articoli.codice, "RAM-32"));
     const r = await db.transaction((tx) => duplicaPreventivo(tx as unknown as Tx, io, { id: originale.id, aggiornaPrezzi: true }));
     const nuovo = await preventivoDa(r.codice);
@@ -118,6 +118,6 @@ describe("duplicazione preventivo (#38)", () => {
     expect(r.vociSaltate).toBe(1);
     expect((await righeDi(nuovo.id)).map((v) => v.articoloCodice)).toEqual(["GPU-4070S"]);
     const [nota] = await db.select().from(storico).where(eq(storico.preventivoId, nuovo.id));
-    expect(nota.testo).toContain("non copiate perché disattivate: RAM-32");
+    expect(nota.testo).toContain("non copiate perché archiviate: RAM-32");
   });
 });

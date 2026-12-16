@@ -22,6 +22,7 @@ import {
   FASI,
   RUOLI,
   STATI_ACQUISTO,
+  STATI_ELIMINAZIONE,
   STATI_ORDINE,
   STATI_PERMESSO,
   STATI_PREVENTIVO,
@@ -29,6 +30,7 @@ import {
   TIPI_CLIENTE,
   TIPI_EVENTO,
   TIPI_RICHIESTA_CLIENTE,
+  TIPI_SCHEDA,
   TUTTI_CANALI_CLIENTE,
 } from "../lib/dominio";
 import { ESITI_ACCESSO } from "../lib/accessi";
@@ -45,6 +47,12 @@ const creatoIl = () => istante("creato_il").notNull().defaultNow();
 const ultimaModifica = () => ({
   aggiornatoIl: timestamp("aggiornato_il", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
   aggiornatoDaId: integer("aggiornato_da_id").references(() => staff.id),
+});
+/** Scheda archiviata: sparisce dagli elenchi di lavoro, resta consultabile e si può ripristinare. */
+const archiviazione = () => ({
+  archiviatoIl: istante("archiviato_il"),
+  archiviatoDaId: integer("archiviato_da_id").references(() => staff.id),
+  motivoArchivio: text("motivo_archivio").notNull().default(""),
 });
 
 export const ruolo = pgEnum("ruolo", RUOLI);
@@ -63,6 +71,8 @@ export const prioritaAlert = pgEnum("priorita_alert", PRIORITA_ALERT);
 export const corriere = pgEnum("corriere", CORRIERI);
 export const direzione = pgEnum("direzione", DIREZIONI_COMMERCIALISTA);
 export const esitoAccesso = pgEnum("esito_accesso", ESITI_ACCESSO);
+export const tipoScheda = pgEnum("tipo_scheda", TIPI_SCHEDA);
+export const statoEliminazione = pgEnum("stato_eliminazione", STATI_ELIMINAZIONE);
 
 /* ---------- Persone ---------- */
 
@@ -133,12 +143,13 @@ export const clienti = pgTable(
     canale: canaleCliente("canale").notNull().default("Non indicato"),
     // #61: commerciale di riferimento: cura anagrafica e recapiti
     responsabileId: integer("responsabile_id").notNull().references(() => staff.id),
-    // #64: disattivazione logica (RF17), il cliente non si cancella mai
+    // #64: disattivazione logica (RF17); un cliente con trattative, preventivi o ordini non si cancella mai
     disattivatoIl: istante("disattivato_il"),
     disattivatoDaId: integer("disattivato_da_id").references(() => staff.id),
     motivoDisattivazione: text("motivo_disattivazione").notNull().default(""),
     creatoIl: creatoIl(),
     ...ultimaModifica(),
+    ...archiviazione(),
   },
   (t) => [
     uniqueIndex("clienti_piva_unica").on(t.piva).where(sql`${t.piva} <> ''`),
@@ -197,6 +208,7 @@ export const trattative = pgTable(
     entro: date("entro"),
     creatoIl: creatoIl(),
     ...ultimaModifica(),
+    ...archiviazione(),
   },
   (t) => [index().on(t.clienteId)],
 );
@@ -211,11 +223,12 @@ export const articoli = pgTable(
     prezzo: euro("prezzo").notNull(),
     qty: integer("qty").notNull().default(0),
     soglia: integer("soglia").notNull().default(0),
-    // un articolo disattivato sparisce da inventario e nuovi preventivi, ma resta nello storico
+    // falso = articolo archiviato: sparisce da inventario e nuovi preventivi, ma resta nello storico
     attivo: boolean("attivo").notNull().default(true),
     // codice a barre del produttore (EAN-8/13); facoltativo, ma mai uguale tra due articoli
     ean: text("ean").unique(),
     ...ultimaModifica(),
+    ...archiviazione(),
   },
   (t) => [check("articoli_qty_non_negativa", sql`${t.qty} >= 0`)],
 );
@@ -240,6 +253,7 @@ export const preventivi = pgTable(
     avvisoScadenza: text("avviso_scadenza").notNull().default(""),
     creatoIl: creatoIl(),
     ...ultimaModifica(),
+    ...archiviazione(),
   },
   (t) => [index().on(t.clienteId), index().on(t.stato), check("preventivi_promemoria", sql`${t.promemoriaGiorni} between 0 and 60`)],
 );
@@ -440,6 +454,7 @@ export const eventi = pgTable(
     tipo: tipoEvento("tipo").notNull(),
     staffId: integer("staff_id").notNull().references(() => staff.id),
     clienteId: integer("cliente_id").references(() => clienti.id),
+    ...archiviazione(),
   },
   (t) => [index().on(t.data)],
 );
@@ -559,8 +574,36 @@ export const logAttivita = pgTable(
     ruolo: ruolo("ruolo").notNull(),
     azione: text("azione").notNull(),
     creatoIl: creatoIl(),
+    ...archiviazione(),
   },
   (t) => [index().on(t.creatoIl, t.id), index().on(t.staffId, t.creatoIl)],
+);
+
+/* ---------- Eliminazioni ---------- */
+
+// Registro di tutte le eliminazioni: chi l'ha chiesta, perché e cosa ha deciso il CEO.
+// Nessuna chiave esterna verso la scheda: dopo l'approvazione non esiste più, restano nome e motivo.
+export const richiesteEliminazione = pgTable(
+  "richieste_eliminazione",
+  {
+    id: id(),
+    tipo: tipoScheda("tipo").notNull(),
+    // id della scheda (codice per gli articoli); per il log più attività nella stessa richiesta
+    riferimenti: text("riferimenti").array().notNull(),
+    nome: text("nome").notNull(),
+    href: text("href").notNull(),
+    richiedenteId: integer("richiedente_id").notNull().references(() => staff.id),
+    motivo: text("motivo").notNull(),
+    stato: statoEliminazione("stato").notNull().default("In attesa CEO"),
+    decisoDaId: integer("deciso_da_id").references(() => staff.id),
+    decisoIl: istante("deciso_il"),
+    commento: text("commento").notNull().default(""),
+    // solo dopo il sì del CEO: quando diventa definitiva, e se la scheda era già in archivio
+    eseguiIl: istante("esegui_il"),
+    eraArchiviata: boolean("era_archiviata").notNull().default(false),
+    creatoIl: creatoIl(),
+  },
+  (t) => [uniqueIndex("richieste_eliminazione_una_aperta").on(t.tipo, t.riferimenti).where(sql`${t.stato} in ('In attesa CEO', 'Programmata')`)],
 );
 
 /* ---------- Salvataggi fermati (#62) ---------- */
@@ -590,6 +633,10 @@ export const salvataggiFermati = pgTable(
 export const clientiRel = relations(clienti, ({ one }) => ({
   disattivatoDa: one(staff, { fields: [clienti.disattivatoDaId], references: [staff.id] }),
   responsabile: one(staff, { fields: [clienti.responsabileId], references: [staff.id] }),
+  archiviatoDa: one(staff, { fields: [clienti.archiviatoDaId], references: [staff.id] }),
+}));
+export const articoliRel = relations(articoli, ({ one }) => ({
+  archiviatoDa: one(staff, { fields: [articoli.archiviatoDaId], references: [staff.id] }),
 }));
 export const modificheFiscaliRel = relations(modificheFiscali, ({ one }) => ({
   cliente: one(clienti, { fields: [modificheFiscali.clienteId], references: [clienti.id] }),
@@ -604,13 +651,19 @@ export const richiesteClienteRel = relations(richiesteCliente, ({ one }) => ({
   richiedente: one(staff, { fields: [richiesteCliente.richiedenteId], references: [staff.id] }),
   decisoDa: one(staff, { fields: [richiesteCliente.decisoDaId], references: [staff.id] }),
 }));
+export const richiesteEliminazioneRel = relations(richiesteEliminazione, ({ one }) => ({
+  richiedente: one(staff, { fields: [richiesteEliminazione.richiedenteId], references: [staff.id] }),
+  decisoDa: one(staff, { fields: [richiesteEliminazione.decisoDaId], references: [staff.id] }),
+}));
 export const trattativeRel = relations(trattative, ({ one }) => ({
   cliente: one(clienti, { fields: [trattative.clienteId], references: [clienti.id] }),
   responsabile: one(staff, { fields: [trattative.responsabileId], references: [staff.id] }),
+  archiviatoDa: one(staff, { fields: [trattative.archiviatoDaId], references: [staff.id] }),
 }));
 export const preventiviRel = relations(preventivi, ({ one, many }) => ({
   cliente: one(clienti, { fields: [preventivi.clienteId], references: [clienti.id] }),
   responsabile: one(staff, { fields: [preventivi.responsabileId], references: [staff.id] }),
+  archiviatoDa: one(staff, { fields: [preventivi.archiviatoDaId], references: [staff.id] }),
   righe: many(preventivoRighe),
   storico: many(storico),
 }));
@@ -651,6 +704,7 @@ export const ddtRigheRel = relations(ddtRighe, ({ one }) => ({
 export const eventiRel = relations(eventi, ({ one }) => ({
   persona: one(staff, { fields: [eventi.staffId], references: [staff.id] }),
   cliente: one(clienti, { fields: [eventi.clienteId], references: [clienti.id] }),
+  archiviatoDa: one(staff, { fields: [eventi.archiviatoDaId], references: [staff.id] }),
 }));
 export const permessiRel = relations(permessi, ({ one }) => ({
   persona: one(staff, { fields: [permessi.staffId], references: [staff.id] }),

@@ -1,6 +1,7 @@
 import { asc } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { FinestraModulo } from "@/components/azioni";
 import { StatoCliente } from "@/components/cliente";
 import { Campo, Scelta, Schede, Tabella, Tag, Testata } from "@/components/ui";
@@ -10,6 +11,7 @@ import { datiMancanti, elencoMancanti, giorniDa, statoCliente } from "@/lib/clie
 import { CANALI_CLIENTE, type StatoCliente as Stato, TIPI_CLIENTE } from "@/lib/dominio";
 import { richiediPersona } from "@/lib/sessione";
 import { creaCliente } from "@/server/commerciale";
+import { eliminazioniAperte } from "@/server/eliminazioni";
 
 export const metadata: Metadata = { title: "Clienti" };
 
@@ -19,15 +21,23 @@ const SCHEDE: [id: string, testo: string, stato?: Stato][] = [
   ["da-completare", "Da completare", "Da completare"],
   ["attivi", "Attivi", "Attivo"],
   ["disattivati", "Disattivati", "Disattivato"],
+  ["archiviati", "Archiviati"],
 ];
 
 export default async function Clienti({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const io = await richiediPersona("/clienti");
   const { tab } = await searchParams;
   const scheda = SCHEDE.find(([id]) => id === tab) ?? SCHEDE[0];
-  const tutti = await db().select().from(clienti).orderBy(asc(clienti.nome));
+  const [anagrafiche, eliminazioni] = await Promise.all([
+    db().query.clienti.findMany({ with: { archiviatoDa: { columns: { nome: true } } }, orderBy: asc(clienti.nome) }),
+    eliminazioniAperte("Cliente"),
+  ]);
+  // i clienti archiviati compaiono solo nella loro scheda
+  const tutti = anagrafiche.filter((c) => !c.archiviatoIl);
+  const archiviati = anagrafiche.filter((c) => c.archiviatoIl);
   const conta = (stato: Stato) => tutti.filter((c) => statoCliente(c) === stato).length;
-  const elenco = scheda[2] ? tutti.filter((c) => statoCliente(c) === scheda[2]) : tutti;
+  const inArchivio = scheda[0] === "archiviati";
+  const elenco = inArchivio ? archiviati : scheda[2] ? tutti.filter((c) => statoCliente(c) === scheda[2]) : tutti;
   const daCompletare = scheda[0] === "da-completare";
 
   return (
@@ -80,18 +90,18 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
       <Schede
         base="/clienti"
         attiva={scheda[0]}
-        voci={SCHEDE.map(([id, testo, stato]) => [id, stato ? `${testo} (${conta(stato)})` : testo] as [string, string])}
+        voci={SCHEDE.map(([id, testo, stato]) => [id, stato ? `${testo} (${conta(stato)})` : id === "archiviati" ? `${testo} (${archiviati.length})` : testo] as [string, string])}
       />
       {daCompletare && (
         <p className="small mut" style={{ marginTop: 0 }}>
           Clienti registrati senza tutti i dati obbligatori. Apri la scheda, completa i dati mancanti e il cliente diventa «Attivo».
         </p>
       )}
-      <Tabella colonne={daCompletare ? ["Cliente", "Stato", "Dati mancanti", "Da", "Canale"] : ["Cliente", "Stato", "Tipo", "Telefono", "Email", "P.IVA / CF / SDI"]}>
+      <Tabella colonne={inArchivio ? ["Cliente", "Stato", "Motivo dell'archiviazione"] : daCompletare ? ["Cliente", "Stato", "Dati mancanti", "Da", "Canale"] : ["Cliente", "Stato", "Tipo", "Telefono", "Email", "P.IVA / CF / SDI"]}>
         {elenco.length === 0 && (
           <tr>
             <td colSpan={6} className="mut">
-              {daCompletare ? "Nessun cliente da completare." : "Nessun cliente."}
+              {daCompletare ? "Nessun cliente da completare." : inArchivio ? "Nessun cliente in archivio." : "Nessun cliente."}
             </td>
           </tr>
         )}
@@ -106,9 +116,13 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
               </div>
             </td>
             <td>
-              <StatoCliente cliente={c} />
+              <StatoCliente cliente={c} /> <TagEliminazione eliminazione={eliminazioni.get(String(c.id))} />
             </td>
-            {daCompletare ? (
+            {inArchivio ? (
+              <td>
+                <NotaArchivio motivo={c.motivoArchivio} il={c.archiviatoIl} da={c.archiviatoDa?.nome} />
+              </td>
+            ) : daCompletare ? (
               <>
                 <td className="small">{elencoMancanti(datiMancanti(c))}</td>
                 <td className="small">{giorniDa(c.creatoIl) === 1 ? "1 giorno" : `${giorniDa(c.creatoIl)} giorni`}</td>

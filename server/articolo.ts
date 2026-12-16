@@ -6,10 +6,10 @@ import { normalizzaEan } from "@/lib/ean";
 
 /** Dati e storico completo dei movimenti di un articolo di magazzino; null se non esiste o è un servizio. */
 export async function schedaArticolo(codice: string) {
-  const [articolo] = await db()
-    .select()
-    .from(articoli)
-    .where(and(eq(articoli.codice, codice), ne(articoli.tipo, "Servizio")));
+  const articolo = await db().query.articoli.findFirst({
+    where: and(eq(articoli.codice, codice), ne(articoli.tipo, "Servizio")),
+    with: { archiviatoDa: { columns: { nome: true } } },
+  });
   if (!articolo) return null;
 
   const elenco = await db()
