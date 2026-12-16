@@ -1,5 +1,5 @@
 {
-  "id": "99e0b448-5603-48d9-a170-0b02ba62cc3a",
+  "id": "c57ad603-c8ae-4943-9d35-e746fb60bc03",
   "prevId": "2321f642-dbf0-4996-9273-718dc0d41878",
   "version": "7",
   "dialect": "postgresql",
@@ -2188,6 +2188,25 @@
           "primaryKey": false,
           "notNull": false
         },
+        "codice_pubblico": {
+          "name": "codice_pubblico",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nota_cliente": {
+          "name": "nota_cliente",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "nota_cliente_il": {
+          "name": "nota_cliente_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "creato_il": {
           "name": "creato_il",
           "type": "timestamp with time zone",
@@ -2356,6 +2375,13 @@
           "nullsNotDistinct": false,
           "columns": [
             "preventivo_id"
+          ]
+        },
+        "ordini_codice_pubblico_unique": {
+          "name": "ordini_codice_pubblico_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "codice_pubblico"
           ]
         }
       },
@@ -2614,18 +2640,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
-        },
-        "inviato_il": {
-          "name": "inviato_il",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deciso_il": {
-          "name": "deciso_il",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "creato_il": {
           "name": "creato_il",

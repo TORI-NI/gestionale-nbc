@@ -131,8 +131,15 @@
     {
       "idx": 18,
       "version": "7",
-      "when": 1797429852528,
-      "tag": "0018_tempo_di_decisione",
+      "when": 1797430200860,
+      "tag": "0018_link_cliente_ordini",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797430846244,
+      "tag": "0019_tempo_di_decisione",
       "breakpoints": true
     }
   ]
