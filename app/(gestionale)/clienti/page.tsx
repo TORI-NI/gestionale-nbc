@@ -19,7 +19,6 @@ const SCHEDE: [id: string, testo: string, stato?: Stato][] = [
   ["tutti", "Tutti"],
   ["da-completare", "Da completare", "Da completare"],
   ["attivi", "Attivi", "Attivo"],
-  ["disattivati", "Disattivati", "Disattivato"],
   ["archiviati", "Archiviati"],
 ];
 
@@ -30,7 +29,9 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
   const io = await richiediPersona("/clienti");
   const { tab, pagina, ...p } = await searchParams;
   const q = testoFiltro(p.q);
-  const scheda = SCHEDE.find(([id]) => id === tab) ?? SCHEDE[0];
+  // #95: l'archivio dei clienti lo vede solo il CEO
+  const schede = io.ruolo === "ceo" ? SCHEDE : SCHEDE.filter(([id]) => id !== "archiviati");
+  const scheda = schede.find(([id]) => id === tab) ?? schede[0];
   // i clienti archiviati compaiono solo nella loro scheda
   const inArchivio = scheda[0] === "archiviati";
   const [elenco, conta, eliminazioni] = await Promise.all([elencoClienti({ q, stato: scheda[2], archiviati: inArchivio }, pagina), contaClienti(), eliminazioniAperte("Cliente")]);
@@ -38,13 +39,13 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      <Testata briciole="Clienti" titolo="Anagrafica Clienti" accanto={<Tag>{quanti(conta.tutti, CLIENTI)}</Tag>}>
+      <Testata sezione="/clienti" titolo="Anagrafica Clienti" accanto={<Tag>{quanti(conta.tutti, CLIENTI)}</Tag>}>
         {(io.ruolo === "ceo" || io.ruolo === "comm") && <NuovoCliente />}
       </Testata>
       <Schede
         base="/clienti"
         attiva={scheda[0]}
-        voci={SCHEDE.map(([id, testo, stato]) => [id, stato ? `${testo} (${conta[stato]})` : id === "archiviati" ? `${testo} (${conta.archiviati})` : testo] as [string, string])}
+        voci={schede.map(([id, testo, stato]) => [id, stato ? `${testo} (${conta[stato]})` : id === "archiviati" ? `${testo} (${conta.archiviati})` : testo] as [string, string])}
       />
       {daCompletare && (
         <p className="small mut" style={{ marginTop: 0 }}>

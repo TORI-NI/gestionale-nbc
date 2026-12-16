@@ -23,9 +23,8 @@ describe("chi può archiviare e chiedere di eliminare", () => {
     expect(chi("Evento", ALTRO)).toEqual(["ceo"]);
   });
 
-  it("articoli e log dipendono solo dal ruolo", () => {
+  it("gli articoli dipendono solo dal ruolo", () => {
     expect(chi("Articolo", null)).toEqual(["ceo", "mag"]);
-    expect(chi("Log", null)).toEqual(["ceo", "amm"]);
   });
 
   it("il CEO può sempre, ed è l'unico che decide le eliminazioni", () => {

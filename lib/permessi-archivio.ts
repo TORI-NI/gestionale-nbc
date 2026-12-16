@@ -5,7 +5,7 @@ import { puoModificareTrattativa } from "./permessi-trattative";
 /**
  * Chi può archiviare una scheda, ripristinarla e chiederne l'eliminazione: chi la cura, e il CEO.
  * `responsabileId` è il commerciale di riferimento del cliente, il responsabile di trattativa o
- * preventivo, chi ha creato l'evento; articoli e log non hanno un responsabile, conta solo il ruolo.
+ * preventivo, chi ha creato l'evento; gli articoli non hanno un responsabile, conta solo il ruolo.
  */
 export function puoArchiviare(tipo: TipoScheda, ruolo: Ruolo, utenteId: number, responsabileId: number | null = null): boolean {
   if (ruolo === "ceo") return true;
@@ -19,10 +19,11 @@ export function puoArchiviare(tipo: TipoScheda, ruolo: Ruolo, utenteId: number, 
       return utenteId === responsabileId;
     case "Articolo":
       return ruolo === "mag";
-    case "Log":
-      return ruolo === "amm";
   }
 }
+
+/** #95: un cliente archiviato passa al CEO: solo lui lo vede, lo ripristina e lo elimina. Per le altre schede vale `puoArchiviare`. */
+export const soloCeoInArchivio = (tipo: TipoScheda) => tipo === "Cliente";
 
 /** Chi approva le eliminazioni: se le chiede lui, non serve un altro sì. */
 export const decideEliminazioni = (ruolo: Ruolo) => ruolo === "ceo";

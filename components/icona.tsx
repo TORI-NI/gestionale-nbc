@@ -24,7 +24,6 @@ const TRACCIATI = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   euro: '<path d="M17 6a7 7 0 100 12M4 10h9M4 14h9"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
-  log: '<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/><circle cx="18" cy="18" r="3"/>',
 } as const;
 
 export type NomeIcona = keyof typeof TRACCIATI;

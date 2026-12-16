@@ -5,25 +5,28 @@ import type { Tx } from "@/db";
 import { richiesteEliminazione } from "@/db/schema";
 import { ALTRO_MOTIVO, GIORNI_RIPENSAMENTO, MOTIVI_ARCHIVIO, TIPI_SCHEDA, type TipoScheda } from "@/lib/dominio";
 import { giorno, isoData } from "@/lib/formato";
-import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
+import { decideEliminazioni, puoArchiviare, soloCeoInArchivio } from "@/lib/permessi-archivio";
 import type { Persona } from "@/lib/sessione";
 import { eliminazioneAperta, richiediEliminabile } from "./eliminazioni";
 import { Avviso, TUTTI, annota, avvisa, esegui, facoltativo, idRiga, testo } from "./esegui";
 import { type Scheda, caricaScheda } from "./schede";
 
-const MAX_LOG = 100;
-
-/** `id` è l'id della scheda, il codice dell'articolo o, solo per il log, più id separati da virgola. */
+/** `id` è l'id della scheda o il codice dell'articolo. */
 const quale = { tipo: z.enum(TIPI_SCHEDA, "Scheda non valida"), id: testo("Scheda", 1000) };
 
 /** Legge e blocca la scheda e verifica che questa persona possa gestirla. */
 async function apri(tx: Tx, io: Persona, { tipo, id }: { tipo: TipoScheda; id: string }) {
-  const riferimenti = tipo === "Log" ? id.split(",") : [id];
-  if (riferimenti.length > MAX_LOG) throw new Avviso(`Seleziona al massimo ${MAX_LOG} attività alla volta.`);
-  const scheda = await caricaScheda(tx, io, tipo, riferimenti);
+  const scheda = await caricaScheda(tx, io, tipo, [id]);
   if (!scheda) throw new Avviso("Scheda non trovata: forse è stata eliminata. Ricarica la pagina.");
   if (!puoArchiviare(tipo, io.ruolo, io.id, scheda.responsabileId)) throw new Avviso("Questa scheda non è affidata a te: non puoi archiviarla né eliminarla.");
   return scheda;
+}
+
+/** Ripristinare ed eliminare un cliente spetta solo al CEO, e il cliente deve essere già in archivio (#95). */
+function richiediCeoPerCliente(io: Persona, tipo: TipoScheda, s: Scheda) {
+  if (!soloCeoInArchivio(tipo)) return;
+  if (!decideEliminazioni(io.ruolo)) throw new Avviso("I clienti archiviati li gestisce solo il CEO.");
+  if (!s.archiviata) throw new Avviso(`${s.nome}: un cliente si elimina solo dall'archivio. Prima archivialo.`);
 }
 
 export async function archiviaScheda(dati: FormData) {
@@ -38,6 +41,7 @@ export async function archiviaScheda(dati: FormData) {
     const completo = dettagli ? `${motivo}: ${dettagli}` : motivo;
     await s.segna(completo);
     if (s.storico) await annota(tx, io, s.storico, `Archiviato da ${io.nome}. Motivo: ${completo}`);
+    if (soloCeoInArchivio(dati.tipo) && !decideEliminazioni(io.ruolo)) await avvisa(tx, io, { ruoli: ["ceo"] }, `${io.nome} ha archiviato: ${s.nome}`, s.href);
     return `${s.nome} archiviat${s.desinenza}. Motivo: ${completo}`;
   });
 }
@@ -46,6 +50,7 @@ export async function ripristinaScheda(dati: FormData) {
   return esegui(TUTTI, z.object(quale), dati, async ({ tx, io, dati }) => {
     const s = await apri(tx, io, dati);
     if (!s.archiviata) throw new Avviso(`${s.nome}: non è in archivio.`);
+    richiediCeoPerCliente(io, dati.tipo, s);
     const aperta = await eliminazioneAperta(tx, dati.tipo, s.riferimenti);
     if (aperta?.stato === "Programmata") throw new Avviso(`${s.nome}: eliminazione programmata per il ${quando(aperta.eseguiIl!)}. Per ripristinare, il CEO deve annullarla.`);
     await s.segna(null);
@@ -72,6 +77,7 @@ async function programma(tx: Tx, ceo: Persona, r: typeof richiesteEliminazione.$
 export async function eliminaScheda(dati: FormData) {
   return esegui(TUTTI, z.object({ ...quale, motivo: testo("Motivo", 500) }), dati, async ({ tx, io, dati: { tipo, motivo, ...dati } }) => {
     const s = await apri(tx, io, { tipo, ...dati });
+    richiediCeoPerCliente(io, tipo, s);
     await richiediEliminabile(s);
     const aperta = await eliminazioneAperta(tx, tipo, s.riferimenti);
     if (aperta?.stato === "Programmata") throw new Avviso(`${s.nome}: eliminazione già programmata per il ${quando(aperta.eseguiIl!)}.`);

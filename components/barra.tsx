@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { cambiaTema } from "@/server/accesso";
 import { type Trovato, cerca, segnaNotificheLette } from "@/server/aziendale";
 import { Finestra, useChiudi } from "./azioni";
+import { coloreGruppo } from "@/lib/menu";
 import { Icona, type NomeIcona } from "./icona";
 
 export type VoceMenu = { href: string; nome: string; icona: NomeIcona; sezione: string; conta: number };
@@ -14,7 +15,7 @@ const attiva = (percorso: string, href: string) => (href === "/" ? percorso === 
 const Voce = ({ v, corta, onClick }: { v: VoceMenu; corta?: boolean; onClick?: () => void }) => {
   const on = attiva(usePathname(), v.href);
   return (
-    <Link href={v.href} className={`voce ${on ? "on" : ""}`} aria-current={on ? "page" : undefined} onClick={onClick}>
+    <Link href={v.href} className={`voce ${coloreGruppo(v.sezione)} ${on ? "on" : ""}`} aria-current={on ? "page" : undefined} onClick={onClick}>
       <Icona nome={v.icona} />
       <span>{corta ? v.nome.split(" ")[0] : v.nome}</span>
       {!corta && v.conta > 0 && <span className="cnt">{v.conta}</span>}
@@ -25,7 +26,7 @@ const Voce = ({ v, corta, onClick }: { v: VoceMenu; corta?: boolean; onClick?: (
 export function MenuLaterale({ voci }: { voci: VoceMenu[] }) {
   return voci.map((v, i) => (
     <div key={v.href}>
-      {v.sezione && v.sezione !== voci[i - 1]?.sezione && <div className="sec">{v.sezione}</div>}
+      {v.sezione && v.sezione !== voci[i - 1]?.sezione && <div className={`sec ${coloreGruppo(v.sezione)}`}>{v.sezione}</div>}
       <Voce v={v} />
     </div>
   ));

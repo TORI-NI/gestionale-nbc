@@ -23,7 +23,7 @@ import { IN_CATALOGO, fabbisogno, riepilogoMagazzino } from "@/server/magazzino"
 import { generaDdtTrasferimento } from "@/server/trasferimenti";
 import { NuovoArticolo, Scansiona } from "@/components/articolo";
 
-export const metadata: Metadata = { title: "Inventario & DDT" };
+export const metadata: Metadata = { title: "Magazzino" };
 
 const RichiediAcquisto = ({ codice, nome, suggerita, urgente }: { codice: string; nome: string; suggerita: number; urgente: boolean }) => (
   <FinestraModulo
@@ -397,7 +397,7 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
   const modifica = (RUOLI_ACQUISTO.richiedi as readonly Ruolo[]).includes(io.ruolo);
   return (
     <>
-      <Testata briciole="Inventario & DDT" titolo="Inventario, OCR & DDT">
+      <Testata sezione="/inventario" titolo="Magazzino">
         <Scansiona />
         {modifica && (
           <>

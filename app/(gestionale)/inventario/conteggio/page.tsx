@@ -21,7 +21,7 @@ export default async function InventarioFisico() {
     .orderBy(asc(articoli.tipo), asc(articoli.nome));
   return (
     <>
-      <Testata briciole="Inventario & DDT › Inventario fisico" titolo={`Inventario fisico del ${giorno(oggi())}`} indietro="/inventario" sotto="Conta i pezzi sugli scaffali, controlla il riepilogo e conferma: le giacenze diventano uguali a quelle contate." />
+      <Testata sezione="/inventario" briciole={[["Inventario fisico"]]} titolo={`Inventario fisico del ${giorno(oggi())}`} indietro="/inventario" sotto="Conta i pezzi sugli scaffali, controlla il riepilogo e conferma: le giacenze diventano uguali a quelle contate." />
       <ConteggioInventario articoli={elenco} azione={confermaInventarioFisico} />
     </>
   );

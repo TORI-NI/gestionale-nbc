@@ -5,7 +5,6 @@ import {
   articoli,
   clienti,
   eventi,
-  logAttivita,
   modelloRighe,
   modificheFiscali,
   movimenti,
@@ -28,7 +27,7 @@ import { richiediSenzaPratiche } from "./pratiche";
 
 /** Una scheda letta e bloccata nella transazione, con le sole operazioni che cambiano da un tipo all'altro. */
 export type Scheda = {
-  /** Come compare nei messaggi, nel log e nelle richieste al CEO. */
+  /** Come compare nei messaggi e nelle richieste al CEO. */
   nome: string;
   /** Accordo del participio: archiviato, archiviata, archiviate. */
   desinenza: "o" | "a" | "e";
@@ -172,24 +171,7 @@ const articolo: Carica = async (tx, io, [codice]) => {
   };
 };
 
-/** Il log si archivia e si elimina a gruppi: ogni operazione lascia una sola nuova attività, non una per riga. */
-const log: Carica = async (tx, io, riferimenti) => {
-  const trovate = await tx.select().from(logAttivita).where(inArray(logAttivita.id, riferimenti.map(idNumerico))).orderBy(asc(logAttivita.id)).for("update");
-  if (!trovate.length) return null;
-  const dove = inArray(logAttivita.id, trovate.map((r) => r.id));
-  const una = trovate.length === 1;
-  return {
-    nome: una ? "1 attività del log" : `${trovate.length} attività del log`,
-    desinenza: una ? "a" : "e",
-    href: trovate.every((r) => r.archiviatoIl) ? "/log?tab=archiviate" : "/log",
-    riferimenti: trovate.map((r) => String(r.id)),
-    responsabileId: null,
-    archiviata: trovate.every((r) => r.archiviatoIl),
-    segna: (motivo) => tx.update(logAttivita).set(firma(io, motivo)).where(dove),
-    elimina: () => tx.delete(logAttivita).where(dove),
-  };
-};
+const CARICA: Record<TipoScheda, Carica> = { Cliente: cliente, Trattativa: trattativa, Evento: evento, Preventivo: preventivo, Articolo: articolo };
 
-const CARICA: Record<TipoScheda, Carica> = { Cliente: cliente, Trattativa: trattativa, Evento: evento, Preventivo: preventivo, Articolo: articolo, Log: log };
-
-export const caricaScheda = (tx: Tx, io: Persona, tipo: TipoScheda, riferimenti: string[]) => CARICA[tipo](tx, io, riferimenti);
+/** Le richieste di eliminazione sul vecchio log (#96) non hanno più una scheda: si chiudono senza eliminare nulla. */
+export const caricaScheda = async (tx: Tx, io: Persona, tipo: TipoScheda | "Log", riferimenti: string[]) => (tipo === "Log" ? null : CARICA[tipo](tx, io, riferimenti));

@@ -82,7 +82,7 @@ describe("salvataggi contemporanei sulla scheda cliente (#62)", () => {
     const [avvisoCeo] = await avvisiDi("ceo");
     const [avvisoAmm] = await avvisiDi("amm");
     for (const avviso of [avvisoCeo, avvisoAmm]) {
-      expect(avviso.href).toMatch(/^\/log#salvataggio-\d+$/);
+      expect(avviso.href).toMatch(/^\/hr\?tab=salvataggi#salvataggio-\d+$/);
       expect(avviso.testo).toMatch(
         /^Salvataggio fermato su Cliente CL-00012 Rossi Srl: M\. Bianchi aveva già salvato \(\d\d\/\d\d \d\d:\d\d\), M\. Bianchi ha provato a salvare dopo \(\d\d\/\d\d \d\d:\d\d\) cambiando indirizzo\.$/,
       );

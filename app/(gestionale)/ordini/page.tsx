@@ -35,7 +35,7 @@ export default async function Ordini({ searchParams }: { searchParams: Promise<{
   const valori = { q, stato: stato ?? "" };
   return (
     <>
-      <Testata briciole="Ordini & Assemblaggio" titolo="Ordini di Lavorazione" sotto={tecnico ? "Ordini assegnati a te per assemblaggio e test" : "Il magazziniere prepara i componenti e assegna gli ordini ai tecnici"} />
+      <Testata sezione="/ordini" titolo="Ordini di Lavorazione" sotto={tecnico ? "Ordini assegnati a te per assemblaggio e test" : "Il magazziniere prepara i componenti e assegna gli ordini ai tecnici"} />
       <Filtri base="/ordini" campi={FILTRI} valori={valori} riassunto={quanti(elenco.totale, ORDINI)} />
       <Tabella colonne={["Ordine", "Cliente", "Setup / Configurazione", "Tecnico", "Stato", "DDT / Corriere"]}>
         {elenco.totale === 0 && (

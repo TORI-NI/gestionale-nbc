@@ -1,10 +1,9 @@
 import "server-only";
 import { type AnyColumn, type SQL, and, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, not, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { articoli, clienti, logAttivita, movimenti, staff } from "@/db/schema";
+import { articoli, clienti, movimenti, staff } from "@/db/schema";
 import { OBBLIGATORI } from "@/lib/cliente";
 import type { CATEGORIE_MAGAZZINO, CodiceMagazzino, StatoCliente } from "@/lib/dominio";
-import { ALTRA_ATTIVITA, DA_IGNORARE, TIPI_ATTIVITA } from "@/lib/log";
 import { sfoglia } from "@/lib/pagine";
 import { IN_CATALOGO, fabbisogno, giacenzaIn, giacenzeMagazzini, mancantiIn } from "./magazzino";
 
@@ -112,11 +111,7 @@ export function elencoMovimenti(q: string, pagina?: string) {
 
 // le stesse regole di statoCliente (lib/cliente.ts), scritte per il database
 const incompleto = or(...OBBLIGATORI.map((o) => and(sql`btrim(${clienti[o.campo]}) = ''`, o.per && eq(clienti.tipo, o.per))))!;
-const PER_STATO: Record<StatoCliente, SQL> = {
-  Disattivato: isNotNull(clienti.disattivatoIl),
-  "Da completare": and(isNull(clienti.disattivatoIl), incompleto)!,
-  Attivo: and(isNull(clienti.disattivatoIl), not(incompleto))!,
-};
+const PER_STATO: Record<StatoCliente, SQL> = { "Da completare": incompleto, Attivo: not(incompleto) };
 
 /** Clienti in uso o in archivio, anche di un solo stato. */
 export function elencoClienti(f: { q: string; stato?: StatoCliente; archiviati: boolean }, pagina?: string) {
@@ -140,30 +135,7 @@ export async function contaClienti() {
       archiviati: quanti(not(inUso)),
       Attivo: quanti(and(inUso, PER_STATO.Attivo)!),
       "Da completare": quanti(and(inUso, PER_STATO["Da completare"])!),
-      Disattivato: quanti(and(inUso, PER_STATO.Disattivato)!),
     })
     .from(clienti);
   return r;
-}
-
-/* ---------- Log attività ---------- */
-
-/** Tipo dell'attività calcolato dal database con le regole di lib/log.ts. */
-const tipoNelLog = () => {
-  const frase = DA_IGNORARE.reduce<SQL>((t, e) => sql`regexp_replace(${t}, ${e}, '', 'g')`, sql`${logAttivita.azione}`);
-  return sql`case ${sql.join(TIPI_ATTIVITA.map((t) => sql`when ${frase} ~* ${t.frase} then ${t.tipo}`), sql` `)} else ${ALTRA_ATTIVITA.tipo} end`;
-};
-
-export function elencoLog(f: { archiviate: boolean; q: string; tipo?: string; staffId?: number; dal?: Date; prima?: Date }, pagina?: string) {
-  const dove = and(
-    f.archiviate ? isNotNull(logAttivita.archiviatoIl) : isNull(logAttivita.archiviatoIl),
-    contiene(f.q, logAttivita.azione, logAttivita.nome),
-    f.tipo ? sql`${tipoNelLog()} = ${f.tipo}` : undefined,
-    f.staffId ? eq(logAttivita.staffId, f.staffId) : undefined,
-    f.dal && gte(logAttivita.creatoIl, f.dal),
-    f.prima && lt(logAttivita.creatoIl, f.prima),
-  );
-  return sfoglia(pagina, db().$count(logAttivita, dove), (limite, salta) =>
-    db().select().from(logAttivita).where(dove).orderBy(desc(logAttivita.creatoIl), desc(logAttivita.id)).limit(limite).offset(salta),
-  );
 }

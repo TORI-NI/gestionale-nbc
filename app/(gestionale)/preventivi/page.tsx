@@ -39,8 +39,8 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
       db().query.preventivi.findMany({ where: dove, with: { cliente: true, righe: true, archiviatoDa: { columns: { nome: true } } }, orderBy: desc(preventivi.id), limit, offset }),
     ),
     db().$count(preventivi, isNotNull(preventivi.archiviatoIl)),
-    // #64: i clienti disattivati o archiviati non ricevono nuovi preventivi
-    vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(and(isNull(clienti.disattivatoIl), isNull(clienti.archiviatoIl))).orderBy(asc(clienti.nome)) : [],
+    // i clienti archiviati non ricevono nuovi preventivi
+    vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(isNull(clienti.archiviatoIl)).orderBy(asc(clienti.nome)) : [],
     vende ? db().query.modelliPreventivo.findMany({ with: { righe: true, autore: true }, orderBy: asc(modelliPreventivo.nome) }) : [],
     eliminazioniAperte("Preventivo"),
     vende ? trattativeAperte(io) : [],
@@ -48,7 +48,7 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
   const scheda = inArchivio ? "archiviati" : "elenco";
   return (
     <>
-      <Testata briciole="Preventivi" titolo="Preventivi (Setup & Periferiche)">
+      <Testata sezione="/preventivi" titolo="Preventivi (Setup & Periferiche)">
         {vende && <NuovoPreventivo clienti={anagrafiche} modelli={modelli} trattative={aperte} />}
       </Testata>
       <Schede

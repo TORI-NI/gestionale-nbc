@@ -52,7 +52,7 @@ describe("registrazione veloce del cliente (#39, #64)", () => {
   it("con nome, telefono, email e canale il cliente si salva subito e dice cosa manca", async () => {
     const r = await creaCliente(modulo({ tipo: "Azienda", nome: "Veloce Srl", email: "v@esempio.it", telefono: "055 1", canale: "Telefono" }));
     expect(r).toMatchObject({ ok: true, messaggio: "Cliente aggiunto, da completare: mancano Indirizzo, Partita IVA, Codice SDI o PEC" });
-    expect((await db.select().from(clienti))[0]).toMatchObject({ canale: "Telefono", disattivatoIl: null });
+    expect((await db.select().from(clienti))[0]).toMatchObject({ canale: "Telefono", archiviatoIl: null });
   });
 
   it("crea il cliente completo quando ci sono tutti i dati", async () => {

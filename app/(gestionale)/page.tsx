@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Arte } from "@/components/arte";
 import { Kpi, Tag } from "@/components/ui";
 import { db } from "@/db";
-import { articoli, bustePaga, clienti, eventi, ordini, permessi, preventivi, richiesteCliente, richiesteEliminazione, richiesteModifica, trattative } from "@/db/schema";
+import { articoli, bustePaga, clienti, eventi, ordini, permessi, preventivi, richiesteEliminazione, richiesteModifica, trattative } from "@/db/schema";
 import { statoCliente } from "@/lib/cliente";
 import { type Colore, NOME_RUOLO, type Ruolo } from "@/lib/dominio";
 import { giorno, oggi, periodo } from "@/lib/formato";
@@ -16,7 +16,7 @@ export default async function Panoramica() {
   const conn = db();
   const ha = (...ruoli: Ruolo[]) => ruoli.includes(io.ruolo);
 
-  const [[{ tutti }], daApprovare, modifiche, aperti, sottoScorta, inAttesa, buste, proposte, diOggi, anagrafiche, disattivazioni, eliminazioni] = await Promise.all([
+  const [[{ tutti }], daApprovare, modifiche, aperti, sottoScorta, inAttesa, buste, proposte, diOggi, anagrafiche, eliminazioni] = await Promise.all([
     conn.select({ tutti: count() }).from(preventivi).where(isNull(preventivi.archiviatoIl)),
     conn.query.preventivi.findMany({ where: and(eq(preventivi.stato, "In approvazione CEO"), isNull(preventivi.archiviatoIl)), with: { cliente: true } }),
     conn.query.richiesteModifica.findMany({ where: eq(richiesteModifica.stato, "In attesa CEO"), with: { ordine: true, richiedente: true } }),
@@ -28,7 +28,6 @@ export default async function Panoramica() {
     conn.select().from(eventi).where(and(eq(eventi.data, oggi()), isNull(eventi.archiviatoIl))).orderBy(eventi.ora),
     // #64: clienti da completare, per Amministrazione e CEO
     ha("ceo", "amm") ? conn.select().from(clienti).where(isNull(clienti.archiviatoIl)) : [],
-    ha("ceo") ? conn.query.richiesteCliente.findMany({ where: eq(richiesteCliente.stato, "In attesa CEO"), with: { cliente: true, richiedente: true } }) : [],
     ha("ceo") ? conn.query.richiesteEliminazione.findMany({ where: eq(richiesteEliminazione.stato, "In attesa CEO"), with: { richiedente: true } }) : [],
   ]);
   const daCompletare = anagrafiche.filter((c) => statoCliente(c) === "Da completare").length;
@@ -38,7 +37,6 @@ export default async function Panoramica() {
   if (ha("ceo")) {
     for (const p of daApprovare) attivita.push({ colore: "amb", testo: `Preventivo ${p.codice} (${p.cliente.nome}) in attesa di autorizzazione sconto`, href: "/approvazioni" });
     for (const m of modifiche) attivita.push({ colore: "vio", testo: `Richiesta modifica preventivo da ${m.richiedente.nome} su ${m.ordine.codice}`, href: "/approvazioni" });
-    for (const r of disattivazioni) attivita.push({ colore: r.tipo === "Disattivazione" ? "red" : "grn", testo: `Richiesta di ${r.tipo.toLowerCase()} del cliente ${r.cliente.nome} da ${r.richiedente.nome}`, href: "/approvazioni" });
     for (const r of eliminazioni) attivita.push({ colore: "red", testo: `${r.richiedente.nome} chiede di eliminare: ${r.nome}`, href: "/approvazioni" });
   }
   if (ha("ceo", "amm") && daCompletare) {

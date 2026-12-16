@@ -28,7 +28,7 @@ export default async function Spazio({ searchParams }: { searchParams: Promise<{
 
   return (
     <>
-      <Testata briciole="Area Personale" titolo={`Il mio spazio · ${io.nome}`} accanto={<Tag colore="blu">{NOME_RUOLO[io.ruolo]}</Tag>}>
+      <Testata sezione="/spazio" titolo={`Il mio spazio · ${io.nome}`} accanto={<Tag colore="blu">{NOME_RUOLO[io.ruolo]}</Tag>}>
         <FinestraModulo titolo="Richiedi permesso o ferie" bottone="+ Richiedi permesso / ferie" classe="btn pri" azione={richiediPermesso} invia="Invia ad Amministrazione">
           <div className="grid g2">
             <Campo etichetta="Tipo richiesta">

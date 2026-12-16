@@ -1,7 +1,7 @@
 import "server-only";
 import { and, arrayOverlaps, asc, eq, inArray, lte } from "drizzle-orm";
 import { type Tx, db } from "@/db";
-import { logAttivita, notifiche, richiesteEliminazione, staff } from "@/db/schema";
+import { notifiche, richiesteEliminazione, staff } from "@/db/schema";
 import type { StatoEliminazione, TipoScheda } from "@/lib/dominio";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, annota } from "./esegui";
@@ -73,5 +73,4 @@ async function concludi(tx: Tx, id: number) {
   }
   if (s) await eliminaDavvero(tx, ceo, s, r.motivo);
   await chiudi("Approvata", "Eliminazione approvata dal CEO e non annullata");
-  await tx.insert(logAttivita).values({ staffId: ceo.id, nome: ceo.nome, ruolo: ceo.ruolo, azione: `Eliminazione programmata conclusa: ${r.nome}` });
 }

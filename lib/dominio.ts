@@ -19,7 +19,7 @@ export const CANALE_NON_INDICATO = "Non indicato";
 export const TUTTI_CANALI_CLIENTE = [...CANALI_CLIENTE, CANALE_NON_INDICATO] as const;
 
 /** Stato del cliente (#64): si calcola dai dati, non si salva. */
-export const STATI_CLIENTE = ["Da completare", "Attivo", "Disattivato"] as const;
+export const STATI_CLIENTE = ["Da completare", "Attivo"] as const;
 export type StatoCliente = (typeof STATI_CLIENTE)[number];
 
 /** Richieste al CEO sullo stato del cliente (#64): l'Amministrazione chiede di disattivare, un commerciale di riattivare. */
@@ -104,7 +104,7 @@ export const DECISIONI_MODIFICA = ["In attesa CEO", "Approvata", "Rifiutata"] as
 /* ---------- Archivio ed eliminazioni ---------- */
 
 /** Schede che si possono archiviare ed eliminare; l'eliminazione passa sempre dal CEO (server/archivio.ts). */
-export const TIPI_SCHEDA = ["Cliente", "Trattativa", "Evento", "Preventivo", "Log", "Articolo"] as const;
+export const TIPI_SCHEDA = ["Cliente", "Trattativa", "Evento", "Preventivo", "Articolo"] as const;
 export type TipoScheda = (typeof TIPI_SCHEDA)[number];
 
 /** «Programmata» = approvata dal CEO, che fino alla data prevista può ancora annullarla. */
@@ -121,7 +121,6 @@ export const MOTIVI_ARCHIVIO: Record<TipoScheda, readonly string[]> = {
   Trattativa: ["Il cliente non risponde", "Progetto rimandato", "Conclusa, non serve più in elenco", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
   Evento: ["Già svolto", "Annullato", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
   Preventivo: ["Sostituito da un nuovo preventivo", "Il cliente ha rinunciato", "Scaduto", "Concluso, non serve più in elenco", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
-  Log: ["Periodo già controllato", "Attività non rilevanti", "Operazioni di prova", ALTRO_MOTIVO],
   Articolo: ["Fuori produzione", "Non lo vendiamo più", "Sostituito da un altro articolo", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
 };
 
@@ -203,7 +202,6 @@ export const SEZIONI = {
   "/hr": ["ceo", "amm"],
   "/commercialista": ["ceo", "amm"],
   "/spazio": RUOLI,
-  "/log": ["ceo", "amm"],
 } as const satisfies Record<string, readonly Ruolo[]>;
 export type Sezione = keyof typeof SEZIONI;
 
@@ -259,6 +257,5 @@ const COLORE_STATO: Record<string, Colore> = {
   "In attesa pezzo": "amb",
   "Da completare": "amb",
   Attivo: "grn",
-  Disattivato: "red",
 };
 export const coloreStato = (stato: string): Colore => COLORE_STATO[stato] ?? "gry";

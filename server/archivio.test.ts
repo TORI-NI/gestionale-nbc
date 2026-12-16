@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { articoli, clienti, eventi, logAttivita, movimenti, notifiche, ordini, preventivi, preventivoRighe, richiesteEliminazione, storico, trattative } from "@/db/schema";
+import { articoli, clienti, eventi, movimenti, notifiche, ordini, preventivi, preventivoRighe, richiesteEliminazione, storico, trattative } from "@/db/schema";
 import { MOTIVI_ARCHIVIO, type TipoScheda } from "@/lib/dominio";
 import { oggi } from "@/lib/formato";
 import type { Persona } from "@/lib/sessione";
@@ -45,7 +45,6 @@ const passaUnMese = async () => {
 const annulla = async () => annullaEliminazione(modulo({ id: (await richieste()).at(-1)!.id }));
 const richieste = () => db.select().from(richiesteEliminazione).orderBy(richiesteEliminazione.id);
 const avvisiDi = async (chi: keyof typeof persone) => (await db.select().from(notifiche).where(eq(notifiche.staffId, persone[chi].id))).map((n) => n.testo);
-const ultimoLog = async () => (await db.select().from(logAttivita).orderBy(logAttivita.id)).at(-1)!.azione;
 const NON_TUA = { ok: false, messaggio: "Questa scheda non è affidata a te: non puoi archiviarla né eliminarla." };
 
 beforeEach(async () => {
@@ -76,7 +75,6 @@ describe("archiviare e ripristinare", () => {
   it("chi segue la trattativa la archivia e la ripristina; resta scritto chi e quando", async () => {
     expect(await archivia("Trattativa", trattativa.id)).toMatchObject({ ok: true, messaggio: "Trattativa «Workstation» archiviata. Motivo: Il cliente non risponde" });
     expect(await laTrattativa()).toMatchObject({ archiviatoDaId: persone.comm.id, archiviatoIl: expect.any(Date), motivoArchivio: "Il cliente non risponde" });
-    expect(await ultimoLog()).toBe("Trattativa «Workstation» archiviata. Motivo: Il cliente non risponde");
     expect(await archivia("Trattativa", trattativa.id)).toMatchObject({ ok: false });
     expect(await ripristina("Trattativa", trattativa.id)).toMatchObject({ ok: true });
     expect(await laTrattativa()).toMatchObject({ archiviatoDaId: null, archiviatoIl: null, motivoArchivio: "" });
@@ -187,7 +185,6 @@ describe("eliminare passa dal CEO", () => {
     await passaUnMese();
     expect(await laTrattativa()).toBeUndefined();
     expect((await db.select().from(storico)).map((s) => s.testo)).toEqual(["Trattativa «Workstation» eliminata dal CEO A. Neri. Motivo: Doppione"]);
-    expect((await db.select().from(logAttivita)).at(-1)).toMatchObject({ nome: "A. Neri", azione: "Eliminazione programmata conclusa: Trattativa «Workstation»" });
   });
 
   it("il CEO annulla un'eliminazione già approvata: la scheda torna e chi l'aveva chiesta lo sa", async () => {
@@ -242,12 +239,14 @@ describe("eliminare passa dal CEO", () => {
     expect(await richieste()).toHaveLength(1);
   });
 
-  it("un cliente si elimina solo se non ha niente di collegato; gli appuntamenti restano", async () => {
+  it("un cliente si elimina solo dall'archivio e se non ha niente di collegato; gli appuntamenti restano", async () => {
     come("ceo");
-    expect((await elimina("Cliente", cliente.id)).messaggio).toBe("Cliente CL-1 Rossi Srl non si può eliminare: ha ancora 1 trattativa, 1 preventivo. Puoi archiviarlo.");
+    expect((await elimina("Cliente", cliente.id)).messaggio).toBe("Cliente CL-1 Rossi Srl: un cliente si elimina solo dall'archivio. Prima archivialo.");
+    await db.update(trattative).set({ fase: "persa" });
+    expect(await archivia("Cliente", cliente.id)).toMatchObject({ ok: true });
+    expect((await elimina("Cliente", cliente.id)).messaggio).toBe("Cliente CL-1 Rossi Srl non si può eliminare: ha ancora 1 trattativa, 1 preventivo. Può restare in archivio.");
     await elimina("Trattativa", trattativa.id);
     await elimina("Preventivo", preventivo.id);
-    expect(await elimina("Cliente", cliente.id)).toMatchObject({ ok: false }); // ci sono ancora: si possono ripristinare
     await passaUnMese();
     expect(await elimina("Cliente", cliente.id)).toMatchObject({ ok: true });
     await passaUnMese();
@@ -300,7 +299,6 @@ describe("le eliminazioni del CEO aspettano un mese", () => {
     await passaUnMese();
     expect(await laTrattativa()).toBeUndefined();
     expect((await richieste())[0].stato).toBe("Approvata");
-    expect(await ultimoLog()).toBe("Eliminazione programmata conclusa: Trattativa «Workstation»");
     expect((await db.select().from(storico)).map((s) => s.testo)).toEqual(["Trattativa «Workstation» eliminata dal CEO A. Neri. Motivo: Errore"]);
   });
 
@@ -345,44 +343,6 @@ describe("le eliminazioni del CEO aspettano un mese", () => {
   });
 });
 
-describe("log attività", () => {
-  let ids: string;
-  beforeEach(async () => {
-    const righe = await db
-      .insert(logAttivita)
-      .values([1, 2, 3].map((n) => ({ staffId: persone.comm.id, nome: "M. Bianchi", ruolo: "comm" as const, azione: `Attività ${n}` })))
-      .returning();
-    ids = righe.slice(0, 2).map((r) => r.id).join(",");
-  });
-
-  it("l'Amministrazione archivia più attività insieme con una sola nuova riga nel log", async () => {
-    come("amm");
-    expect(await archivia("Log", ids)).toMatchObject({ ok: true, messaggio: "2 attività del log archiviate. Motivo: Periodo già controllato" });
-    const righe = await db.select().from(logAttivita).orderBy(logAttivita.id);
-    expect(righe.filter((r) => r.archiviatoIl).map((r) => r.azione)).toEqual(["Attività 1", "Attività 2"]);
-    expect(righe.at(-1)!.azione).toBe("2 attività del log archiviate. Motivo: Periodo già controllato");
-    expect(righe).toHaveLength(4);
-  });
-
-  it("un commerciale non tocca il log; l'eliminazione chiesta dall'Amministrazione aspetta il CEO", async () => {
-    expect(await elimina("Log", ids)).toMatchObject(NON_TUA);
-    come("amm");
-    expect(await elimina("Log", ids)).toMatchObject({ ok: true });
-    expect((await elimina("Log", ids.split(",")[0])).messaggio).toContain("c'è già una richiesta di eliminazione");
-    expect((await db.select().from(logAttivita)).map((r) => r.azione)).toContain("Attività 1");
-    come("ceo");
-    expect(await decidi("Approvata")).toMatchObject({ ok: true });
-    await passaUnMese();
-    const rimaste = (await db.select().from(logAttivita).orderBy(logAttivita.id)).map((r) => r.azione);
-    expect(rimaste).toEqual(["Attività 3", "Richiesta di eliminazione inviata al CEO: 2 attività del log", expect.stringMatching(/^Eliminazione approvata: 2 attività del log\. Si elimina il/), "Eliminazione programmata conclusa: 2 attività del log"]);
-  });
-
-  it("al massimo 100 attività alla volta", async () => {
-    come("amm");
-    expect(await archivia("Log", Array.from({ length: 101 }, (_, i) => i + 1).join(","))).toMatchObject({ ok: false });
-  });
-});
-
 describe("modificare una trattativa", () => {
   const modifica = async (campi: Record<string, string | number> = {}) =>
     modificaTrattativa(
@@ -422,10 +382,10 @@ describe("modificare una trattativa", () => {
     expect((await laTrattativa()).titolo).toBe("Due workstation");
   });
 
-  it("il cliente disattivato resta se c'era già, ma non si può scegliere", async () => {
-    const [spento] = await db.insert(clienti).values({ codice: "CL-2", tipo: "Azienda", nome: "Spento Srl", email: "s@prova.example", responsabileId: persone.comm.id, disattivatoIl: new Date() }).returning();
+  it("il cliente archiviato resta se c'era già, ma non si può scegliere", async () => {
+    const [spento] = await db.insert(clienti).values({ codice: "CL-2", tipo: "Azienda", nome: "Spento Srl", email: "s@prova.example", responsabileId: persone.comm.id, archiviatoIl: new Date() }).returning();
     expect(await modifica({ clienteId: spento.id })).toMatchObject({ ok: false });
-    await db.update(clienti).set({ disattivatoIl: new Date() }).where(eq(clienti.id, cliente.id));
+    await db.update(clienti).set({ archiviatoIl: new Date() }).where(eq(clienti.id, cliente.id));
     expect(await modifica()).toMatchObject({ ok: true });
   });
 });

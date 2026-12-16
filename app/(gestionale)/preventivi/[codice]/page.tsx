@@ -16,7 +16,7 @@ import { euro, giorno, oggi } from "@/lib/formato";
 import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
 import { SOLO_CONSULTAZIONE, puoModificarePreventivo, scaduto } from "@/lib/permessi-commerciali";
 import { richiediPersona } from "@/lib/sessione";
-import { accettaPreventivo, aggiungiVoce, assegnaResponsabilePreventivo, confermaPreventivo, decidiPreventivo, duplicaPreventivo, rimuoviVoce, salvaModello, salvaVoce, segnaInviato } from "@/server/commerciale";
+import { accettaPreventivo, aggiungiNotaPreventivo, aggiungiVoce, assegnaResponsabilePreventivo, confermaPreventivo, decidiPreventivo, duplicaPreventivo, rimuoviVoce, salvaModello, salvaVoce, segnaInviato } from "@/server/commerciale";
 import { eliminazioniAperte } from "@/server/eliminazioni";
 
 export const metadata: Metadata = { title: "Preventivo" };
@@ -45,7 +45,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
   ]);
   const daEliminare = eliminazioni.get(String(p.id));
   const decide = decideEliminazioni(io.ruolo);
-  const elencoClienti = vende ? await db().select({ id: clienti.id, nome: clienti.nome, chiuso: sql<boolean>`${clienti.disattivatoIl} is not null or ${clienti.archiviatoIl} is not null` }).from(clienti).orderBy(asc(clienti.nome)) : [];
+  const elencoClienti = vende ? await db().select({ id: clienti.id, nome: clienti.nome, chiuso: sql<boolean>`${clienti.archiviatoIl} is not null` }).from(clienti).orderBy(asc(clienti.nome)) : [];
   const catalogo = modificabile ? await db().select().from(articoli).where(eq(articoli.attivo, true)).orderBy(asc(articoli.tipo), asc(articoli.nome)) : [];
   const t = totali(p.righe);
   const oltre = t.scontoMassimo > SOGLIA_SCONTO;
@@ -53,7 +53,8 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
   return (
     <>
       <Testata
-        briciole={`Preventivi › ${p.codice}`}
+        sezione="/preventivi"
+        briciole={[[p.codice]]}
         titolo={`${p.codice} · ${p.cliente.nome}`}
         indietro="/preventivi"
         accanto={
@@ -327,6 +328,14 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
 
         <section className="card storico">
           <h2>Storico &amp; richieste modifica</h2>
+          {vende && (
+            <Modulo azione={aggiungiNotaPreventivo} dati={{ id: p.id }} svuota className="row nota">
+              <input className="in" name="nota" aria-label="Nuova nota" required maxLength={1000} placeholder="Es. Il cliente chiede di aspettare fine mese..." style={{ flex: 1 }} />
+              <button type="submit" className="btn pri">
+                Salva nota
+              </button>
+            </Modulo>
+          )}
           <Cronologia voci={p.storico} />
         </section>
       </div>

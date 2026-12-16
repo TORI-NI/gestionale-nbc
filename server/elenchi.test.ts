@@ -1,19 +1,17 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { articoli, clienti, logAttivita, movimenti, ordineRighe, ordini } from "@/db/schema";
+import { articoli, clienti, movimenti, ordineRighe, ordini } from "@/db/schema";
 import { statoCliente } from "@/lib/cliente";
 import { CODICI_MAGAZZINO, type CodiceMagazzino } from "@/lib/dominio";
-import { tipoAttivita } from "@/lib/log";
 import type { Persona } from "@/lib/sessione";
 import { type DbProva, aggiungiPersona, creaDbProva } from "@/test/db-prova";
-import { FRASI_LOG } from "@/test/frasi-log";
 
 const ambiente = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/db", () => ({ apriDb: () => ambiente.db, db: () => ambiente.db }));
 vi.mock("@/lib/sessione", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const { contaClienti, elencoClienti, elencoGiacenze, elencoLog, elencoMovimenti, inventarioMagazzino } = await import("./elenchi");
+const { contaClienti, elencoClienti, elencoGiacenze, elencoMovimenti, inventarioMagazzino } = await import("./elenchi");
 const { fabbisogno, giacenzeMagazzini, riepilogoMagazzino } = await import("./magazzino");
 
 let db: DbProva;
@@ -150,43 +148,16 @@ describe("clienti: lo stato calcolato dal database", () => {
       { ...base, codice: "P1", tipo: "Privato", nome: "Completo", codiceFiscale: "RSSMRA80A01H501U" },
       { ...base, codice: "P2", tipo: "Privato", nome: "Solo partita IVA", piva: "01234567892", sdi: "ABCDEFG" },
       { ...base, codice: "P3", tipo: "Privato", nome: "Senza telefono", telefono: " ", codiceFiscale: "RSSMRA80A01H501V" },
-      { ...base, codice: "D1", tipo: "Azienda", nome: "Fermo Srl", disattivatoIl: new Date() },
       { ...base, codice: "X1", tipo: "Azienda", nome: "In archivio Srl", archiviatoIl: new Date() },
     ]);
     const tutti = await db.select().from(clienti);
-    for (const stato of ["Attivo", "Da completare", "Disattivato"] as const) {
+    for (const stato of ["Attivo", "Da completare"] as const) {
       const attesi = tutti.filter((c) => !c.archiviatoIl && statoCliente(c) === stato).map((c) => c.codice).sort();
       expect(codici(await elencoClienti({ q: "", stato, archiviati: false })).sort()).toEqual(attesi);
       expect((await contaClienti())[stato]).toBe(attesi.length);
     }
-    expect(await contaClienti()).toMatchObject({ tutti: 6, archiviati: 1 });
+    expect(await contaClienti()).toMatchObject({ tutti: 5, archiviati: 1 });
     expect(codici(await elencoClienti({ q: "", archiviati: true }))).toEqual(["X1"]);
     expect(codici(await elencoClienti({ q: "srl senza", archiviati: false }))).toEqual(["A2"]);
-  });
-});
-
-describe("log: il filtro per tipo", () => {
-  it("nel database dà gli stessi tipi che si vedono nelle righe", async () => {
-    await db.insert(logAttivita).values(FRASI_LOG.map(([azione]) => ({ staffId: mag.id, nome: mag.nome, ruolo: mag.ruolo, azione })));
-    for (const tipo of new Set(FRASI_LOG.map(([, t]) => t))) {
-      const attese = FRASI_LOG.filter(([, t]) => t === tipo).map(([a]) => a);
-      const trovate = (await elencoLog({ archiviate: false, q: "", tipo })).righe.map((r) => r.azione);
-      expect([...trovate].sort()).toEqual([...attese].sort());
-      expect(trovate.every((a) => tipoAttivita(a).tipo === tipo)).toBe(true);
-    }
-  });
-
-  it("persona, giorni e testo si sommano; l'archivio è a parte", async () => {
-    const ceo = await aggiungiPersona(db, "N. Bartoli", "ceo");
-    const riga = (p: Persona, azione: string, giorno: string) => ({ staffId: p.id, nome: p.nome, ruolo: p.ruolo, azione, creatoIl: new Date(`${giorno}T10:00:00Z`) });
-    await db.insert(logAttivita).values([riga(mag, "Articolo aggiunto", "2026-12-01"), riga(ceo, "Articolo aggiunto", "2026-12-02"), riga(ceo, "Trattativa creata", "2026-12-03")]);
-    const conta = async (f: Partial<Parameters<typeof elencoLog>[0]>) => (await elencoLog({ archiviate: false, q: "", ...f })).totale;
-    expect(await conta({})).toBe(3);
-    expect(await conta({ staffId: ceo.id })).toBe(2);
-    expect(await conta({ q: "bartoli articolo" })).toBe(1);
-    expect(await conta({ dal: new Date("2026-12-02T00:00:00Z"), prima: new Date("2026-12-03T00:00:00Z") })).toBe(1);
-    await db.update(logAttivita).set({ archiviatoIl: new Date() }).where(eq(logAttivita.azione, "Trattativa creata"));
-    expect(await conta({})).toBe(2);
-    expect(await conta({ archiviate: true })).toBe(1);
   });
 });

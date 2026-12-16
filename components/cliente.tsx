@@ -25,7 +25,7 @@ export const StatoCliente = ({ cliente }: { cliente: Cliente }) => <Stato valore
 /** #64: barra con i soli dati obbligatori che mancano; sparisce quando il cliente è completo. */
 export function BarraCompletezza({ cliente }: { cliente: Cliente }) {
   const mancanti = datiMancanti(cliente);
-  if (!mancanti.length || cliente.disattivatoIl) return null;
+  if (!mancanti.length || cliente.archiviatoIl) return null;
   const percentuale = completezza(cliente);
   return (
     <div className="alert a-amb" role="status" style={{ display: "block" }}>

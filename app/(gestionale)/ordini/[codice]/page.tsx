@@ -61,12 +61,116 @@ async function impegni(o: { id: number; creatoIl: Date }, codici: string[]) {
   return { dove, giacenze, prelievi, altri };
 }
 
-export default async function Ordine({ params }: { params: Promise<{ codice: string }> }) {
-  const io = await richiediPersona("/ordini");
-  const o = await db().query.ordini.findFirst({
-    where: eq(ordini.codice, (await params).codice),
+type Dettaglio = NonNullable<Awaited<ReturnType<typeof leggiOrdine>>>;
+
+const leggiOrdine = async (codice: string) =>
+  db().query.ordini.findFirst({
+    where: eq(ordini.codice, codice),
     with: { cliente: true, tecnico: true, preventivo: true, ddt: true, righe: { orderBy: asc(ordineRighe.id), with: { segnalatoDa: true } }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
   });
+
+/** DDT e spedizione: restano anche quando l'ordine è pronto, finché il magazzino non lo affida al corriere. */
+function Spedizione({ o, magazzino }: { o: Dettaglio; magazzino: boolean }) {
+  const spedito = o.stato === "Pronto / Spedito";
+  return (
+    <>
+      {magazzino && !o.ddt && o.prelevatoIl && (
+        <FinestraModulo titolo={`Genera DDT · ${o.codice}`} bottone="Genera DDT" icona="print" azione={generaDdt} dati={{ id: o.id }} invia="Genera DDT">
+          <div className="grid g2">
+            <Campo etichetta="Colli">
+              <input className="in" type="number" name="colli" min="1" defaultValue="1" required />
+            </Campo>
+            <Campo etichetta="Peso totale (kg)">
+              <input className="in" type="number" name="peso" min="0" step="0.1" defaultValue="12" required />
+            </Campo>
+          </div>
+        </FinestraModulo>
+      )}
+      {o.ddt && (
+        <a className="btn" href={`/stampa/ddt/${o.ddt.numero}`} target="_blank">
+          <Icona nome="dl" /> Apri {o.ddt.numero}
+        </a>
+      )}
+      {magazzino && !(spedito && o.corriere) && (
+        <FinestraModulo titolo={`Corriere & Tracking · ${o.codice}`} bottone="Corriere / Tracking" icona="truck" azione={registraSpedizione} dati={{ id: o.id }} invia="Conferma spedizione">
+          {!spedito && <p className="small mut nota">La conferma porta l&apos;ordine in «Pronto / Spedito».</p>}
+          <div className="grid g2">
+            <Campo etichetta="Corriere esterno">
+              <Scelta name="corriere" voci={CORRIERI} defaultValue={o.corriere ?? "BRT"} />
+            </Campo>
+            <Campo etichetta="Codice tracking" aiuto="Non serve per il ritiro in sede">
+              <input className="in" name="tracking" defaultValue={o.tracking} />
+            </Campo>
+          </div>
+        </FinestraModulo>
+      )}
+    </>
+  );
+}
+
+/** #98: un ordine «Pronto / Spedito» è un riepilogo in sola lettura, senza comandi di lavorazione. */
+function Riepilogo({ o, magazzino }: { o: Dettaglio; magazzino: boolean }) {
+  return (
+    <>
+      <Testata sezione="/ordini" briciole={[[o.codice]]} titolo={`${o.codice} · ${o.cliente.nome}`} indietro="/ordini" accanto={<Stato valore={o.stato} />}>
+        <Spedizione o={o} magazzino={magazzino} />
+      </Testata>
+      <div className="grid side2">
+        <div className="card p0 scorri" style={{ alignSelf: "start" }}>
+          <div style={{ padding: "14px 14px 6px" }}>
+            <h2 style={{ margin: 0 }}>{o.titolo}</h2>
+            <div className="small mut">{o.cliente.nome}</div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Componente</th>
+                <th className="n">Q.tà</th>
+                <th>Seriali / Lotto</th>
+              </tr>
+            </thead>
+            <tbody>
+              {o.righe.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <b>{r.descrizione}</b>
+                    <div className="small mut">{r.articoloCodice ?? "Voce personalizzata"}</div>
+                  </td>
+                  <td className="n">{r.qty}</td>
+                  <td>{r.seriali || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="grid" style={{ alignContent: "start" }}>
+          <div className="card">
+            <h2>Spedizione</h2>
+            <p className="small" style={{ margin: 0 }}>
+              {o.ddt ? <>DDT <b>{o.ddt.numero}</b></> : "DDT non ancora generato"}
+              <br />
+              {o.corriere ? <>Corriere <b>{o.corriere}</b>{o.tracking && <> · Tracking <b>{o.tracking}</b></>}</> : "Non ancora affidato al corriere"}
+            </p>
+          </div>
+          {o.noteTecniche && (
+            <div className="card">
+              <h2>Note di lavorazione</h2>
+              <p className="small" style={{ margin: 0, whiteSpace: "pre-line" }}>{o.noteTecniche}</p>
+            </div>
+          )}
+          <div className="card">
+            <h2>Cronologia ordine</h2>
+            <Cronologia voci={o.storico} />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default async function Ordine({ params }: { params: Promise<{ codice: string }> }) {
+  const io = await richiediPersona("/ordini");
+  const o = await leggiOrdine((await params).codice);
   // un tecnico vede i propri ordini e quelli ancora da assegnare, come nell'elenco
   if (!o || (io.ruolo === "tec" && o.tecnicoId !== null && o.tecnicoId !== io.id)) notFound();
 
@@ -75,44 +179,15 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
   const lavora = magazzino || officina;
   const tecnici = magazzino ? await db().select().from(staff).where(and(eq(staff.ruolo, "tec"), eq(staff.attivo, true))).orderBy(asc(staff.nome)) : [];
   const attuale = STATI_ORDINE.indexOf(o.stato);
-  const concluso = o.stato === "Pronto / Spedito";
+  if (o.stato === "Pronto / Spedito") return <Riepilogo o={o} magazzino={magazzino} />;
   const { dove, giacenze, prelievi, altri } = await impegni(o, [...new Set(o.righe.flatMap((r) => r.articoloCodice ?? []))]);
   const inAttesa = o.righe.filter((r) => r.mancanteIl);
   const prima = (i: Impegno) => !i.prelevato && i.quando.getTime() <= o.creatoIl.getTime();
 
   return (
     <>
-      <Testata briciole={`Ordini & Assemblaggio › ${o.codice}`} titolo={`${o.codice} · ${o.cliente.nome}`} indietro="/ordini" accanto={<Stato valore={o.stato} />}>
-        {magazzino && !o.ddt && o.prelevatoIl && (
-          <FinestraModulo titolo={`Genera DDT · ${o.codice}`} bottone="Genera DDT" icona="print" azione={generaDdt} dati={{ id: o.id }} invia="Genera DDT">
-            <div className="grid g2">
-              <Campo etichetta="Colli">
-                <input className="in" type="number" name="colli" min="1" defaultValue="1" required />
-              </Campo>
-              <Campo etichetta="Peso totale (kg)">
-                <input className="in" type="number" name="peso" min="0" step="0.1" defaultValue="12" required />
-              </Campo>
-            </div>
-          </FinestraModulo>
-        )}
-        {o.ddt && (
-          <a className="btn" href={`/stampa/ddt/${o.ddt.numero}`} target="_blank">
-            <Icona nome="dl" /> Apri {o.ddt.numero}
-          </a>
-        )}
-        {magazzino && (
-          <FinestraModulo titolo={`Corriere & Tracking · ${o.codice}`} bottone="Corriere / Tracking" icona="truck" azione={registraSpedizione} dati={{ id: o.id }} invia="Conferma spedizione">
-            <p className="small mut nota">La conferma porta l&apos;ordine in «Pronto / Spedito».</p>
-            <div className="grid g2">
-              <Campo etichetta="Corriere esterno">
-                <Scelta name="corriere" voci={CORRIERI} defaultValue={o.corriere ?? "BRT"} />
-              </Campo>
-              <Campo etichetta="Codice tracking" aiuto="Non serve per il ritiro in sede">
-                <input className="in" name="tracking" defaultValue={o.tracking} />
-              </Campo>
-            </div>
-          </FinestraModulo>
-        )}
+      <Testata sezione="/ordini" briciole={[[o.codice]]} titolo={`${o.codice} · ${o.cliente.nome}`} indietro="/ordini" accanto={<Stato valore={o.stato} />}>
+        <Spedizione o={o} magazzino={magazzino} />
         {officina && (
           <FinestraModulo titolo={`Richiedi modifica preventivo · ${o.codice}`} bottone="Richiedi modifica preventivo" icona="wrench" classe="btn warn" azione={richiediModifica} dati={{ id: o.id }} invia="Invia a CEO e Commerciale">
             <p className="small mut nota">Da usare se in assemblaggio serve cambiare un componente, aggiornare un prezzo o segnalare una variante tecnica.</p>
@@ -128,7 +203,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
         )}
       </Testata>
 
-      {inAttesa.length > 0 && !concluso && (
+      {inAttesa.length > 0 && (
         <div className="alert a-amb">
           <span>
             <b>{inAttesa.length === 1 ? "1 componente in attesa:" : `${inAttesa.length} componenti in attesa:`}</b>{" "}
@@ -148,7 +223,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
             </div>
           </div>
           <span className="sp" />
-          {magazzino && !concluso && (
+          {magazzino && (
             <Modulo azione={assegnaOrdine} dati={{ id: o.id }} className="row">
               <Scelta name="tecnicoId" aria-label="Tecnico" style={{ width: 200 }} defaultValue={o.tecnicoId ?? ""} voci={[{ valore: "", testo: "-- Assegna a Tecnico --" }, ...tecnici.map((t) => ({ valore: t.id, testo: t.nome }))]} />
               <button type="submit" className="btn pri">
@@ -167,7 +242,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
         </div>
         <div className="stp">
           {STATI_ORDINE.map((s, i) => (
-            <div key={s} data-n={i + 1} className={concluso || i < attuale ? "done" : i === attuale ? "cur" : ""} aria-current={i === attuale ? "step" : undefined}>
+            <div key={s} data-n={i + 1} className={i < attuale ? "done" : i === attuale ? "cur" : ""} aria-current={i === attuale ? "step" : undefined}>
               {s}
             </div>
           ))}
@@ -193,7 +268,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
           <div className="row" style={{ padding: "14px 14px 6px" }}>
             <h2 style={{ margin: 0 }}>Distinta componenti &amp; checklist tecnica</h2>
             <span className="sp" />
-            {officina && !concluso && inAttesa.length > 0 && (
+            {officina && inAttesa.length > 0 && (
               <Pulsante azione={inviaTaskPezzi} dati={{ id: o.id }} classe="btn sm warn" icona="truck">
                 Invia task pezzi mancanti a Magazzino e Amministrazione
               </Pulsante>
@@ -262,7 +337,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
                       {r.mancanteIl ? (
                         <>
                           <Stato valore="In attesa pezzo" />
-                          {magazzino && !concluso ? (
+                          {magazzino ? (
                             <div style={{ margin: "6px 0" }}>
                               <CampoAuto azione={impostaArrivoPrevisto} dati={{ id: o.id, rigaId: r.id }} nome="arrivo" valore={r.arrivoPrevisto ?? ""} etichetta={`Arrivo previsto di ${r.descrizione}`} className="in" type="date" title="Arrivo previsto" style={{ height: 30, width: 150 }} />
                             </div>
@@ -271,7 +346,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
                               arrivo previsto <b>{r.arrivoPrevisto ? giorno(r.arrivoPrevisto) : "da definire"}</b>
                             </div>
                           )}
-                          {lavora && !concluso && (
+                          {lavora && (
                             <Pulsante azione={pezzoArrivato} dati={{ id: o.id, rigaId: r.id }} classe="btn sm">
                               Pezzo arrivato
                             </Pulsante>
@@ -282,7 +357,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
                           <Pulsante azione={segnaPronto} dati={{ id: o.id, rigaId: r.id, pronto: !r.pronto }} classe={`btn sm ${r.pronto ? "ok" : ""}`}>
                             {r.pronto ? "✓ Pronto" : "Segna pronto"}
                           </Pulsante>
-                          {officina && !concluso && !r.pronto && d.stato !== "Servizio" && (
+                          {officina && !r.pronto && d.stato !== "Servizio" && (
                             <FinestraModulo titolo={`Segnala pezzo mancante · ${o.codice}`} bottone="Segnala mancante" classe="btn sm warn" nomeAccessibile={`Segnala mancante: ${r.descrizione}`} azione={segnalaMancante} dati={{ id: o.id, rigaId: r.id }} invia="Invia segnalazione">
                               <p className="small mut nota">Avvisa subito chi può procurare il pezzo. La riga passa in «In attesa pezzo» finché non arriva.</p>
                               <div className="grid">

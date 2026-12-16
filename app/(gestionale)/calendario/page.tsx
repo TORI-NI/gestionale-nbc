@@ -38,7 +38,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <Testata briciole="Calendario condiviso" titolo="Calendario condiviso" sotto="Appuntamenti, installazioni, scadenze dei preventivi e ferie/permessi approvati dall'Amministrazione">
+      <Testata sezione="/calendario" titolo="Calendario condiviso" sotto="Appuntamenti, installazioni, scadenze dei preventivi e ferie/permessi approvati dall'Amministrazione">
         <FinestraModulo titolo="Nuovo evento" bottone="+ Nuovo evento" classe="btn pri" azione={creaEvento} invia="Salva">
           <CampiEvento valori={{ data: oggi(), ora: "14:30" }} />
         </FinestraModulo>

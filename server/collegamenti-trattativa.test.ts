@@ -176,4 +176,21 @@ describe("controllo quando si sposta una trattativa", () => {
     const t = await aggiungiTrattativa({ fase: "preventivo" });
     expect(await modifica(t.id, { valore: 900 })).toMatchObject({ ok: true });
   });
+
+  it("collegando un preventivo già inviato o accettato la fase si allinea da sola", async () => {
+    const t = await aggiungiTrattativa();
+    const inviato = await aggiungiPreventivo({ stato: "Inviato" });
+    expect(await modifica(t.id, { preventivi: inviato.id })).toMatchObject({ ok: true });
+    expect((await laTrattativa(t.id)).fase).toBe("preventivo");
+    const accettato = await aggiungiPreventivo({ stato: "Accettato" });
+    expect(await modifica(t.id, { preventivi: `${inviato.id},${accettato.id}` })).toMatchObject({ ok: true });
+    expect((await laTrattativa(t.id)).fase).toBe("vinta");
+    expect(await storicoDi(accettato.id)).toContain("Trattativa «Due workstation» spostata in «Vinta»");
+
+    const nuova = { titolo: "Nuova", valore: 100, prossimaAzione: "", entro: "", clienteId: alfa };
+    const altro = await aggiungiPreventivo({ stato: "Accettato" });
+    expect(await creaTrattativa(modulo({ ...nuova, preventivi: altro.id }))).toMatchObject({ ok: true });
+    const [creata] = await db.select().from(trattative).where(eq(trattative.titolo, "Nuova"));
+    expect(creata.fase).toBe("vinta");
+  });
 });

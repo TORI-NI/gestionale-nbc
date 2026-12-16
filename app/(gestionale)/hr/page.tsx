@@ -2,6 +2,7 @@ import { asc, desc } from "drizzle-orm";
 import type { Metadata } from "next";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { CaricaBusta } from "@/components/hr";
+import { SalvataggiFermati } from "@/components/salvataggi-fermati";
 import { Avatar, Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { bustePaga, staff } from "@/db/schema";
@@ -12,6 +13,7 @@ import { type Persona, richiediPersona } from "@/lib/sessione";
 import { richiestePermesso } from "@/server/permessi";
 import { creaDipendente, decidiPermesso, impostaAttivo, inviaComunicazione, reimpostaPassword, sbloccaAccount } from "@/server/aziendale";
 import { accountBloccati } from "@/server/blocchi";
+import { RegistroAccessi } from "./accessi";
 
 export const metadata: Metadata = { title: "HR, Buste paga & Permessi" };
 
@@ -154,13 +156,16 @@ function Dipendenti({ io, persone }: { io: Persona; persone: Persona[] }) {
   );
 }
 
-export default async function Hr({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+type Parametri = { tab?: string; q?: string; esito?: string; da?: string; a?: string; pagina?: string };
+
+export default async function Hr({ searchParams }: { searchParams: Promise<Parametri> }) {
   const io = await richiediPersona("/hr");
-  const tab = (await searchParams).tab ?? "permessi";
+  const p = await searchParams;
+  const tab = p.tab ?? "permessi";
   const persone = await db().select().from(staff).orderBy(asc(staff.id));
   return (
     <>
-      <Testata briciole="Amministrazione & HR" titolo="Risorse Umane, Permessi & Buste Paga">
+      <Testata sezione="/hr" titolo="Risorse Umane, Permessi & Buste Paga">
         <FinestraModulo titolo="Nuova comunicazione aziendale" bottone="+ Nuova comunicazione interna" azione={inviaComunicazione} invia="Invia a tutti i dipendenti">
           <div className="grid">
             <Campo etichetta="Oggetto *">
@@ -209,9 +214,23 @@ export default async function Hr({ searchParams }: { searchParams: Promise<{ tab
           ["buste", "Buste Paga emesse"],
           ["dipendenti", "Elenco Dipendenti"],
           ["accessi", "Accessi bloccati"],
+          ["registro", "Registro accessi"],
+          ["salvataggi", "Salvataggi fermati"],
         ]}
       />
-      {tab === "buste" ? <Buste /> : tab === "dipendenti" ? <Dipendenti io={io} persone={persone} /> : tab === "accessi" ? <Bloccati /> : <Permessi />}
+      {tab === "buste" ? (
+        <Buste />
+      ) : tab === "dipendenti" ? (
+        <Dipendenti io={io} persone={persone} />
+      ) : tab === "accessi" ? (
+        <Bloccati />
+      ) : tab === "registro" ? (
+        <RegistroAccessi filtri={p} />
+      ) : tab === "salvataggi" ? (
+        <SalvataggiFermati io={io} />
+      ) : (
+        <Permessi />
+      )}
     </>
   );
 }

@@ -30,7 +30,7 @@ export default async function Commercialista() {
   ]);
   return (
     <>
-      <Testata briciole="Amministrazione › Commercialista esterno" titolo="Area Commercialista Esterno">
+      <Testata sezione="/commercialista" titolo="Area Commercialista Esterno">
         <ScaricaPacchetto mese={corrente} />
       </Testata>
       <div className="alert a-blu">
