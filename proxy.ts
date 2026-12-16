@@ -11,6 +11,8 @@ export default function proxy(richiesta: NextRequest) {
   if (hostname === INDIRIZZO && protocol === "http:") {
     return NextResponse.redirect(`https://${INDIRIZZO}${pathname}${search}`, 308);
   }
+  // #106: la pagina pubblica dell'ordine non chiede l'accesso; il codice segreto nel link la protegge
+  if (pathname.startsWith("/segui/")) return NextResponse.next();
   return auth().middleware({ loginUrl: "/accedi", publicRoutes: ["/accedi"] })(richiesta);
 }
 

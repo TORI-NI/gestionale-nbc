@@ -353,6 +353,10 @@ export const ordini = pgTable(
     noteTecniche: text("note_tecniche").notNull().default(""),
     // valorizzato quando i pezzi sono stati scaricati dal magazzino
     prelevatoIl: istante("prelevato_il"),
+    // #106: codice segreto del link pubblico per il cliente (vuoto = link non ancora creato) e nota che il cliente vede
+    codicePubblico: text("codice_pubblico").unique(),
+    notaCliente: text("nota_cliente").notNull().default(""),
+    notaClienteIl: istante("nota_cliente_il"),
     creatoIl: creatoIl(),
     ...ultimaModifica(),
     ...archiviazione(),

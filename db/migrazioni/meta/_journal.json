@@ -127,6 +127,13 @@
       "when": 1797428026701,
       "tag": "0017_ordini_archivio_e_rifiuto_cliente",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797430200860,
+      "tag": "0018_link_cliente_ordini",
+      "breakpoints": true
     }
   ]
 }
