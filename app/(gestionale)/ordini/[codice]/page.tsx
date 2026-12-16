@@ -4,12 +4,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
 import { Icona } from "@/components/icona";
+import { CopiaLinkCliente } from "@/components/link-cliente";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { articoli, movimenti, ordineRighe, ordini, staff, storico } from "@/db/schema";
 import { AVVISI_MANCANTE, CENTRALE, CORRIERI, MOTIVI_MANCANTE, STATI_ORDINE, disponibilita, nomeMagazzino } from "@/lib/dominio";
 import { giorno, istante } from "@/lib/formato";
+import { percorsoCliente } from "@/lib/link-cliente";
 import { richiediPersona } from "@/lib/sessione";
+import { creaLinkCliente, rigeneraLinkCliente, salvaNotaCliente } from "@/server/link-cliente";
 import { giacenzeMagazzini, magazziniOrdini } from "@/server/magazzino";
 import { impostaArrivoPrevisto, inviaTaskPezzi, pezzoArrivato, segnalaMancante } from "@/server/mancanti";
 import { aggiornaStatoOrdine, assegnaOrdine, generaDdt, registraSpedizione, richiediModifica, salvaNoteTecniche, salvaSeriali, segnaPronto } from "@/server/operativo";
@@ -76,6 +79,8 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
   const tecnici = magazzino ? await db().select().from(staff).where(and(eq(staff.ruolo, "tec"), eq(staff.attivo, true))).orderBy(asc(staff.nome)) : [];
   const attuale = STATI_ORDINE.indexOf(o.stato);
   const concluso = o.stato === "Pronto / Spedito";
+  // #106: chi parla con il cliente gestisce il suo link pubblico e la nota che vede
+  const conCliente = io.ruolo === "ceo" || io.ruolo === "comm" || io.ruolo === "mag";
   const { dove, giacenze, prelievi, altri } = await impegni(o, [...new Set(o.righe.flatMap((r) => r.articoloCodice ?? []))]);
   const inAttesa = o.righe.filter((r) => r.mancanteIl);
   const prima = (i: Impegno) => !i.prelevato && i.quando.getTime() <= o.creatoIl.getTime();
@@ -83,6 +88,27 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
   return (
     <>
       <Testata briciole={`Ordini & Assemblaggio › ${o.codice}`} titolo={`${o.codice} · ${o.cliente.nome}`} indietro="/ordini" accanto={<Stato valore={o.stato} />}>
+        {conCliente && !o.codicePubblico && (
+          <Pulsante azione={creaLinkCliente} dati={{ id: o.id }} classe="btn">
+            Crea link per il cliente
+          </Pulsante>
+        )}
+        {conCliente && o.codicePubblico && (
+          <>
+            <CopiaLinkCliente percorso={percorsoCliente(o.codice, o.codicePubblico)} />
+            <Pulsante azione={rigeneraLinkCliente} dati={{ id: o.id }} classe="btn sm">
+              Rigenera link
+            </Pulsante>
+          </>
+        )}
+        {conCliente && (
+          <FinestraModulo titolo={`Nota per il cliente · ${o.codice}`} bottone={o.notaCliente ? "Modifica nota per il cliente" : "Nota per il cliente"} azione={salvaNotaCliente} dati={{ id: o.id }} invia="Salva nota">
+            <p className="small mut nota">Il cliente la vede nella pagina del suo ordine. Lascia vuoto per toglierla.</p>
+            <Campo etichetta="Messaggio per il cliente">
+              <textarea className="in" name="nota" rows={3} maxLength={500} defaultValue={o.notaCliente} placeholder="La scheda video arriva venerdì: consegna prevista lunedì." />
+            </Campo>
+          </FinestraModulo>
+        )}
         {magazzino && !o.ddt && o.prelevatoIl && (
           <FinestraModulo titolo={`Genera DDT · ${o.codice}`} bottone="Genera DDT" icona="print" azione={generaDdt} dati={{ id: o.id }} invia="Genera DDT">
             <div className="grid g2">
