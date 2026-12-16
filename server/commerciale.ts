@@ -3,7 +3,7 @@ import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db";
 import { articoli, clienti, modificheFiscali, ordineRighe, ordini, preventivi, preventivoRighe, richiesteProroga, staff, trattative } from "@/db/schema";
-import { CANALE_NON_INDICATO, CANALI_CLIENTE, FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, TUTTI_CANALI_CLIENTE, bloccoFase, faseDopoPreventivo, totali, trattativaConclusa } from "@/lib/dominio";
+import { CANALE_NON_INDICATO, CANALI_CLIENTE, FASI, PREVENTIVI_IN_CORSO, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, TUTTI_CANALI_CLIENTE, bloccoFase, faseDopoPreventivo, totali, trattativaConclusa } from "@/lib/dominio";
 import { cfValido, normalizzaCf, normalizzaPiva, pivaValida } from "@/lib/fiscale";
 import { datiMancanti, elencoMancanti } from "@/lib/cliente";
 import { aggiungiGiorni, giorno, isoData, oggi } from "@/lib/formato";
@@ -74,20 +74,27 @@ async function richiediClienteAttivo(tx: Tx, clienteId: number) {
   return c;
 }
 
-/** #40: un preventivo si emette solo per un cliente con l'anagrafica completa (e attivo, #64). */
-async function richiediClientePerEmissione(tx: Tx, clienteId: number) {
-  const c = await richiediClienteAttivo(tx, clienteId);
+/**
+ * #40: un'azienda riceve il preventivo solo con l'anagrafica completa.
+ * #100: un privato lo riceve anche se mancano dati; resta scritto nello storico e il responsabile viene avvisato.
+ */
+async function richiediClientePerEmissione(tx: Tx, io: Persona, p: typeof preventivi.$inferSelect, passo: string) {
+  const c = await richiediClienteAttivo(tx, p.clienteId);
   const mancanti = datiMancanti(c);
   if (!mancanti.length) return;
-  throw new Avviso(`Prima di emettere il preventivo completa l'anagrafica di ${c.nome}: ${elencoMancanti(mancanti)}.`, [], {
-    href: `/clienti/${c.codice}`,
-    testo: `Completa ${c.codice}`,
-  });
+  if (c.tipo === "Azienda") {
+    throw new Avviso(`Prima di emettere il preventivo completa l'anagrafica di ${c.nome}: ${elencoMancanti(mancanti)}.`, [], {
+      href: `/clienti/${c.codice}`,
+      testo: `Completa ${c.codice}`,
+    });
+  }
+  await annota(tx, io, { preventivoId: p.id }, `${passo} con anagrafica incompleta: ${elencoMancanti(mancanti)}`);
+  await avvisa(tx, io, { persone: [p.responsabileId] }, `Preventivo ${p.codice}: a ${c.nome} mancano dati fiscali (${elencoMancanti(mancanti)})`, `/clienti/${c.codice}`, { unaVolta: true });
 }
 
 /**
  * #64: registrazione veloce. Bastano nome, telefono, email e canale; i dati fiscali si completano dopo
- * e intanto il cliente resta «Da completare» (non si possono confermare né inviare preventivi, #40).
+ * e intanto il cliente resta «Da completare»: un'azienda non riceve preventivi finché non li ha (#40), un privato sì (#100).
  */
 export async function creaCliente(dati: FormData) {
   const schema = z.object({
@@ -366,10 +373,11 @@ async function trattativaPerPreventivo(tx: Tx, io: Persona, id: number, clienteI
 const nuovaVersione = (io: Persona) => ({ aggiornatoIl: sql`greatest(now(), ${trattative.aggiornatoIl} + interval '1 millisecond')`, aggiornatoDaId: io.id });
 
 /** Porta avanti la trattativa collegata dopo l'invio o l'accettazione del preventivo; le archiviate e le concluse restano ferme. */
-async function aggiornaTrattativaCollegata(tx: Tx, io: Persona, p: typeof preventivi.$inferSelect, passo: "inviato" | "accettato") {
+async function aggiornaTrattativaCollegata(tx: Tx, io: Persona, p: typeof preventivi.$inferSelect, passo: "inviato" | "accettato" | "rifiutato") {
   if (!p.trattativaId) return;
   const [t] = await tx.select().from(trattative).where(eq(trattative.id, p.trattativaId)).for("update");
-  const fase = t && !t.archiviatoIl ? faseDopoPreventivo(t.fase, passo) : null;
+  const altriInCorso = passo === "rifiutato" && (await tx.$count(preventivi, and(eq(preventivi.trattativaId, p.trattativaId), ne(preventivi.id, p.id), inArray(preventivi.stato, PREVENTIVI_IN_CORSO)))) > 0;
+  const fase = t && !t.archiviatoIl ? faseDopoPreventivo(t.fase, passo, altriInCorso) : null;
   if (!t || !fase) return;
   // nuova versione della scheda: chi l'aveva aperta prima non salva sopra questo cambio (#62)
   await tx
@@ -526,7 +534,7 @@ export async function confermaPreventivo(dati: FormData) {
     const p = await preventivo(tx, io, dati.id, MODIFICABILI);
     const righe = await tx.select().from(preventivoRighe).where(eq(preventivoRighe.preventivoId, p.id));
     if (!righe.length) throw new Avviso("Aggiungi almeno una voce.");
-    await richiediClientePerEmissione(tx, p.clienteId);
+    await richiediClientePerEmissione(tx, io, p, "Confermato");
     const versione = p.stato === "Rifiutato" ? p.versione + 1 : p.versione;
     const { scontoMassimo } = totali(righe);
 
@@ -556,7 +564,7 @@ export async function decidiPreventivo(dati: FormData) {
 export async function segnaInviato(dati: FormData) {
   return esegui(VENDITE, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
     const p = await preventivo(tx, io, dati.id, ["Approvato"]);
-    await richiediClientePerEmissione(tx, p.clienteId);
+    await richiediClientePerEmissione(tx, io, p, "Inviato");
     const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
     await cambiaStato(tx, io, p.id, { stato: "Inviato" }, `PDF inviato via email a ${c.email}`);
     await annota(tx, io, { clienteId: c.id }, `Inviato preventivo ${p.codice} via email`);
@@ -576,8 +584,22 @@ export async function accettaPreventivo(dati: FormData) {
     await annota(tx, io, { ordineId: o.id }, `Ordine creato da preventivo accettato ${p.codice}`);
     await cambiaStato(tx, io, p.id, { stato: "Accettato" }, `Cliente ha accettato · Generato ordine ${codice}`);
     await aggiornaTrattativaCollegata(tx, io, p, "accettato");
+    const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
+    // #100: senza partita IVA o codice fiscale la riga del pacchetto per il commercialista resta vuota
+    if (!c.piva && !c.codiceFiscale) await avvisa(tx, io, { ruoli: ["amm"] }, `Preventivo ${p.codice} accettato: ${c.nome} non ha codice fiscale`, `/clienti/${c.codice}`);
     await avvisa(tx, io, { ruoli: ["mag"] }, `Nuovo ordine ${codice} da preparare e assegnare`, `/ordini/${codice}`);
     return { messaggio: `Ordine ${codice} inviato al Magazziniere`, vai: `/ordini/${codice}` };
+  });
+}
+
+/** #105: il cliente dice no. Il preventivo si chiude e, se non restano altri preventivi in corso, la trattativa è persa. */
+export async function clienteRifiuta(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga, motivo: testo("Motivo", 500) }), dati, async ({ tx, io, dati }) => {
+    const p = await preventivo(tx, io, dati.id, ["Inviato"]);
+    await cambiaStato(tx, io, p.id, { stato: "Non accettato" }, `Il cliente non ha accettato. Motivo: ${dati.motivo}`);
+    await annota(tx, io, { clienteId: p.clienteId }, `Non ha accettato il preventivo ${p.codice}: ${dati.motivo}`);
+    await aggiornaTrattativaCollegata(tx, io, p, "rifiutato");
+    return `Preventivo ${p.codice} segnato come non accettato`;
   });
 }
 

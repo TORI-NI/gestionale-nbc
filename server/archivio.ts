@@ -18,7 +18,7 @@ const quale = { tipo: z.enum(TIPI_SCHEDA, "Scheda non valida"), id: testo("Sched
 async function apri(tx: Tx, io: Persona, { tipo, id }: { tipo: TipoScheda; id: string }) {
   const scheda = await caricaScheda(tx, io, tipo, [id]);
   if (!scheda) throw new Avviso("Scheda non trovata: forse è stata eliminata. Ricarica la pagina.");
-  if (!puoArchiviare(tipo, io.ruolo, io.id, scheda.responsabileId)) throw new Avviso("Questa scheda non è affidata a te: non puoi archiviarla né eliminarla.");
+  if (!puoArchiviare(tipo, io.ruolo, io.id, scheda.responsabileId, scheda.tipoEvento)) throw new Avviso("Questa scheda non è affidata a te: non puoi archiviarla né eliminarla.");
   return scheda;
 }
 

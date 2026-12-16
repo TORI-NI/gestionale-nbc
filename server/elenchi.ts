@@ -1,5 +1,5 @@
 import "server-only";
-import { type AnyColumn, type SQL, and, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, not, or, sql } from "drizzle-orm";
+import { type AnyColumn, type SQL, and, asc, desc, eq, ilike, inArray, isNotNull, isNull, lte, ne, not, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { articoli, clienti, movimenti, staff } from "@/db/schema";
 import { OBBLIGATORI } from "@/lib/cliente";

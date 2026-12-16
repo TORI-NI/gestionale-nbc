@@ -6,10 +6,10 @@ import { Pulsante } from "@/components/azioni";
 import { type CampoFiltro, Filtri } from "@/components/filtri";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { EtichetteScadenza } from "@/components/scadenza";
-import { Paginatore, Schede, Stato, Tabella, Testata } from "@/components/ui";
+import { Esporta, Paginatore, Schede, Stato, Tabella, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti, modelliPreventivo, preventivi } from "@/db/schema";
-import { totali } from "@/lib/dominio";
+import { nomeStatoPreventivo, totali } from "@/lib/dominio";
 import { euro, giorno } from "@/lib/formato";
 import { quanti, sfoglia, testoFiltro } from "@/lib/pagine";
 import { richiediPersona } from "@/lib/sessione";
@@ -49,6 +49,7 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
   return (
     <>
       <Testata sezione="/preventivi" titolo="Preventivi (Setup & Periferiche)">
+        {vende && <Esporta tipo="preventivi" testo="Esporta tutti i preventivi" />}
         {vende && <NuovoPreventivo clienti={anagrafiche} modelli={modelli} trattative={aperte} />}
       </Testata>
       <Schede
@@ -79,7 +80,7 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
             <td>{p.cliente.nome}</td>
             <td>{p.titolo}</td>
             <td>
-              <Stato valore={p.stato} /> <TagEliminazione eliminazione={eliminazioni.get(String(p.id))} />
+              <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} /> <TagEliminazione eliminazione={eliminazioni.get(String(p.id))} />
             </td>
             <td className="small">
               {inArchivio ? (

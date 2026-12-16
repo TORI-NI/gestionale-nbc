@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type MouseEvent, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { FASI, NOME_RUOLO, type Ruolo, type StatoPreventivo, bloccoFase, transizioneTrattativaConsentita, trattativaConclusa as conclusa } from "@/lib/dominio";
+import { FASI, NOME_RUOLO, nomeStatoPreventivo, type Ruolo, type StatoPreventivo, bloccoFase, transizioneTrattativaConsentita, trattativaConclusa as conclusa } from "@/lib/dominio";
 import { euro, giorno, oggi } from "@/lib/formato";
 import { modificaTrattativa, spostaTrattativa } from "@/server/commerciale";
 import { assegnaResponsabileTrattativa } from "@/server/responsabile-trattativa";
@@ -94,7 +94,7 @@ export function CampiTrattativa({ clienti, preventivi, valori: v }: { clienti: C
                 <label>
                   <input type="checkbox" checked={scelti.includes(p.id)} onChange={(e) => setScelti(e.target.checked ? [...scelti, p.id] : scelti.filter((id) => id !== p.id))} />
                   <span>
-                    <b>{p.codice}</b> <Stato valore={p.stato} /> {p.archiviato && <Tag>Archiviato</Tag>}
+                    <b>{p.codice}</b> <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} /> {p.archiviato && <Tag>Archiviato</Tag>}
                     <small>
                       {p.titolo} · {euro(p.netto)} + IVA
                     </small>
@@ -128,7 +128,7 @@ const CreaPreventivo = ({ s, modelli }: { s: Scheda; modelli: ModelloSalvato[] }
 const Codici = ({ preventivi }: { preventivi: Collegabile[] }) =>
   preventivi.map((p) => (
     <span key={p.id} className="row" style={{ gap: "4px 6px" }}>
-      <b>{p.codice}</b> <Stato valore={p.stato} /> {p.archiviato && <Tag>Archiviato</Tag>}
+      <b>{p.codice}</b> <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} /> {p.archiviato && <Tag>Archiviato</Tag>}
     </span>
   ));
 

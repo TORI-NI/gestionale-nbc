@@ -5,11 +5,11 @@ import { AzioniArchivio, NotaArchivio, TagEliminazione } from "@/components/arch
 import { FinestraModulo } from "@/components/azioni";
 import { CampiEvento, EventoCalendario } from "@/components/evento";
 import { EtichetteScadenza } from "@/components/scadenza";
-import { Schede, Tabella, Tag, Testata } from "@/components/ui";
+import { Esporta, Schede, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { eventi, permessi, preventivi } from "@/db/schema";
 import { aggiungiGiorni, giorno, giornoSettimana, lunedi, oggi, periodo } from "@/lib/formato";
-import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
+import { decideEliminazioni, puoGestireEvento } from "@/lib/permessi-archivio";
 import { richiediPersona } from "@/lib/sessione";
 import { creaEvento } from "@/server/aziendale";
 import { eliminazioniAperte } from "@/server/eliminazioni";
@@ -34,11 +34,13 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
     eliminazioniAperte("Evento"),
   ]);
   const decide = decideEliminazioni(io.ruolo);
-  const gestisce = (e: { staffId: number }) => puoArchiviare("Evento", io.ruolo, io.id, e.staffId);
+  const gestisce = (e: { staffId: number; tipo: string }) => puoGestireEvento(io.ruolo, io.id, e);
 
   return (
     <>
       <Testata sezione="/calendario" titolo="Calendario condiviso" sotto="Appuntamenti, installazioni, scadenze dei preventivi e ferie/permessi approvati dall'Amministrazione">
+        <Esporta tipo="calendario" formato="ics" testo="Esporta .ics" />
+        <Esporta tipo="calendario" formato="csv" testo="Esporta CSV" />
         <FinestraModulo titolo="Nuovo evento" bottone="+ Nuovo evento" classe="btn pri" azione={creaEvento} invia="Salva">
           <CampiEvento valori={{ data: oggi(), ora: "14:30" }} />
         </FinestraModulo>
@@ -125,7 +127,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
                     </Link>
                   ))}
                   {qui.map((e) => (
-                    <EventoCalendario key={e.id} e={e} proprio={e.staffId === io.id} gestisce={gestisce(e)} decide={decide} inAttesa={eliminazioni.has(String(e.id))} />
+                    <EventoCalendario key={e.id} e={e} gestisce={gestisce(e)} decide={decide} inAttesa={eliminazioni.has(String(e.id))} />
                   ))}
                   {qui.length === 0 && assenti.length === 0 && inScadenza.length === 0 && <div className="small mut">Nessun impegno</div>}
                 </div>

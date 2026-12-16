@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, inArray, lt, ne } from "drizzle-orm";
 import type { Metadata } from "next";
+import type { ComponentProps } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Archivia, AvvisoArchivio, AvvisoEliminazione, Elimina, Ripristina } from "@/components/archivio";
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
 import { Icona } from "@/components/icona";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
@@ -9,7 +11,9 @@ import { db } from "@/db";
 import { articoli, movimenti, ordineRighe, ordini, staff, storico } from "@/db/schema";
 import { AVVISI_MANCANTE, CENTRALE, CORRIERI, MOTIVI_MANCANTE, STATI_ORDINE, disponibilita, nomeMagazzino } from "@/lib/dominio";
 import { giorno, istante } from "@/lib/formato";
+import { decideEliminazioni } from "@/lib/permessi-archivio";
 import { richiediPersona } from "@/lib/sessione";
+import { eliminazioniAperte } from "@/server/eliminazioni";
 import { giacenzeMagazzini, magazziniOrdini } from "@/server/magazzino";
 import { impostaArrivoPrevisto, inviaTaskPezzi, pezzoArrivato, segnalaMancante } from "@/server/mancanti";
 import { aggiornaStatoOrdine, assegnaOrdine, generaDdt, registraSpedizione, richiediModifica, salvaNoteTecniche, salvaSeriali, segnaPronto } from "@/server/operativo";
@@ -66,8 +70,34 @@ type Dettaglio = NonNullable<Awaited<ReturnType<typeof leggiOrdine>>>;
 const leggiOrdine = async (codice: string) =>
   db().query.ordini.findFirst({
     where: eq(ordini.codice, codice),
-    with: { cliente: true, tecnico: true, preventivo: true, ddt: true, righe: { orderBy: asc(ordineRighe.id), with: { segnalatoDa: true } }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
+    with: { cliente: true, tecnico: true, preventivo: true, ddt: true, archiviatoDa: { columns: { nome: true } }, righe: { orderBy: asc(ordineRighe.id), with: { segnalatoDa: true } }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
   });
+
+type Archivio = { decide: boolean; daEliminare?: ComponentProps<typeof AvvisoEliminazione>["eliminazione"] };
+
+/** #84: il magazzino archivia gli ordini spediti e chiede di eliminare quelli nati per errore, prima che muovano merce. */
+function ComandiArchivio({ o, decide, daEliminare }: { o: Dettaglio } & Archivio) {
+  const comune = { tipo: "Ordine", id: o.id, nome: o.codice } as const;
+  return (
+    <>
+      {o.stato === "Pronto / Spedito" && !o.archiviatoIl && <Archivia {...comune} />}
+      {!daEliminare && !o.prelevatoIl && !o.ddt && <Elimina {...comune} decide={decide} />}
+    </>
+  );
+}
+
+function AvvisiArchivio({ o, decide, daEliminare }: { o: Dettaglio } & Archivio) {
+  return (
+    <>
+      {o.archiviatoIl && daEliminare?.stato !== "Programmata" && (
+        <AvvisoArchivio testo="Ordine archiviato" motivo={o.motivoArchivio} il={o.archiviatoIl} da={o.archiviatoDa?.nome}>
+          <Ripristina tipo="Ordine" id={o.id} nome={o.codice} classe="btn sm" />
+        </AvvisoArchivio>
+      )}
+      <AvvisoEliminazione eliminazione={daEliminare} nome={o.codice} decide={decide} />
+    </>
+  );
+}
 
 /** DDT e spedizione: restano anche quando l'ordine è pronto, finché il magazzino non lo affida al corriere. */
 function Spedizione({ o, magazzino }: { o: Dettaglio; magazzino: boolean }) {
@@ -109,12 +139,14 @@ function Spedizione({ o, magazzino }: { o: Dettaglio; magazzino: boolean }) {
 }
 
 /** #98: un ordine «Pronto / Spedito» è un riepilogo in sola lettura, senza comandi di lavorazione. */
-function Riepilogo({ o, magazzino }: { o: Dettaglio; magazzino: boolean }) {
+function Riepilogo({ o, magazzino, archivio }: { o: Dettaglio; magazzino: boolean; archivio: Archivio }) {
   return (
     <>
       <Testata sezione="/ordini" briciole={[[o.codice]]} titolo={`${o.codice} · ${o.cliente.nome}`} indietro="/ordini" accanto={<Stato valore={o.stato} />}>
         <Spedizione o={o} magazzino={magazzino} />
+        {magazzino && <ComandiArchivio o={o} {...archivio} />}
       </Testata>
+      {magazzino && <AvvisiArchivio o={o} {...archivio} />}
       <div className="grid side2">
         <div className="card p0 scorri" style={{ alignSelf: "start" }}>
           <div style={{ padding: "14px 14px 6px" }}>
@@ -179,7 +211,8 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
   const lavora = magazzino || officina;
   const tecnici = magazzino ? await db().select().from(staff).where(and(eq(staff.ruolo, "tec"), eq(staff.attivo, true))).orderBy(asc(staff.nome)) : [];
   const attuale = STATI_ORDINE.indexOf(o.stato);
-  if (o.stato === "Pronto / Spedito") return <Riepilogo o={o} magazzino={magazzino} />;
+  const archivio: Archivio = { decide: decideEliminazioni(io.ruolo), daEliminare: magazzino ? (await eliminazioniAperte("Ordine")).get(String(o.id)) : undefined };
+  if (o.stato === "Pronto / Spedito") return <Riepilogo o={o} magazzino={magazzino} archivio={archivio} />;
   const { dove, giacenze, prelievi, altri } = await impegni(o, [...new Set(o.righe.flatMap((r) => r.articoloCodice ?? []))]);
   const inAttesa = o.righe.filter((r) => r.mancanteIl);
   const prima = (i: Impegno) => !i.prelevato && i.quando.getTime() <= o.creatoIl.getTime();
@@ -188,6 +221,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
     <>
       <Testata sezione="/ordini" briciole={[[o.codice]]} titolo={`${o.codice} · ${o.cliente.nome}`} indietro="/ordini" accanto={<Stato valore={o.stato} />}>
         <Spedizione o={o} magazzino={magazzino} />
+        {magazzino && <ComandiArchivio o={o} {...archivio} />}
         {officina && (
           <FinestraModulo titolo={`Richiedi modifica preventivo · ${o.codice}`} bottone="Richiedi modifica preventivo" icona="wrench" classe="btn warn" azione={richiediModifica} dati={{ id: o.id }} invia="Invia a CEO e Commerciale">
             <p className="small mut nota">Da usare se in assemblaggio serve cambiare un componente, aggiornare un prezzo o segnalare una variante tecnica.</p>
@@ -202,6 +236,7 @@ export default async function Ordine({ params }: { params: Promise<{ codice: str
           </FinestraModulo>
         )}
       </Testata>
+      {magazzino && <AvvisiArchivio o={o} {...archivio} />}
 
       {inAttesa.length > 0 && (
         <div className="alert a-amb">

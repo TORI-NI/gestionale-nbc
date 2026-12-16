@@ -1,12 +1,11 @@
 import { desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
-import { ApriBusta } from "@/components/busta";
 import { Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { bustePaga, comunicazioni, comunicazioniLetture, documenti } from "@/db/schema";
+import { comunicazioni, comunicazioniLetture, documenti } from "@/db/schema";
 import { NOME_RUOLO, TIPI_PERMESSO } from "@/lib/dominio";
-import { euro, giorno, isoData, mese, oggi, periodo } from "@/lib/formato";
+import { giorno, isoData, oggi, periodo } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
 import { cambiaPassword } from "@/server/accesso";
 import { confermaLettura, richiediPermesso, salvaTelefono } from "@/server/aziendale";
@@ -17,13 +16,11 @@ export const metadata: Metadata = { title: "Il mio spazio" };
 export default async function Spazio({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const io = await richiediPersona("/spazio");
   const tab = (await searchParams).tab ?? "profilo";
-  const [buste, richieste, avvisi, documentiAziendali] = await Promise.all([
-    db().select().from(bustePaga).where(eq(bustePaga.staffId, io.id)).orderBy(desc(bustePaga.mese)),
+  const [richieste, avvisi, documentiAziendali] = await Promise.all([
     richiestePermesso(io.id),
     db().query.comunicazioni.findMany({ with: { autore: { columns: { nome: true, ruolo: true } }, letture: { where: eq(comunicazioniLetture.staffId, io.id) } }, orderBy: [desc(comunicazioni.creatoIl), desc(comunicazioni.id)] }),
     db().select().from(documenti).orderBy(documenti.id),
   ]);
-  const nuove = buste.filter((b) => !b.lettaIl).length;
   const daLeggere = avvisi.filter((c) => c.letture.length === 0).length;
 
   return (
@@ -51,31 +48,14 @@ export default async function Spazio({ searchParams }: { searchParams: Promise<{
         attiva={tab}
         voci={[
           ["profilo", "Il mio profilo"],
-          ["buste", `Buste paga & Documenti (${nuove})`],
+          ["documenti", "Documenti aziendali"],
           ["permessi", "Le mie richieste permessi"],
           ["com", `Comunicazioni aziendali (${daLeggere})`],
         ]}
       />
 
-      {tab === "buste" ? (
+      {tab === "documenti" ? (
         <div className="grid g2">
-          <div className="card">
-            <h2>Le mie Buste Paga (area privata)</h2>
-            {buste.length === 0 && <div className="empty">Nessuna busta paga caricata al momento.</div>}
-            {buste.map((b) => (
-              <div key={b.id} className="chk">
-                <div>
-                  <b>{mese(b.mese)}</b>
-                  <div className="small mut">
-                    {b.file} · {euro(b.netto)}
-                  </div>
-                </div>
-                <span className="sp" />
-                {b.lettaIl ? <Tag>Letto</Tag> : <Tag colore="grn">Nuovo</Tag>}
-                <ApriBusta id={b.id} nome={io.nome} periodo={mese(b.mese)} netto={euro(b.netto)} />
-              </div>
-            ))}
-          </div>
           <div className="card">
             <h2>Documenti aziendali condivisi</h2>
             {documentiAziendali.map((d) => (
@@ -169,10 +149,6 @@ export default async function Spazio({ searchParams }: { searchParams: Promise<{
               <div className="chk">
                 Ferie residue stimate: <span className="sp" />
                 <b>{io.ferieResidue} giorni</b>
-              </div>
-              <div className="chk">
-                Buste paga disponibili: <span className="sp" />
-                <b>{buste.length}</b>
               </div>
               <div className="chk">
                 Comunicazioni non lette: <span className="sp" />

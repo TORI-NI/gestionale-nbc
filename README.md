@@ -24,7 +24,7 @@ Il prodotto serve a mantenere un’unica vista di quel percorso e a chiarire res
 4. **Preparazione e officina.** Il Magazziniere assegna l’ordine a un Tecnico. Al primo passaggio fuori da “Da preparare” i componenti vengono prelevati una sola volta: se le quantità non bastano, l’intera operazione viene annullata e vengono avvisati Commerciale e CEO. Il Tecnico assegnato aggiorna stato, componenti, seriali e note. Una modifica tecnica passa al CEO per la decisione.
 5. **DDT e spedizione.** Il Magazziniere genera il DDT stampabile, registra corriere e tracking oppure il ritiro in sede. La testata del DDT conserva i dati del destinatario al momento dell’emissione. I corrieri sono valori descrittivi: il gestionale non prenota ritiri né interroga i sistemi dei corrieri.
 6. **Magazzino e acquisti.** I movimenti di carico e scarico sono registrati con quantità, causale, data e persona. La scheda «Magazzini» riassume ogni magazzino in un riquadro (articoli, pezzi, valore, mancanze) e cliccandolo si apre la pagina con tutto il suo inventario. «Aggiorna giacenza» apre una finestra per aggiungere o togliere pezzi, con un motivo facoltativo. La giacenza non può diventare negativa. Sotto soglia, Commerciale e CEO ricevono una notifica; il Magazziniere (o CEO) può avviare una richiesta di acquisto, che segue gli stati in attesa, approvata, ordinata, arrivata o rifiutata. Il carico dell’arrivo incrementa la giacenza. Inventario fisico e scansione di EAN supportano il controllo e la ricerca degli articoli; un lettore USB compatibile con input da tastiera può inserire il codice direttamente nel campo.
-7. **Attività aziendali.** Il Calendario è condiviso e un evento si apre cliccandolo, con modifica, archivio ed eliminazione nella sua finestra; le richieste di assenza arrivano ad Amministrazione; buste paga e comunicazioni sono consultabili nello spazio personale. Amministrazione e CEO possono scaricare un pacchetto mensile CSV o JSON con assenze approvate e DDT per lo Studio. Il registro attività permette a CEO e Amministrazione di filtrare le operazioni registrate per persona, tipo e periodo; ogni tipo di attività ha il suo colore.
+7. **Attività aziendali.** Il Calendario è condiviso e un evento si apre cliccandolo, con modifica, archivio ed eliminazione nella sua finestra; le richieste di assenza arrivano ad Amministrazione; comunicazioni e documenti sono consultabili nello spazio personale. Amministrazione e CEO possono scaricare un pacchetto mensile CSV o JSON con assenze approvate e DDT per lo Studio. Il registro attività permette a CEO e Amministrazione di filtrare le operazioni registrate per persona, tipo e periodo; ogni tipo di attività ha il suo colore.
 
 ## Ruoli e collaborazione
 
@@ -36,7 +36,7 @@ Le sezioni sono filtrate per ruolo e ogni azione che modifica dati verifica di n
 | **Commerciale** | Clienti, trattative e preventivi; consulta gli ordini. Registra accettazione del cliente e segue la trattativa fino alla conversione in ordine. | Invia al CEO gli sconti fuori soglia; riceve avvisi su ordini bloccati per indisponibilità e articoli sotto scorta. |
 | **Magazziniere** | Inventario, richieste di acquisto, assegnazione degli ordini, prelievi, DDT e spedizioni. | Assegna il lavoro al Tecnico e riceve l’avviso quando il collaudo è concluso; acquisti richiedono approvazione CEO o Amministrazione. |
 | **Tecnico** | Lavora sugli ordini assegnati: avanza gli stati, annota dettagli tecnici e seriali e segnala modifiche. Può consultare preventivi e inventario, senza gestire clienti o giacenze. | Segnala al CEO le modifiche richieste; il Magazziniere riceve la conclusione e prepara la spedizione. |
-| **Amministrazione** | HR, permessi, buste paga, account del personale, area commercialista, approvazione degli acquisti, registro accessi e salvataggi fermati. Completa i dati dei clienti «Da completare» e chiede al CEO la disattivazione di un cliente. | Decide le richieste di assenza e acquisto, pubblica comunicazioni e prepara il pacchetto per lo Studio. |
+| **Amministrazione** | HR, permessi, account del personale, area commercialista, approvazione degli acquisti, registro accessi e salvataggi fermati. Completa i dati dei clienti «Da completare». | Decide le richieste di assenza e acquisto, pubblica comunicazioni e prepara il pacchetto per lo Studio. |
 
 Tutti i ruoli hanno Calendario e “Il mio spazio”. I permessi esatti per sezione e le regole del flusso acquisti sono definiti in [`lib/dominio.ts`](lib/dominio.ts); controlli e azioni server sono in `server/`.
 
@@ -122,10 +122,18 @@ erDiagram
 
 I vincoli del database rafforzano le regole applicative: codici univoci, quantità e periodi validi, sconti tra 0 e 100 e righe figlie eliminate insieme al documento quando previsto. Il diagramma riassume i legami principali; `db/schema.ts` resta la fonte precisa per colonne, indici e vincoli.
 
+## Fruibilità
+
+- **Accesso demo in un clic.** Se è impostato il segreto `DEMO_ACCOUNT`, la pagina di accesso mostra un pulsante per ruolo. Il browser invia solo il ruolo; la password la legge il server e l'accesso passa dagli stessi controlli (blocchi e registro accessi) di quello normale.
+- **Visita guidata per ruolo.** Si apre al primo accesso di ogni persona e si riapre con «?» in alto.
+- **Ricerca rapida (⌘K) estesa** a trattative, DDT, richieste di acquisto, telefono, P.IVA ed EAN; un articolo trovato apre la sua scheda.
+- **Esportazioni** su `/esporta/<tipo>`: tutti i clienti, tutti i preventivi (solo CEO e Commerciale, perché contengono i margini), il calendario in CSV o `.ics`, l'analisi delle vendite e la valutazione dei clienti. Ogni download ricontrolla il ruolo sul server.
+- **Analisi vendite** (CEO, Commerciale, Amministrazione): venduto, margine, conversione e valore in trattativa, per mese e per commerciale; valutazione dei clienti con punteggio 0–100 e classi A/B/C/D (regole in `lib/analisi.ts`).
+
 ## Cosa è simulato
 
 - La lettura OCR della bolla usa righe di esempio nell’interfaccia. Dopo aver ricevuto quei dati, il carico vero viene validato, applicato e registrato nel magazzino.
-- Le buste paga registrano importo e nome del file PDF; il PDF non è caricato né archiviato dall’app.
+- La tabella `buste_paga` resta nel database con i dati già caricati, ma il gestionale non gestisce più le buste paga.
 - La sezione documenti memorizza metadati, non file.
 - “Segna inviato” registra che il preventivo è stato inviato manualmente; non spedisce un’email.
 - “Invio al commercialista registrato” aggiorna il registro. Il pacchetto CSV/JSON si scarica localmente e non viene inviato allo Studio.

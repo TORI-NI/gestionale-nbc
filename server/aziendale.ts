@@ -3,15 +3,16 @@ import { randomInt } from "node:crypto";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { apriDb } from "@/db";
-import { articoli, blocchiAccesso, bustePaga, clienti, commercialistaLog, comunicazioni, comunicazioniLetture, eventi, notifiche, ordini, permessi, preventivi, staff } from "@/db/schema";
+import { articoli, blocchiAccesso, clienti, commercialistaLog, comunicazioni, comunicazioniLetture, ddt, eventi, notifiche, ordini, permessi, preventivi, richiesteAcquisto, staff, trattative } from "@/db/schema";
 import { sbloccabile } from "@/lib/accessi";
 import { gestisciAccount } from "@/lib/auth";
 import { RUOLI, type Ruolo, TIPI_EVENTO, TIPI_PERMESSO, puoVedere } from "@/lib/dominio";
+import { puoGestireEvento } from "@/lib/permessi-archivio";
 import { mese, oggi, periodo } from "@/lib/formato";
 import { type Persona, trovaPersona } from "@/lib/sessione";
 import { registraAccesso, togliBlocco } from "./blocchi";
 import { contiene } from "./elenchi";
-import { Avviso, TUTTI, avvisa, cifre, data, email, esegui, eseguiEsterno, facoltativo, idRiga, importo, prossimo, testo } from "./esegui";
+import { Avviso, TUTTI, avvisa, cifre, data, email, esegui, eseguiEsterno, facoltativo, idRiga, prossimo, testo } from "./esegui";
 
 const HR = ["ceo", "amm"] as const;
 
@@ -35,10 +36,10 @@ export async function modificaEvento(dati: FormData) {
   });
   return esegui(TUTTI, schema, dati, async ({ tx, io, dati }) => {
     const { id, ...campi } = dati;
-    const [evento] = await tx.update(eventi).set(campi)
-      .where(and(eq(eventi.id, id), eq(eventi.staffId, io.id), isNull(eventi.archiviatoIl)))
-      .returning({ id: eventi.id });
-    if (!evento) throw new Avviso("Evento non trovato o non modificabile da questo utente.");
+    const [e] = await tx.select().from(eventi).where(and(eq(eventi.id, id), isNull(eventi.archiviatoIl))).for("update");
+    if (!e || !puoGestireEvento(io.ruolo, io.id, e)) throw new Avviso("Evento non trovato o non modificabile da questo utente.");
+    await tx.update(eventi).set(campi).where(eq(eventi.id, id));
+    if (e.staffId !== io.id) await avvisa(tx, io, { persone: [e.staffId] }, `${io.nome} ha modificato il tuo evento «${e.titolo}»`, `/calendario?dal=${campi.data}`);
     return "Evento aggiornato nel calendario condiviso";
   });
 }
@@ -71,32 +72,7 @@ export async function decidiPermesso(dati: FormData) {
   });
 }
 
-/* ---------- Buste paga e commercialista ---------- */
-
-export async function pubblicaBusta(dati: FormData) {
-  const schema = z.object({
-    staffId: idRiga,
-    mese: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mensilità non valida"),
-    netto: importo("Netto in busta"),
-    file: testo("Nome file PDF", 120),
-  });
-  return esegui(HR, schema, dati, async ({ tx, io, dati }) => {
-    const [persona] = await tx.select().from(staff).where(eq(staff.id, dati.staffId));
-    if (!persona) throw new Avviso("Dipendente non trovato.");
-    const primo = dati.mese + "-01";
-    const [b] = await tx.insert(bustePaga).values({ ...dati, mese: primo, pubblicataIl: oggi() }).onConflictDoNothing().returning();
-    if (!b) throw new Avviso(`${persona.nome} ha già la busta paga di ${mese(primo)}.`);
-    await avvisa(tx, io, { persone: [persona.id] }, `Nuova busta paga disponibile: ${mese(primo)}`, "/spazio?tab=buste");
-    return `Cedolino pubblicato nel profilo privato di ${persona.nome}`;
-  });
-}
-
-export async function leggiBusta(dati: FormData) {
-  return esegui(TUTTI, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
-    await tx.update(bustePaga).set({ lettaIl: new Date() }).where(and(eq(bustePaga.id, dati.id), eq(bustePaga.staffId, io.id), isNull(bustePaga.lettaIl)));
-    return "";
-  });
-}
+/* ---------- Commercialista ---------- */
 
 export async function registraInvio(dati: FormData) {
   return esegui(HR, z.object({}), dati, async ({ tx }) => {
@@ -246,11 +222,19 @@ export async function cerca(domanda: string): Promise<Trovato[]> {
   const se = <T>(sezione: string, query: () => Promise<T[]>) => (puoVedere(io.ruolo, sezione) ? query() : Promise.resolve([] as T[]));
   const miei = io.ruolo === "tec" ? or(eq(ordini.tecnicoId, io.id), isNull(ordini.tecnicoId)) : undefined;
 
-  const [c, p, o, a] = await Promise.all([
-    se("/clienti", () => conn.select().from(clienti).where(contiene(q, clienti.nome, clienti.email)).limit(5)),
+  const [c, t, p, o, d, r, a] = await Promise.all([
+    se("/clienti", () => conn.select().from(clienti).where(contiene(q, clienti.nome, clienti.email, clienti.codice, clienti.telefono, clienti.piva)).limit(5)),
+    se("/trattative", () =>
+      conn.select({ titolo: trattative.titolo, fase: trattative.fase, cliente: clienti.nome }).from(trattative).innerJoin(clienti, eq(clienti.id, trattative.clienteId)).where(contiene(q, trattative.titolo, clienti.nome)).limit(4),
+    ),
     se("/preventivi", () => conn.select().from(preventivi).where(contiene(q, preventivi.codice, preventivi.titolo)).limit(5)),
     se("/ordini", () => conn.select().from(ordini).where(and(miei, contiene(q, ordini.codice, ordini.titolo))).limit(5)),
-    se("/inventario", () => conn.select().from(articoli).where(contiene(q, articoli.codice, articoli.nome)).limit(5)),
+    // i DDT li stampa chi vede l'inventario; il Tecnico vede solo i suoi ordini e non cerca bolle di altri
+    io.ruolo === "tec" ? Promise.resolve([]) : se("/inventario", () => conn.select().from(ddt).where(contiene(q, ddt.numero, ddt.destinatario, ddt.tracking)).limit(4)),
+    se("/inventario", () =>
+      conn.select({ codice: richiesteAcquisto.codice, stato: richiesteAcquisto.stato, articolo: articoli.nome }).from(richiesteAcquisto).innerJoin(articoli, eq(articoli.codice, richiesteAcquisto.articoloCodice)).where(contiene(q, richiesteAcquisto.codice, articoli.nome)).limit(3),
+    ),
+    se("/inventario", () => conn.select().from(articoli).where(contiene(q, articoli.codice, articoli.nome, articoli.ean)).limit(5)),
   ]);
   // l'archivio si cerca come il resto, ma si riconosce
   const nota = (archiviata: boolean) => (archiviata ? " (in archivio)" : "");
@@ -258,6 +242,9 @@ export async function cerca(domanda: string): Promise<Trovato[]> {
     ...c.map((x) => ({ tipo: "Cliente", testo: x.nome + nota(!!x.archiviatoIl), href: `/clienti/${x.codice}` })),
     ...p.map((x) => ({ tipo: "Preventivo", testo: `${x.codice} · ${x.titolo}${nota(!!x.archiviatoIl)}`, href: `/preventivi/${x.codice}` })),
     ...o.map((x) => ({ tipo: "Ordine", testo: `${x.codice} · ${x.titolo}`, href: `/ordini/${x.codice}` })),
+    ...d.map((x) => ({ tipo: "DDT", testo: `${x.numero} · ${x.destinatario}`, href: `/stampa/ddt/${encodeURIComponent(x.numero)}` })),
+    ...t.map((x) => ({ tipo: "Trattativa", testo: `${x.titolo} · ${x.cliente} (${x.fase})`, href: "/trattative" })),
     ...a.map((x) => ({ tipo: "Articolo", testo: `${x.nome} · ${x.qty} pz${nota(!x.attivo)}`, href: `/inventario/${encodeURIComponent(x.codice)}` })),
-  ].slice(0, 10);
+    ...r.map((x) => ({ tipo: "Acquisto", testo: `${x.codice} · ${x.articolo} (${x.stato})`, href: "/inventario?tab=acquisti" })),
+  ].slice(0, 14);
 }

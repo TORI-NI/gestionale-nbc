@@ -1,9 +1,11 @@
 import "server-only";
-import { and, asc, countDistinct, eq, inArray, ne, notLike } from "drizzle-orm";
+import { and, countDistinct, eq, gte, ne, notLike } from "drizzle-orm";
 import type { Tx } from "@/db";
 import {
   articoli,
   clienti,
+  commercialistaLog,
+  ddt,
   eventi,
   modelloRighe,
   modificheFiscali,
@@ -14,14 +16,15 @@ import {
   preventivoRighe,
   richiesteAcquisto,
   richiesteCliente,
+  richiesteModifica,
   richiesteProroga,
   storico,
   trattative,
 } from "@/db/schema";
 import type { TipoScheda } from "@/lib/dominio";
-import { giorno } from "@/lib/formato";
+import { giorno, isoData } from "@/lib/formato";
 import type { Persona } from "@/lib/sessione";
-import { Avviso } from "./esegui";
+import { Avviso, annota, avvisa } from "./esegui";
 import { GIACENZA_INIZIALE, RETTIFICA } from "./magazzino";
 import { richiediSenzaPratiche } from "./pratiche";
 
@@ -34,9 +37,11 @@ export type Scheda = {
   href: string;
   riferimenti: string[];
   responsabileId: number | null;
+  /** Solo per gli eventi: quelli di tipo «Amministrazione» li gestisce anche l'Amministrazione (#87). */
+  tipoEvento?: string;
   archiviata: boolean;
   /** Cronologia della scheda, se ne ha una. */
-  storico?: { clienteId: number } | { preventivoId: number };
+  storico?: { clienteId: number } | { preventivoId: number } | { ordineId: number };
   /** Cliente a cui la scheda appartiene: conserva la nota dell'eliminazione. */
   clienteId?: number;
   /** Ferma l'archiviazione con un Avviso se c'è qualcosa ancora in corso. */
@@ -109,6 +114,7 @@ const evento: Carica = async (tx, io, [id]) => {
     href: e.archiviatoIl ? "/calendario?tab=archiviati" : `/calendario?dal=${e.data}`,
     riferimenti: [id],
     responsabileId: e.staffId,
+    tipoEvento: e.tipo,
     archiviata: !!e.archiviatoIl,
     segna: (motivo) => tx.update(eventi).set(firma(io, motivo)).where(eq(eventi.id, e.id)),
     elimina: () => tx.delete(eventi).where(eq(eventi.id, e.id)),
@@ -171,7 +177,49 @@ const articolo: Carica = async (tx, io, [codice]) => {
   };
 };
 
-const CARICA: Record<TipoScheda, Carica> = { Cliente: cliente, Trattativa: trattativa, Evento: evento, Preventivo: preventivo, Articolo: articolo };
+/**
+ * #84: un ordine spedito si archivia; si elimina solo se è nato per errore e non ha ancora mosso niente.
+ * Il preventivo torna «Inviato» e chi lo seguiva viene avvisato.
+ */
+const ordine: Carica = async (tx, io, [id]) => {
+  const [o] = await tx.select().from(ordini).where(eq(ordini.id, idNumerico(id))).for("update");
+  if (!o) return null;
+  return {
+    nome: `Ordine ${o.codice}`,
+    desinenza: "o",
+    href: `/ordini/${o.codice}`,
+    riferimenti: [id],
+    responsabileId: null,
+    archiviata: !!o.archiviatoIl,
+    storico: { ordineId: o.id },
+    clienteId: o.clienteId,
+    primaDiArchiviare: async () => {
+      if (o.stato !== "Pronto / Spedito") throw new Avviso(`L'ordine ${o.codice} è ancora in lavorazione: si archivia quando è pronto o spedito.`);
+    },
+    segna: (motivo) => tx.update(ordini).set(firma(io, motivo)).where(eq(ordini.id, o.id)),
+    legami: async () => {
+      const inviati = await tx.$count(commercialistaLog, and(eq(commercialistaLog.direzione, "Inviato"), gte(commercialistaLog.data, isoData(o.creatoIl))));
+      return [
+        ...(o.prelevatoIl ? ["i pezzi già prelevati dal magazzino"] : []),
+        ...((await tx.$count(ddt, eq(ddt.ordineId, o.id))) ? ["un DDT"] : []),
+        ...((await tx.$count(movimenti, eq(movimenti.ordineId, o.id))) ? ["movimenti di magazzino"] : []),
+        ...(inviati ? ["un invio al commercialista dopo l'accettazione"] : []),
+      ];
+    },
+    elimina: async () => {
+      await tx.delete(storico).where(eq(storico.ordineId, o.id));
+      await tx.delete(richiesteModifica).where(eq(richiesteModifica.ordineId, o.id));
+      await tx.delete(ordini).where(eq(ordini.id, o.id)); // le righe seguono l'ordine
+      if (!o.preventivoId) return;
+      const [p] = await tx.update(preventivi).set({ stato: "Inviato" }).where(eq(preventivi.id, o.preventivoId)).returning();
+      await annota(tx, io, { preventivoId: p.id }, `Ordine ${o.codice} eliminato: il preventivo torna «Inviato»`);
+      const persone = [p.responsabileId, ...(o.tecnicoId ? [o.tecnicoId] : [])];
+      await avvisa(tx, io, { persone }, `Ordine ${o.codice} eliminato dal CEO: ${p.codice} torna «Inviato»`, `/preventivi/${p.codice}`);
+    },
+  };
+};
+
+const CARICA: Record<TipoScheda, Carica> = { Cliente: cliente, Trattativa: trattativa, Evento: evento, Preventivo: preventivo, Articolo: articolo, Ordine: ordine };
 
 /** Le richieste di eliminazione sul vecchio log (#96) non hanno più una scheda: si chiudono senza eliminare nulla. */
 export const caricaScheda = async (tx: Tx, io: Persona, tipo: TipoScheda | "Log", riferimenti: string[]) => (tipo === "Log" ? null : CARICA[tipo](tx, io, riferimenti));

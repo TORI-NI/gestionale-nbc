@@ -45,8 +45,8 @@ const CampiArticolo = ({ a, ean = "" }: { a?: Articolo; ean?: string }) => (
 );
 
 /** Correzione dei dati di un articolo: il codice e la giacenza non si cambiano da qui. */
-export const ModificaArticolo = ({ a }: { a: Articolo }) => (
-  <FinestraModulo titolo="Modifica articolo" sotto={`${a.codice} · ${a.nome}`} bottone="Modifica" nomeAccessibile={`Modifica ${a.nome}`} azione={modificaArticolo} dati={{ codice: a.codice, aggiornatoIl: a.aggiornatoIl.toISOString() }} invia="Salva modifiche">
+export const ModificaArticolo = ({ a, classe }: { a: Articolo; classe?: string }) => (
+  <FinestraModulo titolo="Modifica articolo" sotto={`${a.codice} · ${a.nome}`} bottone="Modifica" nomeAccessibile={`Modifica ${a.nome}`} classe={classe} azione={modificaArticolo} dati={{ codice: a.codice, aggiornatoIl: a.aggiornatoIl.toISOString() }} invia="Salva modifiche">
     <CampiArticolo a={a} />
   </FinestraModulo>
 );

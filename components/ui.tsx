@@ -7,7 +7,7 @@ import { PER_PAGINA, type Pagina, indirizzo, numeriPagina, quanti } from "@/lib/
 import { Icona, type NomeIcona } from "./icona";
 
 export const Tag = ({ colore = "gry", children }: { colore?: Colore; children: ReactNode }) => <span className={`tag t-${colore}`}>{children}</span>;
-export const Stato = ({ valore }: { valore: string }) => <Tag colore={coloreStato(valore)}>{valore}</Tag>;
+export const Stato = ({ valore, testo = valore }: { valore: string; testo?: string }) => <Tag colore={coloreStato(valore)}>{testo}</Tag>;
 
 const SFONDO: Record<Ruolo, string> = { ceo: "#1e3a5f", comm: "#2e809d", mag: "#c2702e", tec: "#7a4cc2", amm: "#2e9d5b" };
 export const Avatar = ({ persona }: { persona: { nome: string; ruolo: Ruolo } }) => (
@@ -149,6 +149,14 @@ export const Tabella = ({ colonne, children }: { colonne: (string | { testo: str
       <tbody>{children}</tbody>
     </table>
   </div>
+);
+
+/** Link di download verso /esporta: il file lo prepara il server, che ricontrolla il ruolo. */
+export const Esporta = ({ tipo, formato, testo = "Esporta CSV" }: { tipo: string; formato?: string; testo?: string }) => (
+  <a className="btn" href={`/esporta/${tipo}${formato ? `?formato=${formato}` : ""}`} download>
+    <Icona nome="dl" />
+    {testo}
+  </a>
 );
 
 /** Pagine di un elenco (lib/pagine.ts); con una pagina sola non compare. `parametri` sono i filtri da non perdere. */

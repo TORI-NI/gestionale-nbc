@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { articoli, clienti, movimenti, ordineRighe, ordini } from "@/db/schema";
 import { statoCliente } from "@/lib/cliente";

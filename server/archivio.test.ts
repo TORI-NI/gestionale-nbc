@@ -124,6 +124,15 @@ describe("archiviare e ripristinare", () => {
     expect(await modificaEvento(modulo({ id: evento.id, titolo: "Altro", tipo: "Consegna", data: oggi(), ora: "11:00" }))).toMatchObject({ ok: false });
   });
 
+  it("il CEO modifica l'evento di un altro, che riceve un avviso; un collega no (#87)", async () => {
+    const campi = { id: evento.id, titolo: "Spostato", tipo: evento.tipo, data: oggi(), ora: "11:00" };
+    come("comm");
+    expect(await modificaEvento(modulo(campi))).toMatchObject({ ok: false });
+    come("ceo");
+    expect(await modificaEvento(modulo(campi))).toMatchObject({ ok: true });
+    expect(await avvisiDi("tec")).toContain(`A. Neri ha modificato il tuo evento «${evento.titolo}»`);
+  });
+
   it("un preventivo in archivio non si modifica; uno che aspetta il CEO non si archivia", async () => {
     await db.update(preventivi).set({ stato: "In approvazione CEO" });
     expect(await archivia("Preventivo", preventivo.id)).toMatchObject({ ok: false, messaggio: "Il preventivo PV-1 aspetta la decisione del CEO: si può archiviare dopo." });

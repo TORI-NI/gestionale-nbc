@@ -55,7 +55,7 @@ await db.transaction(async (tx) => {
     )
     .returning();
   const chi = (nome: string) => staff.find((s) => s.nome === nome)!.id;
-  const [ceo, comm, mag, tec1, tec2, amm] = ["N. Bartoli", "M. Bianchi", "G. Russo", "L. Marini", "S. Ferri", "A. Conti"].map(chi);
+  const [ceo, comm, mag, tec1, , amm] = ["N. Bartoli", "M. Bianchi", "G. Russo", "L. Marini", "S. Ferri", "A. Conti"].map(chi);
 
   const [rossi, legale, creator, delta] = (
     await tx
@@ -169,14 +169,6 @@ await db.transaction(async (tx) => {
     { codice: "PM-012", staffId: mag, tipo: "Permesso (2 ore)", dal: "2026-12-05", al: "2026-12-05", motivo: "Commissioni personali", stato: "Approvato" },
     { codice: "PM-013", staffId: comm, tipo: "Ferie (più giorni)", dal: "2026-12-23", al: "2026-12-24", motivo: "Ferie natalizie", stato: "Approvato" },
     { codice: "PM-014", staffId: tec1, tipo: "Permesso (4 ore)", dal: "2026-12-18", al: "2026-12-18", motivo: "Visita medica specialistica" },
-  ]);
-
-  const busta = (staffId: number, cognome: string, netto: number, letta: boolean) => ({
-    staffId, mese: "2026-11-01", netto, file: `Cedolino_Nov2026_${cognome}.pdf`, pubblicataIl: "2026-12-05", lettaIl: letta ? alle("2026-12-07T09:00") : null,
-  });
-  await tx.insert(t.bustePaga).values([
-    busta(tec1, "Marini", 1840, false), busta(comm, "Bianchi", 2120, true), busta(mag, "Russo", 1710, true),
-    busta(amm, "Conti", 1890, true), busta(tec2, "Ferri", 1680, false),
   ]);
 
   await tx.insert(t.documenti).values([

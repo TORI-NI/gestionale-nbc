@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { CaricaBolla } from "@/components/bolla";
-import { AzioniArchivio, NotaArchivio, TagEliminazione } from "@/components/archivio";
+import { Archivia, AzioniArchivio, NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { type CampoFiltro, Filtri } from "@/components/filtri";
 import { AggiornaGiacenza } from "@/components/giacenza";
 import { Icona } from "@/components/icona";
@@ -21,7 +21,7 @@ import { articoliDi, contiene, elencoGiacenze, elencoMovimenti, ogniParola } fro
 import { eliminazioniAperte } from "@/server/eliminazioni";
 import { IN_CATALOGO, fabbisogno, riepilogoMagazzino } from "@/server/magazzino";
 import { generaDdtTrasferimento } from "@/server/trasferimenti";
-import { NuovoArticolo, Scansiona } from "@/components/articolo";
+import { ModificaArticolo, NuovoArticolo, Scansiona } from "@/components/articolo";
 
 export const metadata: Metadata = { title: "Magazzino" };
 
@@ -104,7 +104,8 @@ async function Giacenze({ modifica, parametri: p, decide }: { modifica: boolean;
           {modifica && a.attivo && (
             <td className="n">
               <RichiediAcquisto codice={a.codice} nome={a.nome} suggerita={Math.max(1, a.soglia * 2 - a.qty)} urgente={a.qty <= a.soglia} />{" "}
-              <AggiornaGiacenza codice={a.codice} nome={a.nome} qty={a.qty} classe="btn sm" />
+              <AggiornaGiacenza codice={a.codice} nome={a.nome} qty={a.qty} classe="btn sm" /> <ModificaArticolo a={a} classe="btn sm" />{" "}
+              <Archivia tipo="Articolo" id={a.codice} nome={a.nome} classe="btn sm" />
             </td>
           )}
         </tr>

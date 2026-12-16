@@ -3,12 +3,14 @@ import Link from "next/link";
 import { AggiornamentoAutomatico } from "@/components/aggiornamento";
 import { BottoneTema, Campanella, MenuLaterale, MenuTelefono, Ricerca, type VoceMenu } from "@/components/barra";
 import { ControlloInattivita } from "@/components/inattivita";
+import { VisitaGuidata } from "@/components/visita";
 import { Avatar } from "@/components/ui";
 import { db } from "@/db";
-import { blocchiAccesso, bustePaga, comunicazioni, comunicazioniLetture, modificheFiscali, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteEliminazione, richiesteModifica, richiesteProroga } from "@/db/schema";
+import { blocchiAccesso, comunicazioni, comunicazioniLetture, modificheFiscali, notifiche, ordini, permessi, preventivi, richiesteAcquisto, richiesteEliminazione, richiesteModifica, richiesteProroga } from "@/db/schema";
 import { NOME_RUOLO, type StatoAcquisto, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
 import { MENU } from "@/lib/menu";
+import { passiVisita } from "@/lib/visita";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { esci } from "@/server/accesso";
 import { concludiEliminazioni } from "@/server/eliminazioni";
@@ -45,9 +47,8 @@ async function conteggi(io: Persona): Promise<Record<string, number>> {
   // richieste di acquisto che aspettano qualcosa da questo ruolo
   const acquisti = (stati: StatoAcquisto[]) => n(conn.select({ n: count() }).from(richiesteAcquisto).where(inArray(richiesteAcquisto.stato, stati)));
 
-  const [miei, buste, com] = await Promise.all([
+  const [miei, com] = await Promise.all([
     perRuolo[io.ruolo](),
-    n(conn.select({ n: count() }).from(bustePaga).where(and(eq(bustePaga.staffId, io.id), isNull(bustePaga.lettaIl)))),
     n(
       conn
         .select({ n: count() })
@@ -62,7 +63,7 @@ async function conteggi(io: Persona): Promise<Record<string, number>> {
         ),
     ),
   ]);
-  return { ...miei, "/spazio": buste + com };
+  return { ...miei, "/spazio": com };
 }
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
@@ -101,6 +102,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <header className="top">
             <Ricerca />
             <div className="sp" />
+            <VisitaGuidata personaId={io.id} passi={passiVisita(io.ruolo).filter((p) => !p.href || puoVedere(io.ruolo, p.href))} />
             <BottoneTema />
             <Campanella notifiche={avvisi.map((a) => ({ id: a.id, testo: a.testo, href: a.href, quando: istante(a.creatoIl), nuova: !a.lettaIl }))} />
             <form action={esci}>

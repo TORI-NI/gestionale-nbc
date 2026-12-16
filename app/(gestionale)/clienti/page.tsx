@@ -4,7 +4,7 @@ import { NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { StatoCliente } from "@/components/cliente";
 import { type CampoFiltro, Filtri } from "@/components/filtri";
 import { NuovoCliente } from "@/components/nuovo-cliente";
-import { Paginatore, Schede, Tabella, Tag, Testata } from "@/components/ui";
+import { Esporta, Paginatore, Schede, Tabella, Tag, Testata } from "@/components/ui";
 import { datiMancanti, elencoMancanti, giorniDa } from "@/lib/cliente";
 import type { StatoCliente as Stato } from "@/lib/dominio";
 import { quanti, testoFiltro } from "@/lib/pagine";
@@ -40,6 +40,7 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
   return (
     <>
       <Testata sezione="/clienti" titolo="Anagrafica Clienti" accanto={<Tag>{quanti(conta.tutti, CLIENTI)}</Tag>}>
+        <Esporta tipo="clienti" testo="Esporta tutti i clienti" />
         {(io.ruolo === "ceo" || io.ruolo === "comm") && <NuovoCliente />}
       </Testata>
       <Schede

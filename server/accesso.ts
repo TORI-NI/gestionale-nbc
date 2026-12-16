@@ -6,6 +6,8 @@ import { z } from "zod";
 import { apriDb } from "@/db";
 import { staff } from "@/db/schema";
 import { type Blocco, MESSAGGI } from "@/lib/accessi";
+import { leggiAccountDemo } from "@/lib/demo";
+import { RUOLI } from "@/lib/dominio";
 import { cancellaAttivita, segnaAttivita } from "@/lib/attivita";
 import { auth, gestisciAccount } from "@/lib/auth";
 import { inviaEmail } from "@/lib/email";
@@ -69,6 +71,20 @@ export async function accedi(dati: FormData): Promise<Esito> {
   return { ok: true, messaggio: "", vai: "/" };
 }
 
+/**
+ * Accesso demo in un clic: la password la legge il server da DEMO_ACCOUNT, il browser manda solo il ruolo.
+ * Passa da `accedi`, quindi registro accessi e blocchi restano gli stessi di un accesso normale.
+ */
+export async function accediDemo(dati: FormData): Promise<Esito> {
+  const ruolo = z.enum(RUOLI).safeParse(dati.get("ruolo"));
+  const account = ruolo.success ? leggiAccountDemo(process.env.DEMO_ACCOUNT)[ruolo.data] : undefined;
+  if (!account) return { ok: false, messaggio: "Accesso demo non disponibile per questo ruolo." };
+  const credenziali = new FormData();
+  credenziali.set("email", account.email);
+  credenziali.set("password", account.password);
+  return accedi(credenziali);
+}
+
 /** Uscita registrata a nome di chi ha la sessione; non deve mai impedire di uscire. */
 async function chiudiSessione(esito: "Uscita" | "Sessione scaduta") {
   try {
@@ -117,7 +133,7 @@ export async function richiediSblocco(dati: FormData): Promise<Esito> {
         `${persona.nome} (${persona.email}) chiede di sbloccare il suo account del gestionale.`,
         `L'account è stato bloccato per troppi tentativi di accesso sbagliati. Richiesta inviata il ${istante(ora)}.`,
         "",
-        "Per sbloccarlo: HR, Buste paga & Permessi → Accessi bloccati → Sblocca.",
+        "Per sbloccarlo: HR & Permessi → Accessi bloccati → Sblocca.",
       ].join("\n"),
       rispondiA: persona.email,
     });

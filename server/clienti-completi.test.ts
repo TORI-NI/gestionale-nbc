@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { articoli, clienti, preventivi } from "@/db/schema";
+import { articoli, clienti, notifiche, preventivi, storico } from "@/db/schema";
 import type { Persona } from "@/lib/sessione";
 import { type DbProva, aggiungiPersona, creaDbProva } from "@/test/db-prova";
 
@@ -9,7 +9,7 @@ vi.mock("@/db", () => ({ apriDb: () => ambiente.db, db: () => ambiente.db }));
 vi.mock("@/lib/sessione", () => ({ trovaPersona: async () => ambiente.io }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const { aggiungiVoce, confermaPreventivo, creaCliente, creaPreventivo, salvaAnagrafica, salvaDatiFiscali } = await import("./commerciale");
+const { accettaPreventivo, aggiungiVoce, confermaPreventivo, creaCliente, creaPreventivo, salvaAnagrafica, salvaDatiFiscali, segnaInviato } = await import("./commerciale");
 
 let db: DbProva;
 let comm: Persona;
@@ -98,5 +98,28 @@ describe("preventivo solo con cliente completo (#40)", () => {
     expect(await confermaPreventivo(modulo({ id: p.id }))).toMatchObject({ ok: true });
     expect(await stato()).toBe("Approvato");
     expect((await db.select().from(clienti).where(eq(clienti.id, c.id)))[0].sdi).toBe("M5UXCR1");
+  });
+});
+
+describe("preventivo per un privato con dati fiscali mancanti (#100)", () => {
+  it("si conferma, si invia e si accetta: resta scritto nello storico e avvisa il responsabile (se non è stato lui) e l'amministrazione", async () => {
+    const { p } = await bozzaPer({ tipo: "Privato", nome: "Luca Neri", telefono: "333 1", indirizzo: "Via Po 2" });
+    ambiente.io = await aggiungiPersona(db, "N. Bartoli", "ceo");
+    expect(await confermaPreventivo(modulo({ id: p.id }))).toMatchObject({ ok: true });
+    ambiente.io = comm;
+    expect(await segnaInviato(modulo({ id: p.id }))).toMatchObject({ ok: true });
+    expect(await accettaPreventivo(modulo({ id: p.id }))).toMatchObject({ ok: true });
+    const note = (await db.select().from(storico).where(eq(storico.preventivoId, p.id))).map((n) => n.testo);
+    expect(note).toContain("Confermato con anagrafica incompleta: manca Codice fiscale");
+    expect(note).toContain("Inviato con anagrafica incompleta: manca Codice fiscale");
+    const avvisi = await db.select().from(notifiche);
+    expect(avvisi.filter((a) => a.staffId === comm.id && a.testo.includes("mancano dati fiscali"))).toHaveLength(1);
+    expect(avvisi.some((a) => a.staffId === amm.id && a.testo.includes("non ha codice fiscale"))).toBe(true);
+  });
+
+  it("un'azienda incompleta resta bloccata", async () => {
+    const { p } = await bozzaPer({ telefono: "055 1" });
+    expect(await confermaPreventivo(modulo({ id: p.id }))).toMatchObject({ ok: false });
+    expect(await stato()).toBe("Bozza");
   });
 });

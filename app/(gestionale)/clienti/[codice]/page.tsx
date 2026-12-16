@@ -9,7 +9,7 @@ import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti, modificheFiscali, ordini, preventivi, staff, storico } from "@/db/schema";
-import { puoVedere } from "@/lib/dominio";
+import { nomeStatoPreventivo, puoVedere } from "@/lib/dominio";
 import { istante } from "@/lib/formato";
 import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
 import { DATI_FISCALI, type CampoFiscale, puoModificareAnagrafica, puoModificareDatiFiscali } from "@/lib/permessi-commerciali";
@@ -166,7 +166,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
               )}
               <span className="sp" />
               {p.archiviatoIl && <Tag>Archiviato</Tag>}
-              <Stato valore={p.stato} />
+              <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} />
             </div>
           ))}
           <h2 style={{ marginTop: 14 }}>Ordini ({od.length})</h2>

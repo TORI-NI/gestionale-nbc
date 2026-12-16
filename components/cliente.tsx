@@ -14,7 +14,15 @@ export function AnagraficaIncompleta({ cliente }: { cliente: Cliente }) {
   if (!mancanti.length) return null;
   return (
     <div className="alert a-amb" role="status">
-      <b>Anagrafica incompleta:</b> {elencoMancanti(mancanti)}. Il preventivo si può preparare, ma per confermarlo e inviarlo <Link href={`/clienti/${cliente.codice}`}>completa la scheda di {cliente.nome}</Link>.
+      {cliente.tipo === "Azienda" ? (
+        <>
+          <b>Anagrafica incompleta:</b> {elencoMancanti(mancanti)}. Il preventivo si può preparare, ma per confermarlo e inviarlo <Link href={`/clienti/${cliente.codice}`}>completa la scheda di {cliente.nome}</Link>.
+        </>
+      ) : (
+        <>
+          <b>Dati fiscali mancanti:</b> {elencoMancanti(mancanti)}. Il preventivo va avanti lo stesso, ma per la fattura <Link href={`/clienti/${cliente.codice}`}>completa la scheda di {cliente.nome}</Link>.
+        </>
+      )}
     </div>
   );
 }

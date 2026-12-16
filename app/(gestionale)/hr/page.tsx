@@ -1,21 +1,20 @@
-import { asc, desc } from "drizzle-orm";
+import { asc } from "drizzle-orm";
 import type { Metadata } from "next";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
-import { CaricaBusta } from "@/components/hr";
 import { SalvataggiFermati } from "@/components/salvataggi-fermati";
 import { Avatar, Campo, Scelta, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { bustePaga, staff } from "@/db/schema";
+import { staff } from "@/db/schema";
 import { NOME_RUOLO, RUOLI } from "@/lib/dominio";
 import { sbloccabile } from "@/lib/accessi";
-import { euro, giorno, istante, mese, oggi, periodo } from "@/lib/formato";
+import { giorno, istante, oggi, periodo } from "@/lib/formato";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { richiestePermesso } from "@/server/permessi";
 import { creaDipendente, decidiPermesso, impostaAttivo, inviaComunicazione, reimpostaPassword, sbloccaAccount } from "@/server/aziendale";
 import { accountBloccati } from "@/server/blocchi";
 import { RegistroAccessi } from "./accessi";
 
-export const metadata: Metadata = { title: "HR, Buste paga & Permessi" };
+export const metadata: Metadata = { title: "HR & Permessi" };
 
 async function Permessi() {
   const elenco = await richiestePermesso();
@@ -45,27 +44,6 @@ async function Permessi() {
               </>
             )}
           </td>
-        </tr>
-      ))}
-    </Tabella>
-  );
-}
-
-async function Buste() {
-  const elenco = await db().query.bustePaga.findMany({ with: { persona: true }, orderBy: [desc(bustePaga.mese), desc(bustePaga.id)] });
-  return (
-    <Tabella colonne={["Dipendente", "Mensilità", "Netto", "File PDF", "Stato lettura"]}>
-      {elenco.map((b) => (
-        <tr key={b.id}>
-          <td>
-            <Avatar persona={b.persona} /> <b>{b.persona.nome}</b>
-          </td>
-          <td>{mese(b.mese)}</td>
-          <td>
-            <b>{euro(b.netto)}</b>
-          </td>
-          <td className="small">{b.file}</td>
-          <td>{b.lettaIl ? <Tag colore="grn">Visualizzato dal dipendente</Tag> : <Tag colore="amb">Non ancora aperto</Tag>}</td>
         </tr>
       ))}
     </Tabella>
@@ -165,7 +143,7 @@ export default async function Hr({ searchParams }: { searchParams: Promise<Param
   const persone = await db().select().from(staff).orderBy(asc(staff.id));
   return (
     <>
-      <Testata sezione="/hr" titolo="Risorse Umane, Permessi & Buste Paga">
+      <Testata sezione="/hr" titolo="Risorse Umane & Permessi">
         <FinestraModulo titolo="Nuova comunicazione aziendale" bottone="+ Nuova comunicazione interna" azione={inviaComunicazione} invia="Invia a tutti i dipendenti">
           <div className="grid">
             <Campo etichetta="Oggetto *">
@@ -176,7 +154,7 @@ export default async function Hr({ searchParams }: { searchParams: Promise<Param
             </Campo>
           </div>
         </FinestraModulo>
-        {tab === "dipendenti" ? (
+        {tab === "dipendenti" && (
           <FinestraModulo titolo="Nuovo dipendente" bottone="+ Nuovo dipendente" classe="btn pri" azione={creaDipendente} invia="Crea account">
             <div className="grid g2">
               <Campo etichetta="Nome *">
@@ -202,8 +180,6 @@ export default async function Hr({ searchParams }: { searchParams: Promise<Param
               </Campo>
             </div>
           </FinestraModulo>
-        ) : (
-          <CaricaBusta persone={persone.filter((p) => p.attivo)} bottone="+ Carica busta paga" classe="btn pri" />
         )}
       </Testata>
       <Schede
@@ -211,16 +187,13 @@ export default async function Hr({ searchParams }: { searchParams: Promise<Param
         attiva={tab}
         voci={[
           ["permessi", "Richieste Permessi & Ferie"],
-          ["buste", "Buste Paga emesse"],
           ["dipendenti", "Elenco Dipendenti"],
           ["accessi", "Accessi bloccati"],
           ["registro", "Registro accessi"],
           ["salvataggi", "Salvataggi fermati"],
         ]}
       />
-      {tab === "buste" ? (
-        <Buste />
-      ) : tab === "dipendenti" ? (
+      {tab === "dipendenti" ? (
         <Dipendenti io={io} persone={persone} />
       ) : tab === "accessi" ? (
         <Bloccati />
