@@ -2,11 +2,27 @@
 import { useState } from "react";
 import type { Azione } from "@/lib/esito";
 import { type ArticoloDaContare, differenzeInventario } from "@/lib/inventario";
+import { trovaVoce } from "@/lib/lettura";
 import { componi, useAzione } from "./azioni";
+import { Fotocamera } from "./fotocamera";
 
 /** Modulo dell'inventario fisico: si scrivono i pezzi contati, si controlla il riepilogo, si conferma. */
-export function ConteggioInventario({ articoli, azione }: { articoli: ArticoloDaContare[]; azione: Azione }) {
+export function ConteggioInventario({ articoli, azione }: { articoli: (ArticoloDaContare & { ean?: string | null })[]; azione: Azione }) {
   const [scritti, setScritti] = useState<Record<string, string>>({});
+  const [avvisoLettura, setAvvisoLettura] = useState("");
+
+  // #101: la fotocamera trova l'articolo e mette il cursore sui suoi pezzi contati
+  const quandoLetto = (codice: string) => {
+    const a = trovaVoce(articoli, codice);
+    if (!a) {
+      setAvvisoLettura(`Il codice ${codice} non è tra gli articoli da contare.`);
+      return;
+    }
+    setAvvisoLettura("");
+    const campo = document.getElementById(`conta-${a.codice}`) as HTMLInputElement | null;
+    campo?.scrollIntoView({ behavior: "smooth", block: "center" });
+    campo?.focus();
+  };
   const [esegui, inCorso] = useAzione(azione);
   const { differenze, errori, contati, nonContati } = differenzeInventario(articoli, scritti);
   const confermabile = contati > 0 && errori.length === 0 && !inCorso;
@@ -19,6 +35,15 @@ export function ConteggioInventario({ articoli, azione }: { articoli: ArticoloDa
   };
 
   return (
+    <>
+    <div className="row" style={{ gap: 8, marginBottom: 10 }}>
+      <Fotocamera etichetta="Trova articolo con la fotocamera" quandoLetto={quandoLetto} />
+      {avvisoLettura && (
+        <span role="alert" className="ko-i small">
+          {avvisoLettura}
+        </span>
+      )}
+    </div>
     <div className="grid side2">
       <div className="card p0 scorri">
         <table className="stack">
@@ -38,6 +63,7 @@ export function ConteggioInventario({ articoli, azione }: { articoli: ArticoloDa
                 <td className="n">{a.qty} pz</td>
                 <td className="n">
                   <input
+                    id={`conta-${a.codice}`}
                     className="in"
                     type="number"
                     inputMode="numeric"
@@ -79,5 +105,6 @@ export function ConteggioInventario({ articoli, azione }: { articoli: ArticoloDa
         </p>
       </div>
     </div>
+    </>
   );
 }

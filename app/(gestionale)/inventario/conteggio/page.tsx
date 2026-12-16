@@ -15,7 +15,7 @@ export default async function InventarioFisico() {
   const io = await richiediPersona("/inventario");
   if (io.ruolo !== "ceo" && io.ruolo !== "mag") notFound();
   const elenco = await db()
-    .select({ codice: articoli.codice, nome: articoli.nome, qty: articoli.qty })
+    .select({ codice: articoli.codice, nome: articoli.nome, qty: articoli.qty, ean: articoli.ean })
     .from(articoli)
     .where(and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true)))
     .orderBy(asc(articoli.tipo), asc(articoli.nome));
