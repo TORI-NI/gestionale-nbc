@@ -3,7 +3,7 @@ import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db";
 import { articoli, clienti, modificheFiscali, ordineRighe, ordini, preventivi, preventivoRighe, richiesteCliente, richiesteProroga, staff, trattative } from "@/db/schema";
-import { CANALE_NON_INDICATO, CANALI_CLIENTE, FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, type TipoRichiestaCliente, TUTTI_CANALI_CLIENTE, totali, transizioneTrattativaConsentita } from "@/lib/dominio";
+import { CANALE_NON_INDICATO, CANALI_CLIENTE, FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, type TipoRichiestaCliente, TUTTI_CANALI_CLIENTE, faseDopoPreventivo, totali, transizioneTrattativaConsentita, trattativaConclusa } from "@/lib/dominio";
 import { cfValido, normalizzaCf, normalizzaPiva, pivaValida } from "@/lib/fiscale";
 import { datiMancanti, elencoMancanti } from "@/lib/cliente";
 import { aggiungiGiorni, giorno, isoData, oggi } from "@/lib/formato";
@@ -422,6 +422,31 @@ export async function spostaTrattativa(dati: FormData) {
 
 /* ---------- Preventivi ---------- */
 
+/** Trattativa scelta per un nuovo preventivo: aperta, dello stesso cliente e modificabile da chi crea il preventivo. */
+async function trattativaPerPreventivo(tx: Tx, io: Persona, id: number, clienteId: number) {
+  const [t] = await tx.select().from(trattative).where(eq(trattative.id, id)).for("update");
+  if (!t || !puoModificareTrattativa(io.ruolo, io.id, t.responsabileId)) throw new Avviso("Trattativa non disponibile o modifica non autorizzata.");
+  if (t.clienteId !== clienteId) throw new Avviso(`La trattativa «${t.titolo}» è di un altro cliente.`);
+  if (t.archiviatoIl) throw new Avviso("La trattativa è archiviata: ripristinala prima di collegarla.");
+  if (trattativaConclusa(t.fase)) throw new Avviso(`La trattativa «${t.titolo}» è conclusa: non riceve nuovi preventivi.`);
+  return t;
+}
+
+/** Porta avanti la trattativa collegata dopo l'invio o l'accettazione del preventivo; le archiviate e le concluse restano ferme. */
+async function aggiornaTrattativaCollegata(tx: Tx, io: Persona, p: typeof preventivi.$inferSelect, passo: "inviato" | "accettato") {
+  if (!p.trattativaId) return;
+  const [t] = await tx.select().from(trattative).where(eq(trattative.id, p.trattativaId)).for("update");
+  const fase = t && !t.archiviatoIl ? faseDopoPreventivo(t.fase, passo) : null;
+  if (!t || !fase) return;
+  // nuova versione della scheda: chi l'aveva aperta prima non salva sopra questo cambio (#62)
+  await tx
+    .update(trattative)
+    .set({ fase, aggiornatoIl: sql`greatest(now(), ${trattative.aggiornatoIl} + interval '1 millisecond')`, aggiornatoDaId: io.id })
+    .where(eq(trattative.id, t.id));
+  const nome = FASI.find((f) => f.id === fase)?.nome ?? fase;
+  await annota(tx, io, { preventivoId: p.id }, `Trattativa «${t.titolo}» spostata in «${nome}»`);
+}
+
 const MODELLI = {
   custom: ["CPU-I7-14", "RAM-32-D5", "SSD-NV-2T", "GPU-4070S", "PSU-850G", "CASE-PRO", "LIC-W11P", "SRV-BUILD"].map((c) => [c, 1] as const),
   peri: [["MON-27Q", 2], ["KEY-MECH", 2]] as const,
@@ -455,18 +480,20 @@ export async function creaPreventivo(dati: FormData) {
     clienteId: idRiga,
     modello: z.string().regex(/^(custom|peri|vuoto|m-\d+)$/, "Modello non valido"),
     titolo: testo("Titolo proposta"),
+    trattativaId: idRiga.or(z.literal("").transform(() => null)).optional(),
   });
   return esegui(VENDITE, schema, dati, async ({ tx, io, dati }) => {
     await richiediClienteAttivo(tx, dati.clienteId);
+    const trattativa = dati.trattativaId ? await trattativaPerPreventivo(tx, io, dati.trattativaId, dati.clienteId) : null;
     const anno = oggi().slice(0, 4);
     const codice = `PV-${anno}-${cifre(await prossimo(tx, `PV-${anno}`), 3)}`;
-    const [p] = await tx.insert(preventivi).values({ codice, clienteId: dati.clienteId, responsabileId: io.id, titolo: dati.titolo, scadenza: aggiungiGiorni(oggi(), GIORNI_SCADENZA) }).returning();
-    let nota = "Preventivo creato";
+    const [p] = await tx.insert(preventivi).values({ codice, clienteId: dati.clienteId, trattativaId: trattativa?.id ?? null, responsabileId: io.id, titolo: dati.titolo, scadenza: aggiungiGiorni(oggi(), GIORNI_SCADENZA) }).returning();
+    let nota = trattativa ? `Preventivo creato per la trattativa «${trattativa.titolo}»` : "Preventivo creato";
     let avvisoSaltati = "";
     if (dati.modello.startsWith(PREFISSO_MODELLO)) {
       const { modello, voci, saltati } = await vociDaModello(tx, Number(dati.modello.slice(PREFISSO_MODELLO.length)));
       if (voci.length) await tx.insert(preventivoRighe).values(voci.map((v) => ({ ...v, preventivoId: p.id })));
-      nota = `Preventivo creato dal modello «${modello.nome}»${saltati.length ? ` · non copiati perché archiviati: ${saltati.join(", ")}` : ""}`;
+      nota = `${nota} dal modello «${modello.nome}»${saltati.length ? ` · non copiati perché archiviati: ${saltati.join(", ")}` : ""}`;
       if (saltati.length) avvisoSaltati = ` (${saltati.length} ${saltati.length === 1 ? "articolo archiviato non copiato" : "articoli archiviati non copiati"})`;
     } else {
       const voci = MODELLI[dati.modello as keyof typeof MODELLI];
@@ -565,6 +592,7 @@ export async function segnaInviato(dati: FormData) {
     const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
     await cambiaStato(tx, io, p.id, { stato: "Inviato" }, `PDF inviato via email a ${c.email}`);
     await annota(tx, io, { clienteId: c.id }, `Inviato preventivo ${p.codice} via email`);
+    await aggiornaTrattativaCollegata(tx, io, p, "inviato");
     return "Segnato come inviato";
   });
 }
@@ -579,6 +607,7 @@ export async function accettaPreventivo(dati: FormData) {
     await tx.insert(ordineRighe).values(righe.map((r) => ({ ordineId: o.id, articoloCodice: r.articoloCodice, descrizione: r.descrizione, qty: r.qty })));
     await annota(tx, io, { ordineId: o.id }, `Ordine creato da preventivo accettato ${p.codice}`);
     await cambiaStato(tx, io, p.id, { stato: "Accettato" }, `Cliente ha accettato · Generato ordine ${codice}`);
+    await aggiornaTrattativaCollegata(tx, io, p, "accettato");
     await avvisa(tx, io, { ruoli: ["mag"] }, `Nuovo ordine ${codice} da preparare e assegnare`, `/ordini/${codice}`);
     return { messaggio: `Ordine ${codice} inviato al Magazziniere`, vai: `/ordini/${codice}` };
   });

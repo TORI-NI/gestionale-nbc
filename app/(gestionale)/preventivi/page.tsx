@@ -13,6 +13,7 @@ import { euro, giorno } from "@/lib/formato";
 import { richiediPersona } from "@/lib/sessione";
 import { eliminaModello } from "@/server/commerciale";
 import { eliminazioniAperte } from "@/server/eliminazioni";
+import { trattativeAperte } from "@/server/trattative-aperte";
 
 export const metadata: Metadata = { title: "Preventivi" };
 
@@ -21,19 +22,20 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
   // l'Amministrazione vede i clienti (#64) ma non crea preventivi
   const vende = io.ruolo === "ceo" || io.ruolo === "comm";
   const inArchivio = (await searchParams).tab === "archiviati";
-  const [tutti, anagrafiche, modelli, eliminazioni] = await Promise.all([
+  const [tutti, anagrafiche, modelli, eliminazioni, aperte] = await Promise.all([
     db().query.preventivi.findMany({ with: { cliente: true, righe: true, archiviatoDa: { columns: { nome: true } } }, orderBy: desc(preventivi.id) }),
     // #64: i clienti disattivati o archiviati non ricevono nuovi preventivi
     vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(and(isNull(clienti.disattivatoIl), isNull(clienti.archiviatoIl))).orderBy(asc(clienti.nome)) : [],
     vende ? db().query.modelliPreventivo.findMany({ with: { righe: true, autore: true }, orderBy: asc(modelliPreventivo.nome) }) : [],
     eliminazioniAperte("Preventivo"),
+    vende ? trattativeAperte(io) : [],
   ]);
   const archiviati = tutti.filter((p) => p.archiviatoIl);
   const elenco = inArchivio ? archiviati : tutti.filter((p) => !p.archiviatoIl);
   return (
     <>
       <Testata briciole="Preventivi" titolo="Preventivi (Setup & Periferiche)">
-        {vende && <NuovoPreventivo clienti={anagrafiche} modelli={modelli} />}
+        {vende && <NuovoPreventivo clienti={anagrafiche} modelli={modelli} trattative={aperte} />}
       </Testata>
       <Schede
         base="/preventivi"

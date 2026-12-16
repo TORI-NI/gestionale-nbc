@@ -25,6 +25,7 @@ import {
   salvaDatiFiscali,
 } from "@/server/commerciale";
 import { eliminazioniAperte } from "@/server/eliminazioni";
+import { trattativeAperte } from "@/server/trattative-aperte";
 
 export const metadata: Metadata = { title: "Cliente" };
 
@@ -48,6 +49,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
     eliminazioniAperte("Cliente"),
   ]);
   const vende = io.ruolo === "ceo" || io.ruolo === "comm";
+  const aperte = vende ? await trattativeAperte(io, c.id) : [];
   // #61: chi può cambiare i dati; gli altri commerciali vedono il cliente e aggiungono note
   const anagrafica = puoModificareAnagrafica(io.ruolo, io.id, c.responsabileId);
   const fiscali = puoModificareDatiFiscali(io.ruolo);
@@ -69,7 +71,7 @@ export default async function Cliente({ params }: { params: Promise<{ codice: st
           </>
         }
       >
-        {vende && !c.disattivatoIl && !c.archiviatoIl && <NuovoPreventivo clienti={[c]} />}
+        {vende && !c.disattivatoIl && !c.archiviatoIl && <NuovoPreventivo clienti={[c]} trattative={aperte} />}
         {io.ruolo === "ceo" && !c.disattivatoIl && (
           <FinestraModulo titolo={`Disattiva ${c.nome}`} bottone="Disattiva cliente" classe="btn dang" azione={disattivaCliente} dati={{ id: c.id }} invia="Disattiva">
             <p className="small mut" style={{ marginTop: 0 }}>

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type MouseEvent, useOptimistic, useState, useTransition } from "react";
 import { FASI, NOME_RUOLO, transizioneTrattativaConsentita, type Ruolo } from "@/lib/dominio";
@@ -8,10 +9,10 @@ import { Archivia, Elimina, EliminazioneInAttesa } from "./archivio";
 import { componi, FinestraModulo } from "./azioni";
 import { assegnaResponsabileTrattativa } from "@/server/responsabile-trattativa";
 import { mostra } from "./toast";
-import { Avatar, Campo, Scelta, Segmenti, Sezione } from "./ui";
+import { Avatar, Campo, Scelta, Segmenti, Sezione, Stato } from "./ui";
 
 type ClienteScelto = { id: number; nome: string };
-type Scheda = { modificabile: boolean; inAttesa: boolean; responsabileId: number; aggiornatoIl: string; id: number; clienteId: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
+type Scheda = { modificabile: boolean; inAttesa: boolean; responsabileId: number; aggiornatoIl: string; id: number; clienteId: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo }; preventivi: { codice: string; stato: string }[] };
 
 /** Campi della trattativa, uguali per crearla e per modificarla: prima di cosa si tratta, poi cosa fare adesso. */
 export const CampiTrattativa = ({ clienti, valori: v }: { clienti: ClienteScelto[]; valori: { fase?: string; clienteId?: number; titolo?: string; valore: number; prossimaAzione: string; entro: string | null } }) => (
@@ -49,6 +50,26 @@ export const CampiTrattativa = ({ clienti, valori: v }: { clienti: ClienteScelto
       </Campo>
     </Sezione>
   </>
+);
+
+/** Preventivi nati dalla trattativa: l'invio e l'accettazione ne aggiornano la fase. */
+const PreventiviCollegati = ({ preventivi }: { preventivi: Scheda["preventivi"] }) => (
+  <Sezione titolo="Preventivi collegati">
+    {preventivi.length === 0 ? (
+      <p className="small mut" style={{ margin: 0 }}>
+        Nessuno: scegli questa trattativa quando crei un preventivo per il cliente.
+      </p>
+    ) : (
+      preventivi.map((p) => (
+        <div key={p.codice} className="row">
+          <Link href={`/preventivi/${p.codice}`}>
+            <b>{p.codice}</b>
+          </Link>
+          <Stato valore={p.stato} />
+        </div>
+      ))
+    )}
+  </Sezione>
 );
 
 /** Un clic in qualsiasi punto della scheda vale come sul suo titolo; dentro la finestra aperta no. */
@@ -176,6 +197,7 @@ export function Kanban({ schede, clienti, responsabili, puoAssegnare, decide }: 
                     {s.inAttesa && <EliminazioneInAttesa style={{ marginBottom: 16 }} />}
                     {/* il cliente attuale resta tra le scelte anche se nel frattempo è stato disattivato */}
                     <CampiTrattativa clienti={clienti.some((c) => c.id === s.clienteId) ? clienti : [{ id: s.clienteId, nome: s.cliente }, ...clienti]} valori={s} />
+                    <PreventiviCollegati preventivi={s.preventivi} />
                   </FinestraModulo>
                 ) : (
                   <b>{s.cliente}</b>
@@ -193,6 +215,7 @@ export function Kanban({ schede, clienti, responsabili, puoAssegnare, decide }: 
                     {s.entro && ` (entro ${giorno(s.entro)})`}
                   </div>
                 )}
+                {s.preventivi.length > 0 && <div className="small mut" style={{ marginTop: 6 }}>Preventivi: {s.preventivi.map((p) => p.codice).join(", ")}</div>}
                 {!s.modificabile && <div className="small mut" style={{ marginTop: 6 }}>Sola consultazione</div>}
                 {s.inAttesa && <EliminazioneInAttesa style={{ marginTop: 8 }} />}
               </div>

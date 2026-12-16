@@ -3,8 +3,10 @@ import { FinestraModulo } from "./azioni";
 import { Campo, Scelta } from "./ui";
 
 export type ModelloSalvato = { id: number; nome: string };
+/** Trattativa aperta a cui collegare il preventivo; il server controlla che sia dello stesso cliente. */
+export type TrattativaAperta = { id: number; titolo: string; cliente: string };
 
-export const NuovoPreventivo = ({ clienti, modelli = [] }: { clienti: { id: number; nome: string }[]; modelli?: ModelloSalvato[] }) => (
+export const NuovoPreventivo = ({ clienti, modelli = [], trattative = [] }: { clienti: { id: number; nome: string }[]; modelli?: ModelloSalvato[]; trattative?: TrattativaAperta[] }) => (
   <FinestraModulo titolo="Nuovo preventivo" bottone="+ Nuovo preventivo" classe="btn pri" azione={creaPreventivo} invia="Crea preventivo">
     <div className="grid g2">
       <Campo etichetta="Cliente">
@@ -28,5 +30,15 @@ export const NuovoPreventivo = ({ clienti, modelli = [] }: { clienti: { id: numb
         <input className="in" name="titolo" required defaultValue="Fornitura Setup Hardware Custom" />
       </Campo>
     </div>
+    {trattative.length > 0 && (
+      <div style={{ marginTop: 10 }}>
+        <Campo etichetta="Trattativa collegata">
+          <Scelta name="trattativaId" defaultValue="" voci={[{ valore: "", testo: "Nessuna trattativa" }, ...trattative.map((t) => ({ valore: t.id, testo: `${t.cliente} · ${t.titolo}` }))]} />
+        </Campo>
+        <p className="small mut" style={{ margin: "6px 0 0" }}>
+          Stesso cliente del preventivo. All&apos;invio la trattativa passa a «Preventivo inviato», all&apos;accettazione a «Vinta».
+        </p>
+      </div>
+    )}
   </FinestraModulo>
 );
