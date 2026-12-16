@@ -1,11 +1,11 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Archivia, AvvisoArchivio, AvvisoEliminazione, Elimina, Ripristina } from "@/components/archivio";
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
 import { Icona } from "@/components/icona";
 import { AnagraficaIncompleta } from "@/components/cliente";
+import { Link } from "@/components/link";
 import { DettaglioScadenza } from "@/components/scadenza";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
 import { VocePersonalizzata } from "@/components/voce";

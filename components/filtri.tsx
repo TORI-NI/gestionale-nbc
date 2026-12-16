@@ -1,8 +1,8 @@
 "use client";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 import { indirizzo } from "@/lib/pagine";
+import { Link } from "./link";
 import { Scelta } from "./ui";
 
 type Voce = { valore: string | number; testo: string };

@@ -1,9 +1,9 @@
 import { and, asc, desc, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { Pulsante } from "@/components/azioni";
 import { type CampoFiltro, Filtri } from "@/components/filtri";
+import { Link } from "@/components/link";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { EtichetteScadenza } from "@/components/scadenza";
 import { Esporta, Paginatore, Schede, Stato, Tabella, Testata } from "@/components/ui";

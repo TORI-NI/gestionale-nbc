@@ -9,12 +9,13 @@ import { INATTIVITA_MS, MARGINE_SERVER_MS, inattivo } from "./accessi";
 export const COOKIE_ATTIVITA = "ultima_attivita";
 
 const codifica = new TextEncoder();
-let chiave: Promise<CryptoKey> | undefined;
+let chiave: CryptoKey | undefined;
 
-function chiaveFirma() {
+/** Si conserva la chiave pronta, non la promessa: se la richiesta che l'ha creata viene interrotta, le altre la aspetterebbero per sempre. */
+async function chiaveFirma() {
   const segreto = process.env.NEON_AUTH_COOKIE_SECRET;
   if (!segreto) throw new Error("Variabile d'ambiente mancante: NEON_AUTH_COOKIE_SECRET");
-  chiave ??= crypto.subtle.importKey("raw", codifica.encode("attivita:" + segreto), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+  chiave ??= await crypto.subtle.importKey("raw", codifica.encode("attivita:" + segreto), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
   return chiave;
 }
 

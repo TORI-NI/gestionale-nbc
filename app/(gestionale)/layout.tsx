@@ -1,8 +1,8 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
-import Link from "next/link";
 import { AggiornamentoAutomatico } from "@/components/aggiornamento";
 import { BottoneTema, Campanella, MenuLaterale, MenuTelefono, Ricerca, type VoceMenu } from "@/components/barra";
 import { ControlloInattivita } from "@/components/inattivita";
+import { Link } from "@/components/link";
 import { VisitaGuidata } from "@/components/visita";
 import { Avatar } from "@/components/ui";
 import { db } from "@/db";

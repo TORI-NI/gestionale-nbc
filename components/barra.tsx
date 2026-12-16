@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { cambiaTema } from "@/server/accesso";
@@ -7,6 +6,7 @@ import { type Trovato, cerca, segnaNotificheLette } from "@/server/aziendale";
 import { Finestra, useChiudi } from "./azioni";
 import { coloreGruppo } from "@/lib/menu";
 import { Icona, type NomeIcona } from "./icona";
+import { Link } from "./link";
 
 export type VoceMenu = { href: string; nome: string; icona: NomeIcona; sezione: string; conta: number };
 

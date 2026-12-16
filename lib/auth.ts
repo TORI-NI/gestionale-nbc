@@ -23,6 +23,20 @@ export function auth() {
 }
 
 /**
+ * Sessione letta mentre si prepara una pagina, dove i cookie non si possono scrivere: il rinnovo lo fa `proxy.ts`.
+ * Se il servizio chiede comunque di cambiare un cookie, la sessione non vale più (scaduta o revocata) e si rientra
+ * dall'accesso, invece di mostrare una pagina di errore.
+ */
+export async function leggiSessione() {
+  try {
+    return (await auth().getSession({ query: { disableRefresh: true } })).data;
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("Cookies can only be modified")) return null;
+    throw e;
+  }
+}
+
+/**
  * Gestione degli account (creazione, reset password, blocco). Nessun dipendente ha il ruolo admin su
  * Neon Auth: chi lo avesse potrebbe chiamare Neon direttamente e saltare le regole di questa app.
  * Le operazioni le fa un account di servizio, dopo che l'azione ha controllato chi la chiede.

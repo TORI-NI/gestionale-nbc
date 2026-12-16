@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { type Classe, DESCRIZIONE_CLASSE, analizzaVendite, valutaClienti } from "@/lib/analisi";
 import type { Colore } from "@/lib/dominio";
 import { euro, isoData, mese } from "@/lib/formato";

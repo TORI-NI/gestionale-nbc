@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { StatoCliente } from "@/components/cliente";
 import { type CampoFiltro, Filtri } from "@/components/filtri";
+import { Link } from "@/components/link";
 import { NuovoCliente } from "@/components/nuovo-cliente";
 import { Esporta, Paginatore, Schede, Tabella, Tag, Testata } from "@/components/ui";
 import { datiMancanti, elencoMancanti, giorniDa } from "@/lib/cliente";
