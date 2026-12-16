@@ -1,33 +1,51 @@
-import { desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Avatar, Stato, Tabella, Tag, Testata } from "@/components/ui";
+import { type CampoFiltro, Filtri } from "@/components/filtri";
+import { Avatar, Paginatore, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { ordini } from "@/db/schema";
+import { STATI_ORDINE } from "@/lib/dominio";
+import { quanti, sfoglia, testoFiltro } from "@/lib/pagine";
 import { richiediPersona } from "@/lib/sessione";
+import { clientiDi, contiene, ogniParola } from "@/server/elenchi";
 
 export const metadata: Metadata = { title: "Ordini" };
 
-export default async function Ordini() {
+const ORDINI = ["ordine", "ordini"] as const;
+const FILTRI: CampoFiltro[] = [
+  { tipo: "cerca", nome: "q", etichetta: "Cerca per codice, configurazione o cliente" },
+  { tipo: "scelta", nome: "stato", etichetta: "Stato", voci: [{ valore: "", testo: "Tutti gli stati" }, ...STATI_ORDINE.map((s) => ({ valore: s, testo: s }))] },
+];
+
+export default async function Ordini({ searchParams }: { searchParams: Promise<{ q?: string; stato?: string; pagina?: string }> }) {
   const io = await richiediPersona("/ordini");
   const tecnico = io.ruolo === "tec";
-  const elenco = await db().query.ordini.findMany({
-    where: tecnico ? or(eq(ordini.tecnicoId, io.id), isNull(ordini.tecnicoId)) : undefined,
-    with: { cliente: true, tecnico: true, ddt: true },
-    orderBy: desc(ordini.id),
-  });
+  const p = await searchParams;
+  const q = testoFiltro(p.q);
+  const stato = STATI_ORDINE.find((s) => s === p.stato);
+  const dove = and(
+    tecnico ? or(eq(ordini.tecnicoId, io.id), isNull(ordini.tecnicoId)) : undefined,
+    stato && eq(ordini.stato, stato),
+    ogniParola(q, (parola) => or(contiene(parola, ordini.codice, ordini.titolo), inArray(ordini.clienteId, clientiDi(parola)))),
+  );
+  const elenco = await sfoglia(p.pagina, db().$count(ordini, dove), (limit, offset) =>
+    db().query.ordini.findMany({ where: dove, with: { cliente: true, tecnico: true, ddt: true }, orderBy: desc(ordini.id), limit, offset }),
+  );
+  const valori = { q, stato: stato ?? "" };
   return (
     <>
       <Testata briciole="Ordini & Assemblaggio" titolo="Ordini di Lavorazione" sotto={tecnico ? "Ordini assegnati a te per assemblaggio e test" : "Il magazziniere prepara i componenti e assegna gli ordini ai tecnici"} />
+      <Filtri base="/ordini" campi={FILTRI} valori={valori} riassunto={quanti(elenco.totale, ORDINI)} />
       <Tabella colonne={["Ordine", "Cliente", "Setup / Configurazione", "Tecnico", "Stato", "DDT / Corriere"]}>
-        {elenco.length === 0 && (
+        {elenco.totale === 0 && (
           <tr>
             <td colSpan={6} className="empty">
-              Nessun ordine.
+              {q || stato ? "Nessun ordine trovato. Prova a cambiare i filtri." : "Nessun ordine."}
             </td>
           </tr>
         )}
-        {elenco.map((o) => (
+        {elenco.righe.map((o) => (
           <tr key={o.id} className="click">
             <td>
               <Link href={`/ordini/${o.codice}`}>
@@ -54,6 +72,7 @@ export default async function Ordini() {
           </tr>
         ))}
       </Tabella>
+      <Paginatore base="/ordini" parametri={valori} elenco={elenco} nomi={ORDINI} />
     </>
   );
 }

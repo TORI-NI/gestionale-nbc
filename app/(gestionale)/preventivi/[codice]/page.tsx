@@ -1,12 +1,14 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Archivia, AvvisoArchivio, AvvisoEliminazione, Elimina, Ripristina } from "@/components/archivio";
 import { CampoAuto, FinestraModulo, Modulo, Pulsante } from "@/components/azioni";
 import { Icona } from "@/components/icona";
 import { AnagraficaIncompleta } from "@/components/cliente";
-import { RiquadroScadenza } from "@/components/scadenza";
+import { DettaglioScadenza } from "@/components/scadenza";
 import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui";
+import { VocePersonalizzata } from "@/components/voce";
 import { db } from "@/db";
 import { articoli, clienti, preventivi, preventivoRighe, richiesteProroga, staff, storico } from "@/db/schema";
 import { FASI, SOGLIA_SCONTO, puoVedere, subtotale, totali } from "@/lib/dominio";
@@ -23,7 +25,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
   const io = await richiediPersona("/preventivi");
   const p = await db().query.preventivi.findFirst({
     where: eq(preventivi.codice, (await params).codice),
-    with: { cliente: true, trattativa: { columns: { titolo: true, fase: true } }, responsabile: { columns: { nome: true } }, archiviatoDa: { columns: { nome: true } }, righe: { orderBy: asc(preventivoRighe.id) }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
+    with: { cliente: true, responsabile: { columns: { nome: true } }, trattativa: true, archiviatoDa: { columns: { nome: true } }, righe: { orderBy: asc(preventivoRighe.id) }, storico: { orderBy: [desc(storico.creatoIl), desc(storico.id)] } },
   });
   if (!p) notFound();
 
@@ -54,7 +56,6 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
         briciole={`Preventivi › ${p.codice}`}
         titolo={`${p.codice} · ${p.cliente.nome}`}
         indietro="/preventivi"
-        sotto={p.trattativa ? `Trattativa: ${p.trattativa.titolo} · ${FASI.find((f) => f.id === p.trattativa!.fase)?.nome ?? p.trattativa.fase}` : undefined}
         accanto={
           <>
             <Stato valore={p.stato} />
@@ -88,54 +89,9 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
             Cliente ha accettato → Crea Ordine
           </Pulsante>
         )}
-        {vende && (
-          <FinestraModulo
-            titolo={`Duplica ${p.codice}`}
-            bottone="Duplica"
-            nomeAccessibile={`Duplica il preventivo ${p.codice} in una nuova bozza`}
-            azione={duplicaPreventivo}
-            dati={{ id: p.id }}
-            invia="Crea bozza"
-          >
-            <p className="nota">Si crea una nuova bozza con un codice nuovo e le stesse voci, quantità e sconti. Questo preventivo non cambia.</p>
-            <div className="grid g2">
-              <Campo etichetta="Cliente">
-                <Scelta name="clienteId" defaultValue={p.clienteId} voci={elencoClienti.filter((c) => !c.chiuso || c.id === p.clienteId).map((c) => ({ valore: c.id, testo: c.nome }))} />
-              </Campo>
-              <Campo etichetta="Titolo proposta">
-                <input className="in" name="titolo" required maxLength={200} defaultValue={p.titolo} />
-              </Campo>
-            </div>
-            <label className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, cursor: "pointer" }}>
-              <input type="checkbox" name="aggiornaPrezzi" value="1" defaultChecked /> Aggiorna prezzi e costi al listino attuale
-            </label>
-          </FinestraModulo>
-        )}
-        {vende && p.righe.length > 0 && (
-          <FinestraModulo
-            titolo={`Salva ${p.codice} come modello`}
-            bottone="Salva come modello"
-            nomeAccessibile={`Salva le voci del preventivo ${p.codice} come modello riutilizzabile`}
-            azione={salvaModello}
-            dati={{ id: p.id }}
-            invia="Salva modello"
-          >
-            <p className="nota">Si salvano articoli, quantità e sconti. Quando userai il modello, prezzi e descrizioni saranno quelli del listino di quel giorno.</p>
-            <Campo etichetta="Nome del modello">
-              <input className="in" name="nome" required maxLength={80} placeholder="Es. PC gaming base" />
-            </Campo>
-            <div style={{ marginTop: 10 }}>
-              <Campo etichetta="Descrizione (facoltativa)">
-                <input className="in" name="descrizione" maxLength={300} placeholder="Per chi è pensato, note…" />
-              </Campo>
-            </div>
-          </FinestraModulo>
-        )}
         <a className="btn" href={`/stampa/preventivi/${p.codice}`} target="_blank">
           <Icona nome="print" /> Stampa / PDF
         </a>
-        {gestisce && !p.archiviatoIl && p.stato !== "In approvazione CEO" && <Archivia {...comune} />}
-        {gestisce && !daEliminare && <Elimina {...comune} decide={decide} />}
       </Testata>
       {p.archiviatoIl && daEliminare?.stato !== "Programmata" && (
         <AvvisoArchivio testo="Preventivo archiviato" motivo={p.motivoArchivio} il={p.archiviatoIl} da={p.archiviatoDa?.nome}>
@@ -143,7 +99,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
         </AvvisoArchivio>
       )}
       <AvvisoEliminazione eliminazione={daEliminare} nome={p.codice} decide={decide} />
-      {(modificabile || p.stato === "Approvato") && <AnagraficaIncompleta cliente={p.cliente} perPreventivo />}
+      {(modificabile || p.stato === "Approvato") && <AnagraficaIncompleta cliente={p.cliente} />}
       {io.ruolo === "comm" && !affidato && <div className="alert a-amb">{SOLO_CONSULTAZIONE}</div>}
       {scadutoOra && (
         <div className="alert a-red" role="status">
@@ -159,18 +115,6 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
           </span>
         </div>
       )}
-      <div className="small" style={{ marginBottom: 10 }}>
-        Responsabile: <b>{p.responsabile.nome}</b>{" "}
-        {io.ruolo === "ceo" && p.stato !== "Accettato" && !p.archiviatoIl && (
-          <FinestraModulo titolo={`Responsabile di ${p.codice}`} bottone="Cambia commerciale" classe="btn sm" azione={assegnaResponsabilePreventivo} dati={{ id: p.id }} invia="Conferma">
-            <Campo etichetta="Nuovo responsabile *">
-              <Scelta name="responsabileId" voci={commerciali.map((s) => ({ valore: s.id, testo: s.nome }))} defaultValue={p.responsabileId} />
-            </Campo>
-          </FinestraModulo>
-        )}
-      </div>
-      <RiquadroScadenza p={p} modificabile={suo && p.stato !== "Accettato"} />
-
       {p.stato === "In approvazione CEO" && (
         <div className="alert a-amb">
           <span>
@@ -182,109 +126,209 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
         <div className="alert a-amb">Con sconto oltre l&apos;{SOGLIA_SCONTO}% il preventivo passerà prima al CEO per l&apos;autorizzazione finale.</div>
       )}
 
-      <div className="card p0 scorri" style={{ marginBottom: 14 }}>
-        <table>
-          <thead>
-            <tr>
-              <th>Articolo o servizio</th>
-              <th className="n">Q.tà</th>
-              <th className="n">Prezzo unit.</th>
-              <th className="n">Sconto %</th>
-              <th className="n">Subtotale</th>
-              {modificabile && <th />}
-            </tr>
-          </thead>
-          <tbody>
-            {p.righe.length === 0 && (
-              <tr>
-                <td colSpan={6} className="empty">
-                  Nessuna voce: aggiungine una dal catalogo.
-                </td>
-              </tr>
-            )}
-            {p.righe.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  <b>{r.descrizione}</b>
-                  <div className="small mut">{r.articoloCodice}</div>
-                </td>
-                <td className="n">
-                  {modificabile ? (
-                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="qty" valore={r.qty} etichetta={`Quantità di ${r.descrizione}`} className="in stretto" type="number" min="1" />
-                  ) : (
-                    r.qty
-                  )}
-                </td>
-                <td className="n">{euro(r.prezzo)}</td>
-                <td className="n">
-                  {modificabile ? (
-                    <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="sconto" valore={r.sconto} etichetta={`Sconto su ${r.descrizione}`} className="in stretto" type="number" min="0" max="50" step="0.5" />
-                  ) : (
-                    `${r.sconto}%`
-                  )}
-                </td>
-                <td className="n">
-                  <b>{euro(subtotale(r))}</b>
-                </td>
-                {modificabile && (
-                  <td className="n">
-                    <Pulsante azione={rimuoviVoce} dati={{ id: p.id, rigaId: r.id }} classe="btn sm">
-                      <span aria-label={`Rimuovi ${r.descrizione}`}>×</span>
-                    </Pulsante>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {modificabile && (
-          <Modulo azione={aggiungiVoce} dati={{ id: p.id }} className="row">
-            <div className="row" style={{ padding: 12, width: "100%" }}>
-              <Scelta name="codice" aria-label="Voce da aggiungere" style={{ maxWidth: 420 }} voci={catalogo.map((a) => ({ valore: a.codice, testo: `${a.nome} (${euro(a.prezzo)})` }))} />
-              <button type="submit" className="btn">
-                + Aggiungi voce
-              </button>
-            </div>
-          </Modulo>
-        )}
-      </div>
-
-      <div className="grid side2">
-        <div className="card">
-          <h2>Storico &amp; richieste modifica</h2>
-          <Cronologia voci={p.storico} />
-        </div>
-        <div className="card" style={{ alignSelf: "start" }}>
-          <h2>Riepilogo economico</h2>
+      <div className="pv">
+        <section className="card p0 scorri voci" aria-label="Voci del preventivo">
+          <div className="capo">
+            <h2>{p.titolo}</h2>
+            <span className="small mut">{p.righe.length === 1 ? "1 voce" : `${p.righe.length} voci`}</span>
+          </div>
           <table>
+            <thead>
+              <tr>
+                <th>Voce</th>
+                <th className="n">Q.tà</th>
+                <th className="n">Prezzo unit.</th>
+                <th className="n">Sconto %</th>
+                <th className="n">Subtotale</th>
+                {modificabile && <th aria-label="Rimuovi" />}
+              </tr>
+            </thead>
             <tbody>
-              <tr>
-                <td>Imponibile netto</td>
-                <td className="n">
-                  <b>{euro(t.netto)}</b>
-                </td>
-              </tr>
-              <tr>
-                <td>IVA 22%</td>
-                <td className="n">{euro(t.iva)}</td>
-              </tr>
-              <tr>
-                <td>
-                  <b>Totale preventivo</b>
-                </td>
-                <td className="n">
-                  <b>{euro(t.totale)}</b>
-                </td>
-              </tr>
-              {vende && (
+              {p.righe.length === 0 && (
                 <tr>
-                  <td className="mut">Margine stimato</td>
-                  <td className={`n ${t.margine < 15 ? "ko-i" : "ok-i"}`}>{t.margine.toFixed(1)}%</td>
+                  <td colSpan={6} className="empty">
+                    {modificabile ? "Nessuna voce: aggiungine una dal catalogo o scrivila a mano qui sotto." : "Nessuna voce."}
+                  </td>
                 </tr>
               )}
+              {p.righe.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <b>{r.descrizione}</b>
+                    <div className="small mut">
+                      {r.articoloCodice ?? `Voce personalizzata · ${r.servizio ? "servizio" : "prodotto"}`}
+                      {modificabile && !r.articoloCodice && (
+                        <>
+                          {" · "}
+                          <VocePersonalizzata preventivoId={p.id} riga={r} />
+                        </>
+                      )}
+                    </div>
+                  </td>
+                  <td className="n" data-nome="Quantità">
+                    {modificabile ? (
+                      <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="qty" valore={r.qty} etichetta={`Quantità di ${r.descrizione}`} className="in stretto" type="number" min="1" />
+                    ) : (
+                      r.qty
+                    )}
+                  </td>
+                  <td className="n" data-nome="Prezzo unitario">
+                    {euro(r.prezzo)}
+                  </td>
+                  <td className="n" data-nome="Sconto %">
+                    {modificabile ? (
+                      <CampoAuto azione={salvaVoce} dati={{ id: p.id, rigaId: r.id, aggiornatoIl: r.aggiornatoIl.toISOString() }} nome="sconto" valore={r.sconto} etichetta={`Sconto su ${r.descrizione}`} className="in stretto" type="number" min="0" max="50" step="0.5" />
+                    ) : (
+                      `${r.sconto}%`
+                    )}
+                  </td>
+                  <td className="n" data-nome="Subtotale">
+                    <b>{euro(subtotale(r))}</b>
+                  </td>
+                  {modificabile && (
+                    <td className="n togli">
+                      <Pulsante azione={rimuoviVoce} dati={{ id: p.id, rigaId: r.id }} classe="btn sm">
+                        <span aria-label={`Rimuovi ${r.descrizione}`}>×</span>
+                      </Pulsante>
+                    </td>
+                  )}
+                </tr>
+              ))}
             </tbody>
           </table>
-        </div>
+          {modificabile && (
+            <div className="aggiungi">
+              <Modulo azione={aggiungiVoce} dati={{ id: p.id }} className="row">
+                <Scelta name="codice" aria-label="Articolo del catalogo da aggiungere" voci={catalogo.map((a) => ({ valore: a.codice, testo: `${a.nome} (${euro(a.prezzo)})` }))} />
+                <button type="submit" className="btn">
+                  + Dal catalogo
+                </button>
+              </Modulo>
+              <VocePersonalizzata preventivoId={p.id} />
+            </div>
+          )}
+        </section>
+
+        <aside>
+          <section className="card" aria-label="Riepilogo economico">
+            <div className="lab">Totale preventivo, IVA inclusa</div>
+            <div className="kpi">{euro(t.totale)}</div>
+            <dl className="dati conti">
+              <dt>Imponibile</dt>
+              <dd>{euro(t.netto)}</dd>
+              <dt>IVA 22%</dt>
+              <dd>{euro(t.iva)}</dd>
+              {vende && (
+                <>
+                  <dt>Margine stimato</dt>
+                  {t.netto > 0 ? <dd className={t.margine < 15 ? "ko-i" : "ok-i"}>{t.margine.toFixed(1)}%</dd> : <dd className="mut">—</dd>}
+                </>
+              )}
+            </dl>
+          </section>
+          <section className="card">
+            <h2>Dettagli</h2>
+            <dl className="dati">
+              <dt>Cliente</dt>
+              <dd>{vende ? <Link href={`/clienti/${p.cliente.codice}`}>{p.cliente.nome}</Link> : p.cliente.nome}</dd>
+              {puoVedere(io.ruolo, "/trattative") && (
+                <>
+                  <dt>Trattativa</dt>
+                  <dd>
+                    {p.trattativa ? (
+                      <>
+                        <Link href={p.trattativa.archiviatoIl ? "/trattative?tab=archiviate" : `/trattative?scheda=${p.trattativa.id}`}>{p.trattativa.titolo}</Link>
+                        <div className="small mut">
+                          {FASI.find((f) => f.id === p.trattativa?.fase)?.nome}
+                          {p.trattativa.archiviatoIl && " · in archivio"}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        Nessuna
+                        <div className="small mut">Si collega dalla finestra della trattativa</div>
+                      </>
+                    )}
+                  </dd>
+                </>
+              )}
+              <dt>Responsabile</dt>
+              <dd>
+                {p.responsabile.nome}{" "}
+                {io.ruolo === "ceo" && p.stato !== "Accettato" && !p.archiviatoIl && (
+                  <FinestraModulo titolo="Cambia responsabile" sotto={p.codice} bottone="Cambia" nomeAccessibile={`Cambia responsabile di ${p.codice}`} classe="collegamento" azione={assegnaResponsabilePreventivo} dati={{ id: p.id }} invia="Conferma">
+                    <Campo etichetta="Nuovo responsabile *">
+                      <Scelta name="responsabileId" voci={commerciali.map((s) => ({ valore: s.id, testo: s.nome }))} defaultValue={p.responsabileId} />
+                    </Campo>
+                  </FinestraModulo>
+                )}
+              </dd>
+              <dt>Scadenza</dt>
+              <dd>
+                <DettaglioScadenza p={p} modificabile={suo && p.stato !== "Accettato"} />
+              </dd>
+            </dl>
+          </section>
+          {(vende || gestisce) && (
+            <section className="card">
+              <h2>Altre operazioni</h2>
+              <div className="row" style={{ gap: 8 }}>
+                {vende && (
+                  <FinestraModulo
+                    titolo={`Duplica ${p.codice}`}
+                    bottone="Duplica"
+                    classe="btn sm"
+                    nomeAccessibile={`Duplica il preventivo ${p.codice} in una nuova bozza`}
+                    azione={duplicaPreventivo}
+                    dati={{ id: p.id }}
+                    invia="Crea bozza"
+                  >
+                    <p className="nota">Si crea una nuova bozza con un codice nuovo e le stesse voci, quantità e sconti. Questo preventivo non cambia.</p>
+                    <div className="grid g2">
+                      <Campo etichetta="Cliente">
+                        <Scelta name="clienteId" defaultValue={p.clienteId} voci={elencoClienti.filter((c) => !c.chiuso || c.id === p.clienteId).map((c) => ({ valore: c.id, testo: c.nome }))} />
+                      </Campo>
+                      <Campo etichetta="Titolo proposta">
+                        <input className="in" name="titolo" required maxLength={200} defaultValue={p.titolo} />
+                      </Campo>
+                    </div>
+                    <label className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, cursor: "pointer" }}>
+                      <input type="checkbox" name="aggiornaPrezzi" value="1" defaultChecked /> Aggiorna prezzi e costi al listino attuale (le voci personalizzate restano uguali)
+                    </label>
+                  </FinestraModulo>
+                )}
+                {vende && p.righe.length > 0 && (
+                  <FinestraModulo
+                    titolo={`Salva ${p.codice} come modello`}
+                    bottone="Salva come modello"
+                    classe="btn sm"
+                    nomeAccessibile={`Salva le voci del preventivo ${p.codice} come modello riutilizzabile`}
+                    azione={salvaModello}
+                    dati={{ id: p.id }}
+                    invia="Salva modello"
+                  >
+                    <p className="nota">Si salvano articoli, quantità e sconti. Quando userai il modello, prezzi e descrizioni saranno quelli del listino di quel giorno; le voci personalizzate restano come sono adesso.</p>
+                    <Campo etichetta="Nome del modello">
+                      <input className="in" name="nome" required maxLength={80} placeholder="Es. PC gaming base" />
+                    </Campo>
+                    <div style={{ marginTop: 10 }}>
+                      <Campo etichetta="Descrizione (facoltativa)">
+                        <input className="in" name="descrizione" maxLength={300} placeholder="Per chi è pensato, note…" />
+                      </Campo>
+                    </div>
+                  </FinestraModulo>
+                )}
+                {gestisce && !p.archiviatoIl && p.stato !== "In approvazione CEO" && <Archivia {...comune} classe="btn sm" />}
+                {gestisce && !daEliminare && <Elimina {...comune} classe="btn sm" decide={decide} />}
+              </div>
+            </section>
+          )}
+        </aside>
+
+        <section className="card storico">
+          <h2>Storico &amp; richieste modifica</h2>
+          <Cronologia voci={p.storico} />
+        </section>
       </div>
     </>
   );

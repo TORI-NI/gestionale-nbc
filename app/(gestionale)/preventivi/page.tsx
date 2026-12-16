@@ -1,37 +1,51 @@
-import { and, asc, desc, isNull } from "drizzle-orm";
+import { and, asc, desc, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { Pulsante } from "@/components/azioni";
+import { type CampoFiltro, Filtri } from "@/components/filtri";
 import { NuovoPreventivo } from "@/components/nuovo-preventivo";
 import { EtichetteScadenza } from "@/components/scadenza";
-import { Schede, Stato, Tabella, Testata } from "@/components/ui";
+import { Paginatore, Schede, Stato, Tabella, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti, modelliPreventivo, preventivi } from "@/db/schema";
 import { totali } from "@/lib/dominio";
 import { euro, giorno } from "@/lib/formato";
+import { quanti, sfoglia, testoFiltro } from "@/lib/pagine";
 import { richiediPersona } from "@/lib/sessione";
 import { eliminaModello } from "@/server/commerciale";
+import { clientiDi, contiene, ogniParola } from "@/server/elenchi";
 import { eliminazioniAperte } from "@/server/eliminazioni";
 import { trattativeAperte } from "@/server/trattative-aperte";
 
 export const metadata: Metadata = { title: "Preventivi" };
 
-export default async function Preventivi({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+const PREVENTIVI = ["preventivo", "preventivi"] as const;
+const FILTRI: CampoFiltro[] = [{ tipo: "cerca", nome: "q", etichetta: "Cerca per codice, oggetto o cliente" }];
+
+export default async function Preventivi({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; pagina?: string }> }) {
   const io = await richiediPersona("/preventivi");
   // l'Amministrazione vede i clienti (#64) ma non crea preventivi
   const vende = io.ruolo === "ceo" || io.ruolo === "comm";
-  const inArchivio = (await searchParams).tab === "archiviati";
-  const [tutti, anagrafiche, modelli, eliminazioni, aperte] = await Promise.all([
-    db().query.preventivi.findMany({ with: { cliente: true, righe: true, archiviatoDa: { columns: { nome: true } } }, orderBy: desc(preventivi.id) }),
+  const p = await searchParams;
+  const inArchivio = p.tab === "archiviati";
+  const q = testoFiltro(p.q);
+  const dove = and(
+    inArchivio ? isNotNull(preventivi.archiviatoIl) : isNull(preventivi.archiviatoIl),
+    ogniParola(q, (parola) => or(contiene(parola, preventivi.codice, preventivi.titolo), inArray(preventivi.clienteId, clientiDi(parola)))),
+  );
+  const [elenco, archiviati, anagrafiche, modelli, eliminazioni, aperte] = await Promise.all([
+    sfoglia(p.pagina, db().$count(preventivi, dove), (limit, offset) =>
+      db().query.preventivi.findMany({ where: dove, with: { cliente: true, righe: true, archiviatoDa: { columns: { nome: true } } }, orderBy: desc(preventivi.id), limit, offset }),
+    ),
+    db().$count(preventivi, isNotNull(preventivi.archiviatoIl)),
     // #64: i clienti disattivati o archiviati non ricevono nuovi preventivi
     vende ? db().select({ id: clienti.id, nome: clienti.nome }).from(clienti).where(and(isNull(clienti.disattivatoIl), isNull(clienti.archiviatoIl))).orderBy(asc(clienti.nome)) : [],
     vende ? db().query.modelliPreventivo.findMany({ with: { righe: true, autore: true }, orderBy: asc(modelliPreventivo.nome) }) : [],
     eliminazioniAperte("Preventivo"),
     vende ? trattativeAperte(io) : [],
   ]);
-  const archiviati = tutti.filter((p) => p.archiviatoIl);
-  const elenco = inArchivio ? archiviati : tutti.filter((p) => !p.archiviatoIl);
+  const scheda = inArchivio ? "archiviati" : "elenco";
   return (
     <>
       <Testata briciole="Preventivi" titolo="Preventivi (Setup & Periferiche)">
@@ -39,21 +53,22 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
       </Testata>
       <Schede
         base="/preventivi"
-        attiva={inArchivio ? "archiviati" : "elenco"}
+        attiva={scheda}
         voci={[
           ["elenco", "Preventivi"],
-          ["archiviati", `Archiviati (${archiviati.length})`],
+          ["archiviati", `Archiviati (${archiviati})`],
         ]}
       />
+      <Filtri base="/preventivi" fissi={{ tab: scheda }} campi={FILTRI} valori={{ q }} riassunto={quanti(elenco.totale, PREVENTIVI)} />
       <Tabella colonne={["Preventivo", "Cliente", "Oggetto", "Stato", inArchivio ? "Motivo dell'archiviazione" : "Scadenza", { testo: "Totale (IVA incl.)", n: true }]}>
-        {elenco.length === 0 && (
+        {elenco.totale === 0 && (
           <tr>
             <td colSpan={6} className="empty">
-              {inArchivio ? "Nessun preventivo in archivio." : "Nessun preventivo."}
+              {q ? "Nessun preventivo trovato. Prova a cambiare la ricerca." : inArchivio ? "Nessun preventivo in archivio." : "Nessun preventivo."}
             </td>
           </tr>
         )}
-        {elenco.map((p) => (
+        {elenco.righe.map((p) => (
           <tr key={p.id} className="click">
             <td>
               <Link href={`/preventivi/${p.codice}`}>
@@ -83,6 +98,7 @@ export default async function Preventivi({ searchParams }: { searchParams: Promi
           </tr>
         ))}
       </Tabella>
+      <Paginatore base="/preventivi" parametri={{ tab: scheda, q }} elenco={elenco} nomi={PREVENTIVI} />
       {vende && !inArchivio && modelli.length > 0 && (
         <>
           <h3 style={{ margin: "22px 0 8px" }}>Modelli salvati</h3>
