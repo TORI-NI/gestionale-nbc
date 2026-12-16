@@ -1,15 +1,15 @@
-import { asc } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { StatoCliente } from "@/components/cliente";
+import { type CampoFiltro, Filtri } from "@/components/filtri";
 import { NuovoCliente } from "@/components/nuovo-cliente";
-import { Schede, Tabella, Tag, Testata } from "@/components/ui";
-import { db } from "@/db";
-import { clienti } from "@/db/schema";
-import { datiMancanti, elencoMancanti, giorniDa, statoCliente } from "@/lib/cliente";
+import { Paginatore, Schede, Tabella, Tag, Testata } from "@/components/ui";
+import { datiMancanti, elencoMancanti, giorniDa } from "@/lib/cliente";
 import type { StatoCliente as Stato } from "@/lib/dominio";
+import { quanti, testoFiltro } from "@/lib/pagine";
 import { richiediPersona } from "@/lib/sessione";
+import { contaClienti, elencoClienti } from "@/server/elenchi";
 import { eliminazioniAperte } from "@/server/eliminazioni";
 
 export const metadata: Metadata = { title: "Clienti" };
@@ -23,46 +23,44 @@ const SCHEDE: [id: string, testo: string, stato?: Stato][] = [
   ["archiviati", "Archiviati"],
 ];
 
-export default async function Clienti({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+const CLIENTI = ["cliente", "clienti"] as const;
+const FILTRI: CampoFiltro[] = [{ tipo: "cerca", nome: "q", etichetta: "Cerca per nome, contatto, indirizzo o dati fiscali" }];
+
+export default async function Clienti({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; pagina?: string }> }) {
   const io = await richiediPersona("/clienti");
-  const { tab } = await searchParams;
+  const { tab, pagina, ...p } = await searchParams;
+  const q = testoFiltro(p.q);
   const scheda = SCHEDE.find(([id]) => id === tab) ?? SCHEDE[0];
-  const [anagrafiche, eliminazioni] = await Promise.all([
-    db().query.clienti.findMany({ with: { archiviatoDa: { columns: { nome: true } } }, orderBy: asc(clienti.nome) }),
-    eliminazioniAperte("Cliente"),
-  ]);
   // i clienti archiviati compaiono solo nella loro scheda
-  const tutti = anagrafiche.filter((c) => !c.archiviatoIl);
-  const archiviati = anagrafiche.filter((c) => c.archiviatoIl);
-  const conta = (stato: Stato) => tutti.filter((c) => statoCliente(c) === stato).length;
   const inArchivio = scheda[0] === "archiviati";
-  const elenco = inArchivio ? archiviati : scheda[2] ? tutti.filter((c) => statoCliente(c) === scheda[2]) : tutti;
+  const [elenco, conta, eliminazioni] = await Promise.all([elencoClienti({ q, stato: scheda[2], archiviati: inArchivio }, pagina), contaClienti(), eliminazioniAperte("Cliente")]);
   const daCompletare = scheda[0] === "da-completare";
 
   return (
     <>
-      <Testata briciole="Clienti" titolo="Anagrafica Clienti" accanto={<Tag>{tutti.length} clienti</Tag>}>
+      <Testata briciole="Clienti" titolo="Anagrafica Clienti" accanto={<Tag>{quanti(conta.tutti, CLIENTI)}</Tag>}>
         {(io.ruolo === "ceo" || io.ruolo === "comm") && <NuovoCliente />}
       </Testata>
       <Schede
         base="/clienti"
         attiva={scheda[0]}
-        voci={SCHEDE.map(([id, testo, stato]) => [id, stato ? `${testo} (${conta(stato)})` : id === "archiviati" ? `${testo} (${archiviati.length})` : testo] as [string, string])}
+        voci={SCHEDE.map(([id, testo, stato]) => [id, stato ? `${testo} (${conta[stato]})` : id === "archiviati" ? `${testo} (${conta.archiviati})` : testo] as [string, string])}
       />
       {daCompletare && (
         <p className="small mut" style={{ marginTop: 0 }}>
           Clienti registrati senza tutti i dati obbligatori. Apri la scheda, completa i dati mancanti e il cliente diventa «Attivo».
         </p>
       )}
+      <Filtri base="/clienti" fissi={{ tab: scheda[0] }} campi={FILTRI} valori={{ q }} riassunto={quanti(elenco.totale, CLIENTI)} />
       <Tabella colonne={inArchivio ? ["Cliente", "Stato", "Motivo dell'archiviazione"] : daCompletare ? ["Cliente", "Stato", "Dati mancanti", "Da", "Canale"] : ["Cliente", "Stato", "Tipo", "Telefono", "Email", "P.IVA / CF / SDI"]}>
-        {elenco.length === 0 && (
+        {elenco.totale === 0 && (
           <tr>
             <td colSpan={6} className="mut">
-              {daCompletare ? "Nessun cliente da completare." : inArchivio ? "Nessun cliente in archivio." : "Nessun cliente."}
+              {q ? "Nessun cliente trovato. Prova a cambiare la ricerca." : daCompletare ? "Nessun cliente da completare." : inArchivio ? "Nessun cliente in archivio." : "Nessun cliente."}
             </td>
           </tr>
         )}
-        {elenco.map((c) => (
+        {elenco.righe.map((c) => (
           <tr key={c.id} className="click">
             <td>
               <Link href={`/clienti/${c.codice}`}>
@@ -100,6 +98,7 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
           </tr>
         ))}
       </Tabella>
+      <Paginatore base="/clienti" parametri={{ tab: scheda[0], q }} elenco={elenco} nomi={CLIENTI} />
     </>
   );
 }

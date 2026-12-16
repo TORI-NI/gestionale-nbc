@@ -35,7 +35,7 @@ export async function chiAspetta(codici: string[]): Promise<Record<string, strin
   const [righe, richieste] = await attese(conn, elenco);
   const voci: Record<string, string[]> = {};
   const aggiungi = (codice: string, testo: string) => (voci[codice] ??= []).push(testo);
-  for (const r of righe) aggiungi(r.codice, `${r.ordine} · ${r.qty} pz${r.mancante ? " · in attesa pezzo" : ""}`);
+  for (const r of righe) if (r.codice) aggiungi(r.codice, `${r.ordine} · ${r.qty} pz${r.mancante ? " · in attesa pezzo" : ""}`);
   for (const r of richieste) aggiungi(r.articoloCodice, `${r.codice} · richiesta d'acquisto, ${r.qty} pz ordinati`);
   return voci;
 }

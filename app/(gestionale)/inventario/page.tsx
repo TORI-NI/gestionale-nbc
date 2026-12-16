@@ -1,23 +1,26 @@
-import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FinestraModulo, Pulsante } from "@/components/azioni";
 import { CaricaBolla } from "@/components/bolla";
 import { AzioniArchivio, NotaArchivio, TagEliminazione } from "@/components/archivio";
+import { type CampoFiltro, Filtri } from "@/components/filtri";
 import { AggiornaGiacenza } from "@/components/giacenza";
-import { Campo, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
+import { Icona } from "@/components/icona";
+import { Campo, Paginatore, Schede, Stato, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
-import { articoli, ddt, movimenti, ordineRighe, ordini, richiesteAcquisto, staff } from "@/db/schema";
-import { CATEGORIE_MAGAZZINO, CENTRALE, MAGAZZINI, RUOLI_ACQUISTO, type Ruolo, passoAcquisto } from "@/lib/dominio";
+import { articoli, ddt, richiesteAcquisto, staff } from "@/db/schema";
+import { CATEGORIE_MAGAZZINO, MAGAZZINI, RUOLI_ACQUISTO, type Ruolo, passoAcquisto } from "@/lib/dominio";
 import { euro, giorno, istante } from "@/lib/formato";
-import { statoMagazzino } from "@/lib/magazzini";
+import { quanti, sfoglia, testoFiltro } from "@/lib/pagine";
 import { decideEliminazioni } from "@/lib/permessi-archivio";
 import { type Persona, richiediPersona } from "@/lib/sessione";
 import { decidiAcquisto, richiediAcquisto, segnaArrivato, segnaOrdinata } from "@/server/acquisti";
-import { giacenzeMagazzini, magazziniOrdini } from "@/server/magazzino";
+import { articoliDi, contiene, elencoGiacenze, elencoMovimenti, ogniParola } from "@/server/elenchi";
 import { eliminazioniAperte } from "@/server/eliminazioni";
-import { generaDdtTrasferimento, trasferisciPezzi } from "@/server/trasferimenti";
+import { IN_CATALOGO, fabbisogno, riepilogoMagazzino } from "@/server/magazzino";
+import { generaDdtTrasferimento } from "@/server/trasferimenti";
 import { NuovoArticolo, Scansiona } from "@/components/articolo";
 
 export const metadata: Metadata = { title: "Inventario & DDT" };
@@ -44,87 +47,38 @@ const RichiediAcquisto = ({ codice, nome, suggerita, urgente }: { codice: string
   </FinestraModulo>
 );
 
-/* ---------- Ricerca e filtri delle giacenze (issue #23) ---------- */
+/* ---------- Giacenze (issue #23) ---------- */
 
-type Filtri = { q: string; cat: string; scorta: boolean; archiviati: boolean };
+type Parametri = { tab?: string; q?: string; cat?: string; scorta?: string; archiviati?: string; pagina?: string };
+const ARTICOLI = ["articolo", "articoli"] as const;
 
-function leggiFiltri(p: { q?: string; cat?: string; scorta?: string; archiviati?: string }): Filtri {
-  const q = (p.q ?? "").trim().slice(0, 60);
-  const cat = (CATEGORIE_MAGAZZINO as readonly string[]).includes(p.cat ?? "") ? (p.cat as string) : "";
-  return { q, cat, scorta: p.scorta === "1", archiviati: p.archiviati === "1" };
-}
+const FILTRI_GIACENZE: CampoFiltro[] = [
+  { tipo: "cerca", nome: "q", etichetta: "Cerca per codice, nome o codice a barre" },
+  { tipo: "scelta", nome: "cat", etichetta: "Categoria", voci: [{ valore: "", testo: "Tutte le categorie" }, ...CATEGORIE_MAGAZZINO.map((c) => ({ valore: c, testo: c }))] },
+  { tipo: "spunta", nome: "scorta", etichetta: "Solo sotto scorta" },
+  { tipo: "spunta", nome: "archiviati", etichetta: "Mostra archiviati" },
+];
 
-function BarraFiltri({ filtri, mostrati, totale }: { filtri: Filtri; mostrati: number; totale: number }) {
-  const attivi = filtri.q !== "" || filtri.cat !== "" || filtri.scorta || filtri.archiviati;
-  return (
-    <form method="get" action="/inventario" role="search" aria-label="Cerca negli articoli" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", margin: "0 0 14px" }}>
-      <input type="hidden" name="tab" value="giacenze" />
-      <input
-        className="in"
-        type="search"
-        name="q"
-        defaultValue={filtri.q}
-        maxLength={60}
-        placeholder="Cerca per codice, nome o EAN (es. RTX, CPU-)"
-        aria-label="Cerca per codice, nome o codice a barre"
-        style={{ flex: "1 1 260px", minWidth: 200 }}
-      />
-      <select className="in" name="cat" defaultValue={filtri.cat} aria-label="Categoria" style={{ flex: "0 0 190px" }}>
-        <option value="">Tutte le categorie</option>
-        {CATEGORIE_MAGAZZINO.map((c) => (
-          <option key={c} value={c}>
-            {c}
-          </option>
-        ))}
-      </select>
-      <label className="small" style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", cursor: "pointer" }}>
-        <input type="checkbox" name="scorta" value="1" defaultChecked={filtri.scorta} /> Solo sotto scorta
-      </label>
-      <label className="small" style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", cursor: "pointer" }}>
-        <input type="checkbox" name="archiviati" value="1" defaultChecked={filtri.archiviati} /> Mostra archiviati
-      </label>
-      <button type="submit" className="btn sm pri">
-        Filtra
-      </button>
-      {attivi && (
-        <a className="btn sm" href="/inventario?tab=giacenze">
-          Rimuovi filtri
-        </a>
-      )}
-      <span className="small mut" aria-live="polite" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
-        Mostrati {mostrati} di {totale} articoli
-      </span>
-    </form>
-  );
-}
-
-async function Giacenze({ modifica, filtri, decide }: { modifica: boolean; filtri: Filtri; decide: boolean }) {
-  const visibili = filtri.archiviati ? ne(articoli.tipo, "Servizio") : and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true));
-  const [tutti, eliminazioni] = await Promise.all([
-    db().query.articoli.findMany({ where: visibili, with: { archiviatoDa: { columns: { nome: true } } }, orderBy: [asc(articoli.tipo), asc(articoli.nome)] }),
-    eliminazioniAperte("Articolo"),
-  ]);
-  // Il magazzino ha poche centinaia di articoli: filtrarli qui è semplice e veloce.
-  const cerca = filtri.q.toLocaleLowerCase("it");
-  const elenco = tutti.filter(
-    (a) =>
-      (cerca === "" || a.codice.toLocaleLowerCase("it").includes(cerca) || a.nome.toLocaleLowerCase("it").includes(cerca) || (a.ean ?? "").includes(cerca)) &&
-      (filtri.cat === "" || a.tipo === filtri.cat) &&
-      (!filtri.scorta || a.qty <= a.soglia),
-  );
+async function Giacenze({ modifica, parametri: p, decide }: { modifica: boolean; parametri: Parametri; decide: boolean }) {
+  const q = testoFiltro(p.q);
+  const cat = CATEGORIE_MAGAZZINO.find((c) => c === p.cat) ?? "";
+  const scorta = p.scorta === "1";
+  const archiviati = p.archiviati === "1";
+  const valori = { q, cat, scorta: scorta ? "1" : "", archiviati: archiviati ? "1" : "" };
+  const [elenco, eliminazioni] = await Promise.all([elencoGiacenze({ q, cat, scorta, archiviati }, p.pagina), eliminazioniAperte("Articolo")]);
   const colonne = modifica ? 6 : 5;
   return (
     <>
-    <BarraFiltri filtri={filtri} mostrati={elenco.length} totale={tutti.length} />
+    <Filtri base="/inventario" fissi={{ tab: "giacenze" }} campi={FILTRI_GIACENZE} valori={valori} riassunto={quanti(elenco.totale, ARTICOLI)} />
     <Tabella colonne={["Codice", "Articolo", "Categoria", { testo: "Prezzo", n: true }, { testo: "Disponibili", n: true }, ...(modifica ? [{ testo: "Azioni", n: true as const }] : [])]}>
-      {elenco.length === 0 && (
+      {elenco.totale === 0 && (
         <tr>
           <td colSpan={colonne} className="empty">
-            {tutti.length === 0 ? "Nessun articolo in magazzino." : "Nessun articolo trovato. Prova a cambiare la ricerca o rimuovi i filtri."}
+            {Object.values(valori).some(Boolean) ? "Nessun articolo trovato. Prova a cambiare la ricerca o rimuovi i filtri." : "Nessun articolo in magazzino."}
           </td>
         </tr>
       )}
-      {elenco.map((a) => (
+      {elenco.righe.map((a) => (
         <tr key={a.codice}>
           <td className="small mut">{a.codice}</td>
           <td>
@@ -156,143 +110,71 @@ async function Giacenze({ modifica, filtri, decide }: { modifica: boolean; filtr
         </tr>
       ))}
     </Tabella>
+    <Paginatore base="/inventario" parametri={{ tab: "giacenze", ...valori }} elenco={elenco} nomi={ARTICOLI} />
     </>
   );
 }
 
 /* ---------- Magazzini collegati al Centrale (#76) ---------- */
 
-const Trasferisci = ({ articoli: elenco }: { articoli: { codice: string; nome: string }[] }) => (
-  <FinestraModulo titolo="Trasferisci pezzi tra magazzini" bottone="Trasferisci" classe="btn sm pri" azione={trasferisciPezzi} invia="Trasferisci">
-    <p className="nota">Il totale non cambia: i pezzi escono da un magazzino ed entrano nell&apos;altro. Con un ordine, il prelievo per l&apos;assemblaggio avverrà nel magazzino di arrivo.</p>
-    <div className="grid g2">
-      <Campo etichetta="Articolo *">
-        <select className="in" name="codice" required>
-          {elenco.map((a) => (
-            <option key={a.codice} value={a.codice}>
-              {a.nome} · {a.codice}
-            </option>
-          ))}
-        </select>
-      </Campo>
-      <Campo etichetta="Quantità *">
-        <input className="in" type="number" name="qty" min="1" max="9999" required defaultValue={1} />
-      </Campo>
-      <Campo etichetta="Da *">
-        <select className="in" name="da" required defaultValue={CENTRALE}>
-          {MAGAZZINI.map((m) => (
-            <option key={m.codice} value={m.codice}>
-              {m.nome}
-            </option>
-          ))}
-        </select>
-      </Campo>
-      <Campo etichetta="A *">
-        <select className="in" name="a" required defaultValue={MAGAZZINI[1].codice}>
-          {MAGAZZINI.map((m) => (
-            <option key={m.codice} value={m.codice}>
-              {m.nome}
-            </option>
-          ))}
-        </select>
-      </Campo>
-      <Campo etichetta="Per l'ordine" aiuto="Facoltativo, es. OC-410: deve essere ancora da preparare">
-        <input className="in" name="ordine" maxLength={20} />
-      </Campo>
-    </div>
-  </FinestraModulo>
-);
-
-async function Magazzini({ modifica, mag, mancanti }: { modifica: boolean; mag: string; mancanti: boolean }) {
-  const elenco = await db()
-    .select({ codice: articoli.codice, nome: articoli.nome })
-    .from(articoli)
-    .where(and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true)))
-    .orderBy(asc(articoli.tipo), asc(articoli.nome));
-  // pezzi che servono agli ordini ancora da preparare, nel magazzino di ciascun ordine
-  const daPreparare = await db()
-    .select({ ordineId: ordineRighe.ordineId, codice: ordineRighe.articoloCodice, qty: ordineRighe.qty })
-    .from(ordineRighe)
-    .innerJoin(ordini, eq(ordini.id, ordineRighe.ordineId))
-    .where(isNull(ordini.prelevatoIl));
-  const [giacenze, dove] = await Promise.all([giacenzeMagazzini(db(), elenco.map((a) => a.codice)), magazziniOrdini(db(), [...new Set(daPreparare.map((r) => r.ordineId))])]);
-  const servono = (codice: string, m: string) => daPreparare.filter((r) => r.codice === codice && (dove.get(r.ordineId) ?? CENTRALE) === m).reduce((n, r) => n + r.qty, 0);
-  const colonne = MAGAZZINI.filter((m) => !mag || m.codice === mag);
-  const righe = elenco
-    .map((a) => ({ ...a, celle: colonne.map((m) => ({ m, qty: giacenze.get(a.codice)?.get(m.codice) ?? 0, servono: servono(a.codice, m.codice) })) }))
-    .filter((a) => !mancanti || a.celle.some((c) => c.servono > c.qty));
+/** Un riquadro per magazzino con i numeri che servono; si apre sull'inventario completo. */
+async function Magazzini() {
+  const servono = await fabbisogno(db());
+  const riepiloghi = await Promise.all(MAGAZZINI.map((m) => riepilogoMagazzino(db(), m.codice, servono.get(m.codice)!)));
   return (
-    <>
-      <form method="get" action="/inventario" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", margin: "0 0 14px" }}>
-        <input type="hidden" name="tab" value="magazzini" />
-        <select className="in" name="mag" defaultValue={mag} aria-label="Magazzino" style={{ flex: "0 0 220px" }}>
-          <option value="">Tutti i magazzini</option>
-          {MAGAZZINI.map((m) => (
-            <option key={m.codice} value={m.codice}>
-              {m.nome}
-            </option>
-          ))}
-        </select>
-        <label className="small" style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-          <input type="checkbox" name="mancanti" value="1" defaultChecked={mancanti} /> Solo mancanti
-        </label>
-        <button type="submit" className="btn sm pri">
-          Filtra
-        </button>
-        <span style={{ marginLeft: "auto" }}>{modifica && <Trasferisci articoli={elenco} />}</span>
-      </form>
-      <Tabella colonne={["Articolo", ...colonne.map((m) => (m.collegatoA ? `${m.nome} → ${MAGAZZINI.find((c) => c.codice === m.collegatoA)?.nome}` : m.nome))]}>
-        {righe.length === 0 && (
-          <tr>
-            <td colSpan={colonne.length + 1} className="empty">
-              {mancanti ? "Nessun pezzo mancante." : "Nessun articolo in magazzino."}
-            </td>
-          </tr>
-        )}
-        {righe.map((a) => (
-          <tr key={a.codice}>
-            <td>
-              <Link href={`/inventario/${encodeURIComponent(a.codice)}`}>
-                <b>{a.nome}</b>
-              </Link>
-              <div className="small mut">{a.codice}</div>
-            </td>
-            {a.celle.map(({ m, qty, servono }) => {
-              const s = statoMagazzino(qty, servono);
-              return (
-                <td key={m.codice}>
-                  <Tag colore={s.colore}>
-                    {qty} pz · {s.stato}
-                  </Tag>
-                  {servono > 0 && <div className="small mut">servono {servono} pz agli ordini da preparare</div>}
-                </td>
-              );
-            })}
-          </tr>
-        ))}
-      </Tabella>
-    </>
+    <div className="grid g3">
+      {riepiloghi.map(({ magazzino: m, ...r }) => (
+        <Link key={m.codice} className="card magazzino" href={`/inventario/magazzini/${m.codice}`}>
+          <div className="kc2">
+            <div className="kic t-blu">
+              <Icona nome={m.collegatoA ? "truck" : "inventario"} />
+            </div>
+            <div>
+              <h2>{m.nome}</h2>
+              <div className="small mut">{m.indirizzo}</div>
+            </div>
+          </div>
+          <dl>
+            <div>
+              <dt>Articoli</dt>
+              <dd>{r.articoli}</dd>
+            </div>
+            <div>
+              <dt>Pezzi</dt>
+              <dd>{r.pezzi}</dd>
+            </div>
+            <div>
+              <dt>Valore a costo</dt>
+              <dd>{euro(r.valore)}</dd>
+            </div>
+          </dl>
+          <div className="piede">
+            {r.mancano > 0 ? <Tag colore="red">{r.mancano === 1 ? "Manca 1 pz" : `Mancano ${r.mancano} pz`} agli ordini</Tag> : r.servono > 0 ? <Tag colore="amb">{r.servono} pz impegnati negli ordini</Tag> : <Tag colore="grn">Nessun ordine in attesa</Tag>}
+            <span>Vedi inventario →</span>
+          </div>
+        </Link>
+      ))}
+    </div>
   );
 }
 
-async function Movimenti() {
-  const elenco = await db()
-    .select({ id: movimenti.id, quando: movimenti.creatoIl, delta: movimenti.delta, causale: movimenti.causale, articolo: articoli.nome, codice: articoli.codice, chi: staff.nome })
-    .from(movimenti)
-    .innerJoin(articoli, eq(articoli.codice, movimenti.articoloCodice))
-    .innerJoin(staff, eq(staff.id, movimenti.staffId))
-    .orderBy(desc(movimenti.id))
-    .limit(100);
+const cercaIn = (etichetta: string): CampoFiltro[] => [{ tipo: "cerca", nome: "q", etichetta }];
+
+async function Movimenti({ q, pagina }: { q: string; pagina?: string }) {
+  const elenco = await elencoMovimenti(q, pagina);
+  const nomi = ["movimento", "movimenti"] as const;
   return (
+    <>
+    <Filtri base="/inventario" fissi={{ tab: "movimenti" }} campi={cercaIn("Cerca per articolo, causale o persona")} valori={{ q }} riassunto={quanti(elenco.totale, nomi)} />
     <Tabella colonne={["Quando", "Articolo", { testo: "Variazione", n: true }, "Causale", "Chi"]}>
-      {elenco.length === 0 && (
+      {elenco.totale === 0 && (
         <tr>
           <td colSpan={5} className="empty">
-            Nessun movimento registrato.
+            {q ? "Nessun movimento trovato." : "Nessun movimento registrato."}
           </td>
         </tr>
       )}
-      {elenco.map((m) => (
+      {elenco.righe.map((m) => (
         <tr key={m.id}>
           <td className="small mut">{istante(m.quando)}</td>
           <td>
@@ -306,6 +188,8 @@ async function Movimenti() {
         </tr>
       ))}
     </Tabella>
+    <Paginatore base="/inventario" parametri={{ tab: "movimenti", q }} elenco={elenco} nomi={nomi} />
+    </>
   );
 }
 
@@ -344,9 +228,11 @@ function AzioneAcquisto({ id, codice, qty, passo }: { id: number; codice: string
   return null;
 }
 
-async function Acquisti({ io }: { io: Persona }) {
+async function Acquisti({ io, q, pagina }: { io: Persona; q: string; pagina?: string }) {
   const decisore = alias(staff, "decisore");
-  const elenco = await db()
+  const nomi = ["richiesta", "richieste"] as const;
+  const dove = ogniParola(q, (parola) => or(contiene(parola, richiesteAcquisto.codice, richiesteAcquisto.articoloCodice, richiesteAcquisto.nota), inArray(richiesteAcquisto.articoloCodice, articoliDi(parola))));
+  const elenco = await sfoglia(pagina, db().$count(richiesteAcquisto, dove), (limite, salta) => db()
     .select({
       id: richiesteAcquisto.id,
       codice: richiesteAcquisto.codice,
@@ -365,18 +251,22 @@ async function Acquisti({ io }: { io: Persona }) {
     .innerJoin(staff, eq(staff.id, richiesteAcquisto.richiedenteId))
     .leftJoin(decisore, eq(decisore.id, richiesteAcquisto.decisoDaId))
     // prima quelle ancora da chiudere, poi le più recenti
+    .where(dove)
     .orderBy(sql`${richiesteAcquisto.stato} in ('Arrivata', 'Rifiutata')`, desc(richiesteAcquisto.id))
-    .limit(200);
+    .limit(limite)
+    .offset(salta));
   return (
+    <>
+    <Filtri base="/inventario" fissi={{ tab: "acquisti" }} campi={cercaIn("Cerca per codice, articolo o nota")} valori={{ q }} riassunto={quanti(elenco.totale, nomi)} />
     <Tabella colonne={["Codice", "Articolo", { testo: "Quantità", n: true }, "Stato", "Richiesta da", "Note", ""]}>
-      {elenco.length === 0 && (
+      {elenco.totale === 0 && (
         <tr>
           <td colSpan={7} className="empty">
-            Nessuna richiesta di acquisto. Si crea dalla scheda «Giacenze magazzino».
+            {q ? "Nessuna richiesta trovata." : "Nessuna richiesta di acquisto. Si crea dalla scheda «Giacenze magazzino»."}
           </td>
         </tr>
       )}
-      {elenco.map((r) => (
+      {elenco.righe.map((r) => (
         <tr key={r.id}>
           <td>
             <b>{r.codice}</b>
@@ -404,6 +294,8 @@ async function Acquisti({ io }: { io: Persona }) {
         </tr>
       ))}
     </Tabella>
+    <Paginatore base="/inventario" parametri={{ tab: "acquisti", q }} elenco={elenco} nomi={nomi} />
+    </>
   );
 }
 
@@ -445,10 +337,12 @@ const NuovoTrasferimento = ({ articoli: elenco }: { articoli: { codice: string; 
   </FinestraModulo>
 );
 
-async function Documenti({ modifica }: { modifica: boolean }) {
+async function Documenti({ modifica, q, pagina }: { modifica: boolean; q: string; pagina?: string }) {
+  const nomi = ["documento", "documenti"] as const;
+  const dove = contiene(q, ddt.numero, ddt.destinatario, ddt.indirizzo, ddt.causale, ddt.tracking);
   const [elenco, beni] = await Promise.all([
-    db().select().from(ddt).orderBy(desc(ddt.id)),
-    modifica ? db().select({ codice: articoli.codice, nome: articoli.nome }).from(articoli).where(and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true))).orderBy(asc(articoli.nome)) : [],
+    sfoglia(pagina, db().$count(ddt, dove), (limite, salta) => db().select().from(ddt).where(dove).orderBy(desc(ddt.id)).limit(limite).offset(salta)),
+    modifica ? db().select({ codice: articoli.codice, nome: articoli.nome }).from(articoli).where(IN_CATALOGO).orderBy(asc(articoli.nome)) : [],
   ]);
   return (
     <>
@@ -457,8 +351,16 @@ async function Documenti({ modifica }: { modifica: boolean }) {
           <NuovoTrasferimento articoli={beni} />
         </div>
       )}
+      <Filtri base="/inventario" fissi={{ tab: "ddt" }} campi={cercaIn("Cerca per numero, destinatario o tracking")} valori={{ q }} riassunto={quanti(elenco.totale, nomi)} />
       <Tabella colonne={["N. DDT", "Data", "Cliente / Destinazione", "Corriere & Tracking", ""]}>
-        {elenco.map((d) => (
+        {elenco.totale === 0 && (
+          <tr>
+            <td colSpan={5} className="empty">
+              {q ? "Nessun documento trovato." : "Nessun documento di trasporto."}
+            </td>
+          </tr>
+        )}
+        {elenco.righe.map((d) => (
           <tr key={d.id}>
             <td>
               <b>{d.numero}</b>
@@ -480,16 +382,17 @@ async function Documenti({ modifica }: { modifica: boolean }) {
           </tr>
         ))}
       </Tabella>
+      <Paginatore base="/inventario" parametri={{ tab: "ddt", q }} elenco={elenco} nomi={nomi} />
     </>
   );
 }
 
-export default async function Inventario({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; cat?: string; scorta?: string; archiviati?: string; mag?: string; mancanti?: string }> }) {
+export default async function Inventario({ searchParams }: { searchParams: Promise<Parametri> }) {
   const io = await richiediPersona("/inventario");
   // l'Amministrazione entra in Inventario per approvare gli acquisti
   const parametri = await searchParams;
   const tab = parametri.tab ?? (io.ruolo === "amm" ? "acquisti" : "giacenze");
-  const filtri = leggiFiltri(parametri);
+  const ricerca = { q: testoFiltro(parametri.q), pagina: parametri.pagina };
   // chi gestisce il magazzino è anche chi chiede gli acquisti
   const modifica = (RUOLI_ACQUISTO.richiedi as readonly Ruolo[]).includes(io.ruolo);
   return (
@@ -518,15 +421,15 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
         ]}
       />
       {tab === "ddt" ? (
-        <Documenti modifica={modifica} />
+        <Documenti modifica={modifica} {...ricerca} />
       ) : tab === "magazzini" ? (
-        <Magazzini modifica={modifica} mag={MAGAZZINI.some((m) => m.codice === parametri.mag) ? parametri.mag! : ""} mancanti={parametri.mancanti === "1"} />
+        <Magazzini />
       ) : tab === "movimenti" ? (
-        <Movimenti />
+        <Movimenti {...ricerca} />
       ) : tab === "acquisti" ? (
-        <Acquisti io={io} />
+        <Acquisti io={io} {...ricerca} />
       ) : (
-        <Giacenze modifica={modifica} filtri={filtri} decide={decideEliminazioni(io.ruolo)} />
+        <Giacenze modifica={modifica} parametri={parametri} decide={decideEliminazioni(io.ruolo)} />
       )}
     </>
   );

@@ -74,6 +74,24 @@ export function faseDopoPreventivo(fase: string, passo: "inviato" | "accettato")
   return fase === "contatto" || fase === "valutazione" ? "preventivo" : null;
 }
 
+/**
+ * Controllo su ogni cambio di fase fatto a mano: dice perché non si può fare, o null se va bene.
+ * La fase e i preventivi collegati devono raccontare la stessa cosa; quelli in archivio non contano, se non accettati.
+ */
+export function bloccoFase(da: string, a: string, collegati: readonly { codice: string; stato: StatoPreventivo; archiviato?: boolean }[]): string | null {
+  if (da === a) return null;
+  if (!transizioneTrattativaConsentita(da, a)) return "Una trattativa conclusa non può essere spostata.";
+  const accettato = collegati.find((p) => p.stato === "Accettato");
+  if (accettato) return a === "vinta" ? null : `Il cliente ha già accettato ${accettato.codice}: la trattativa può solo passare a «Vinta».`;
+  const validi = collegati.filter((p) => !p.archiviato);
+  // una vendita può chiudersi senza preventivo, ma «Preventivo inviato» ne presuppone uno
+  if (!validi.length) return a === "preventivo" ? "Nessun preventivo collegato: collega quello inviato al cliente, o creane uno dalla trattativa." : null;
+  const [primo] = validi;
+  if (a === "vinta") return validi.length === 1 ? `${primo.codice} è «${primo.stato}»: la trattativa è vinta quando il cliente accetta il preventivo.` : "Il cliente non ha ancora accettato nessuno dei preventivi collegati: la trattativa è vinta quando ne accetta uno.";
+  if (a === "preventivo" && !validi.some((p) => p.stato === "Inviato")) return validi.length === 1 ? `${primo.codice} è «${primo.stato}»: prima va segnato come inviato al cliente.` : "Nessuno dei preventivi collegati è stato inviato: prima ne va segnato uno come inviato al cliente.";
+  return null;
+}
+
 export const STATI_PREVENTIVO = ["Bozza", "In approvazione CEO", "Approvato", "Inviato", "Accettato", "Rifiutato"] as const;
 export type StatoPreventivo = (typeof STATI_PREVENTIVO)[number];
 
@@ -144,15 +162,17 @@ export type AvvisoMancante = keyof typeof AVVISI_MANCANTE;
 /** Destinatari del task con l'elenco dei pezzi mancanti per l'assemblaggio. */
 export const RUOLI_TASK_PEZZI = ["mag", "amm"] as const satisfies readonly Ruolo[];
 
-export type Disponibilita = { stato: "Prelevato" | "Disponibile" | "Impegnato" | "Mancante" | "Servizio"; colore: Colore };
+export type Disponibilita = { stato: "Prelevato" | "Disponibile" | "Impegnato" | "Mancante" | "Servizio" | "Fuori catalogo"; colore: Colore };
 
 /**
  * Disponibilità di un pezzo della distinta.
+ * `fuoriCatalogo`: voce personalizzata del preventivo, che il magazzino non conta e non scarica.
  * `inCodaPrima`: pezzi dello stesso articolo che servono a ordini aperti, non ancora prelevati e creati prima di questo.
  */
-export function disponibilita(r: { servizio: boolean; segnalato: boolean; prelevato: boolean; qty: number; giacenza: number; inCodaPrima: number }): Disponibilita {
+export function disponibilita(r: { fuoriCatalogo?: boolean; servizio: boolean; segnalato: boolean; prelevato: boolean; qty: number; giacenza: number; inCodaPrima: number }): Disponibilita {
   if (r.servizio) return { stato: "Servizio", colore: "gry" };
   if (r.segnalato) return { stato: "Mancante", colore: "red" };
+  if (r.fuoriCatalogo) return { stato: "Fuori catalogo", colore: "blu" };
   if (r.prelevato) return { stato: "Prelevato", colore: "grn" };
   if (r.giacenza < r.qty) return { stato: "Mancante", colore: "red" };
   if (r.giacenza - r.inCodaPrima < r.qty) return { stato: "Impegnato", colore: "amb" };

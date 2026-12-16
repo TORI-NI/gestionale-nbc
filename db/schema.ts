@@ -262,12 +262,15 @@ export const preventivi = pgTable(
 
 // Descrizione, prezzo e costo sono copiati dal catalogo quando si aggiunge la voce:
 // un cambio di listino non deve alterare i preventivi già fatti.
+// Senza articolo è una voce personalizzata: descrizione e prezzi sono scritti a mano e non tocca il magazzino.
 export const preventivoRighe = pgTable(
   "preventivo_righe",
   {
     id: id(),
     preventivoId: integer("preventivo_id").notNull().references(() => preventivi.id, { onDelete: "cascade" }),
-    articoloCodice: text("articolo_codice").notNull().references(() => articoli.codice),
+    articoloCodice: text("articolo_codice").references(() => articoli.codice),
+    // vale solo per le voci personalizzate: delle altre lo dice il catalogo
+    servizio: boolean("servizio").notNull().default(false),
     descrizione: text("descrizione").notNull(),
     prezzo: euro("prezzo").notNull(),
     costo: euro("costo").notNull(),
@@ -283,6 +286,7 @@ export const preventivoRighe = pgTable(
 );
 
 // #70: i modelli conservano articolo, quantità e sconto; prezzo e descrizione arrivano dal listino corrente.
+// Una voce personalizzata non è a listino: per lei il modello conserva anche descrizione, prezzo e costo.
 export const modelliPreventivo = pgTable("modelli_preventivo", {
   id: id(),
   nome: text("nome").notNull().unique(),
@@ -296,7 +300,11 @@ export const modelloRighe = pgTable(
   {
     id: id(),
     modelloId: integer("modello_id").notNull().references(() => modelliPreventivo.id, { onDelete: "cascade" }),
-    articoloCodice: text("articolo_codice").notNull().references(() => articoli.codice),
+    articoloCodice: text("articolo_codice").references(() => articoli.codice),
+    servizio: boolean("servizio").notNull().default(false),
+    descrizione: text("descrizione").notNull().default(""),
+    prezzo: euro("prezzo").notNull().default(0),
+    costo: euro("costo").notNull().default(0),
     qty: integer("qty").notNull(),
     sconto: numeric("sconto", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
   },
@@ -355,7 +363,9 @@ export const ordineRighe = pgTable(
   {
     id: id(),
     ordineId: integer("ordine_id").notNull().references(() => ordini.id, { onDelete: "cascade" }),
-    articoloCodice: text("articolo_codice").notNull().references(() => articoli.codice),
+    // vuoto per le voci personalizzate del preventivo, come in preventivo_righe
+    articoloCodice: text("articolo_codice").references(() => articoli.codice),
+    servizio: boolean("servizio").notNull().default(false),
     descrizione: text("descrizione").notNull(),
     qty: integer("qty").notNull(),
     pronto: boolean("pronto").notNull().default(false),

@@ -10,6 +10,7 @@ export const PREFISSO_MODELLO = "m-";
 /**
  * Salva le voci di un preventivo come modello riutilizzabile (#70).
  * Si copiano articolo, quantità e sconto; prezzi e descrizioni si leggono dal listino quando il modello si usa.
+ * Le voci personalizzate non sono a listino: si salvano per intero.
  */
 export async function salvaComeModello(tx: Tx, io: Persona, r: { preventivoId: number; nome: string; descrizione: string }) {
   const [p] = await tx.select().from(preventivi).where(eq(preventivi.id, r.preventivoId));
@@ -22,7 +23,7 @@ export async function salvaComeModello(tx: Tx, io: Persona, r: { preventivoId: n
   if (doppio) throw new Avviso(`Esiste già un modello chiamato «${nome}»: scegli un altro nome.`);
 
   const [m] = await tx.insert(modelliPreventivo).values({ nome, descrizione: r.descrizione.trim(), creatoDa: io.id }).returning();
-  await tx.insert(modelloRighe).values(righe.map((v) => ({ modelloId: m.id, articoloCodice: v.articoloCodice, qty: v.qty, sconto: v.sconto })));
+  await tx.insert(modelloRighe).values(righe.map(({ articoloCodice, servizio, descrizione, prezzo, costo, qty, sconto }) => ({ modelloId: m.id, articoloCodice, qty, sconto, ...(!articoloCodice && { servizio, descrizione, prezzo, costo }) })));
   await annota(tx, io, { preventivoId: p.id }, `Salvato come modello «${nome}» (${righe.length} ${righe.length === 1 ? "voce" : "voci"})`);
   return { id: m.id, nome, voci: righe.length };
 }
@@ -35,16 +36,21 @@ export async function vociDaModello(tx: Tx, modelloId: number) {
   const [m] = await tx.select().from(modelliPreventivo).where(eq(modelliPreventivo.id, modelloId));
   if (!m) throw new Avviso("Modello non trovato: forse è stato eliminato. Ricarica la pagina.");
   const righe = await tx.select().from(modelloRighe).where(eq(modelloRighe.modelloId, m.id)).orderBy(asc(modelloRighe.id));
-  const catalogo = righe.length ? await tx.select().from(articoli).where(inArray(articoli.codice, righe.map((v) => v.articoloCodice))) : [];
+  const codici = righe.flatMap((v) => v.articoloCodice ?? []);
+  const catalogo = codici.length ? await tx.select().from(articoli).where(inArray(articoli.codice, codici)) : [];
   const voci = [];
   const saltati: string[] = [];
-  for (const v of righe) {
-    const a = catalogo.find((x) => x.codice === v.articoloCodice);
-    if (!a || !a.attivo) {
-      saltati.push(v.articoloCodice);
+  for (const { articoloCodice, servizio, descrizione, prezzo, costo, qty, sconto } of righe) {
+    if (!articoloCodice) {
+      voci.push({ articoloCodice, servizio, descrizione, prezzo, costo, qty, sconto });
       continue;
     }
-    voci.push({ articoloCodice: a.codice, descrizione: a.nome, prezzo: a.prezzo, costo: a.costo, qty: v.qty, sconto: v.sconto });
+    const a = catalogo.find((x) => x.codice === articoloCodice);
+    if (!a || !a.attivo) {
+      saltati.push(articoloCodice);
+      continue;
+    }
+    voci.push({ articoloCodice: a.codice, descrizione: a.nome, prezzo: a.prezzo, costo: a.costo, qty, sconto });
   }
   return { modello: m, voci, saltati };
 }

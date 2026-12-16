@@ -1,8 +1,8 @@
 import "server-only";
-import { and, desc, eq, gt, gte, inArray, like, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
-import { articoli, movimenti } from "@/db/schema";
-import { type CodiceMagazzino, nomeMagazzino } from "@/lib/dominio";
+import { articoli, movimenti, ordineRighe, ordini } from "@/db/schema";
+import { CENTRALE, CODICI_MAGAZZINO, type CodiceMagazzino, MAGAZZINI, nomeMagazzino } from "@/lib/dominio";
 import { causaleIn, giacenzePerMagazzino, magazzinoDi } from "@/lib/magazzini";
 import type { Persona } from "@/lib/sessione";
 import { Avviso, avvisa } from "./esegui";
@@ -28,7 +28,7 @@ export async function muovi(tx: Tx, io: Persona, codice: string, delta: number, 
     const testo = `Sotto scorta: ${a.nome}, rimasti ${a.qty} pz (soglia ${a.soglia})`;
     // il Commerciale non vede l'inventario: lo porta dove promette i pezzi ai clienti
     await avvisa(tx, io, { ruoli: ["comm"] }, testo, "/preventivi");
-    await avvisa(tx, io, { ruoli: ["ceo"] }, testo, "/inventario");
+    await avvisa(tx, io, { ruoli: ["ceo"] }, testo, `/inventario/${encodeURIComponent(codice)}`);
   }
   return a;
 }
@@ -61,6 +61,71 @@ export async function magazziniOrdini(conn: Tx | Db, ordineIds: number[]) {
     .orderBy(desc(movimenti.id));
   for (const a of arrivi) if (a.ordineId && !dove.has(a.ordineId)) dove.set(a.ordineId, magazzinoDi(a.causale));
   return dove;
+}
+
+/** Articoli che un magazzino può contenere: non i servizi e non quelli in archivio. */
+export const IN_CATALOGO = and(ne(articoli.tipo, "Servizio"), eq(articoli.attivo, true))!;
+
+/**
+ * La stessa giacenza di `giacenzePerMagazzino`, ma calcolata dal database: serve per filtrare, contare e sommare
+ * senza leggere tutti gli articoli. `segnati` va unita agli articoli con una left join sul codice.
+ */
+export function giacenzaIn(conn: Tx | Db, magazzino: CodiceMagazzino) {
+  const codici = magazzino === CENTRALE ? CODICI_MAGAZZINO.filter((c) => c !== CENTRALE) : [magazzino];
+  const segnati = conn
+    .select({ codice: movimenti.articoloCodice, pezzi: sql<number>`sum(${movimenti.delta})`.as("pezzi") })
+    .from(movimenti)
+    .where(or(...codici.map((c) => like(movimenti.causale, `[${c}]%`))))
+    .groupBy(movimenti.articoloCodice)
+    .as("segnati");
+  const pezzi = sql<number>`coalesce(${segnati.pezzi}, 0)`;
+  return { segnati, qui: magazzino === CENTRALE ? sql<number>`(${articoli.qty} - ${pezzi})` : pezzi };
+}
+
+/** Pezzi che servono agli ordini ancora da preparare, nel magazzino di ciascun ordine: magazzino → codice → pezzi. */
+export async function fabbisogno(conn: Tx | Db) {
+  const righe = await conn
+    .select({ ordineId: ordineRighe.ordineId, codice: articoli.codice, qty: ordineRighe.qty })
+    .from(ordineRighe)
+    .innerJoin(ordini, eq(ordini.id, ordineRighe.ordineId))
+    .innerJoin(articoli, eq(articoli.codice, ordineRighe.articoloCodice))
+    .where(and(isNull(ordini.prelevatoIl), IN_CATALOGO));
+  const dove = await magazziniOrdini(conn, [...new Set(righe.map((r) => r.ordineId))]);
+  const servono = new Map<CodiceMagazzino, Map<string, number>>(CODICI_MAGAZZINO.map((m) => [m, new Map()]));
+  for (const r of righe) {
+    const qui = servono.get(dove.get(r.ordineId) ?? CENTRALE)!;
+    qui.set(r.codice, (qui.get(r.codice) ?? 0) + r.qty);
+  }
+  return servono;
+}
+
+/** Quanti pezzi mancano in un magazzino per preparare i suoi ordini, solo per gli articoli che mancano davvero. */
+export async function mancantiIn(conn: Tx | Db, magazzino: CodiceMagazzino, servono: ReadonlyMap<string, number>) {
+  const giacenze = await giacenzeMagazzini(conn, [...servono.keys()]);
+  return new Map([...servono].flatMap(([codice, n]) => {
+    const mancano = n - (giacenze.get(codice)?.get(magazzino) ?? 0);
+    return mancano > 0 ? [[codice, mancano] as const] : [];
+  }));
+}
+
+const somma = (m: ReadonlyMap<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
+
+/** I numeri di un magazzino: cosa contiene, quanto vale e se basta agli ordini da preparare lì. */
+export async function riepilogoMagazzino(conn: Tx | Db, codice: CodiceMagazzino, servono: ReadonlyMap<string, number>) {
+  const { segnati, qui } = giacenzaIn(conn, codice);
+  const [[conti], mancanti] = await Promise.all([
+    conn
+      .select({
+        articoli: sql<number>`count(*) filter (where ${qui} > 0)`.mapWith(Number),
+        pezzi: sql<number>`coalesce(sum(${qui}), 0)`.mapWith(Number),
+        valore: sql<number>`coalesce(sum(${qui} * ${articoli.costo}), 0)`.mapWith(Number),
+      })
+      .from(articoli)
+      .leftJoin(segnati, eq(segnati.codice, articoli.codice))
+      .where(IN_CATALOGO),
+    mancantiIn(conn, codice, servono),
+  ]);
+  return { magazzino: MAGAZZINI.find((m) => m.codice === codice)!, ...conti, servono: somma(servono), mancano: somma(mancanti) };
 }
 
 /**

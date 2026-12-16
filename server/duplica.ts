@@ -32,9 +32,9 @@ export async function duplicaPreventivo(tx: Tx, io: Persona, r: RichiestaDuplica
   if (!cliente) throw new Avviso("Cliente non trovato.");
 
   const righe = await tx.select().from(preventivoRighe).where(eq(preventivoRighe.preventivoId, origine.id)).orderBy(asc(preventivoRighe.id));
-  const catalogo = righe.length
-    ? await tx.select().from(articoli).where(inArray(articoli.codice, righe.map((v) => v.articoloCodice)))
-    : [];
+  // le voci personalizzate non sono in catalogo: si copiano come sono
+  const codici = righe.flatMap((v) => v.articoloCodice ?? []);
+  const catalogo = codici.length ? await tx.select().from(articoli).where(inArray(articoli.codice, codici)) : [];
   const archiviati = righe.filter((v) => catalogo.find((a) => a.codice === v.articoloCodice)?.attivo === false);
   const daCopiare = righe.filter((v) => !archiviati.includes(v));
 
@@ -62,6 +62,7 @@ export async function duplicaPreventivo(tx: Tx, io: Persona, r: RichiestaDuplica
         return {
           preventivoId: nuovo.id,
           articoloCodice: v.articoloCodice,
+          servizio: v.servizio,
           descrizione: a?.nome ?? v.descrizione,
           prezzo: a?.prezzo ?? v.prezzo,
           costo: a?.costo ?? v.costo,

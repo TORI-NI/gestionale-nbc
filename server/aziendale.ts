@@ -1,6 +1,6 @@
 "use server";
 import { randomInt } from "node:crypto";
-import { and, eq, ilike, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { apriDb } from "@/db";
 import { articoli, blocchiAccesso, bustePaga, clienti, commercialistaLog, comunicazioni, comunicazioniLetture, eventi, notifiche, ordini, permessi, preventivi, staff } from "@/db/schema";
@@ -10,6 +10,7 @@ import { RUOLI, type Ruolo, TIPI_EVENTO, TIPI_PERMESSO, puoVedere } from "@/lib/
 import { mese, oggi, periodo } from "@/lib/formato";
 import { type Persona, trovaPersona } from "@/lib/sessione";
 import { registraAccesso, togliBlocco } from "./blocchi";
+import { contiene } from "./elenchi";
 import { Avviso, TUTTI, avvisa, cifre, data, email, esegui, eseguiEsterno, facoltativo, idRiga, importo, prossimo, testo } from "./esegui";
 
 const HR = ["ceo", "amm"] as const;
@@ -242,15 +243,14 @@ export async function cerca(domanda: string): Promise<Trovato[]> {
   const conn = apriDb();
   const io = await trovaPersona(conn);
   if (!io || q.length < 2) return [];
-  const simile = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
   const se = <T>(sezione: string, query: () => Promise<T[]>) => (puoVedere(io.ruolo, sezione) ? query() : Promise.resolve([] as T[]));
   const miei = io.ruolo === "tec" ? or(eq(ordini.tecnicoId, io.id), isNull(ordini.tecnicoId)) : undefined;
 
   const [c, p, o, a] = await Promise.all([
-    se("/clienti", () => conn.select().from(clienti).where(or(ilike(clienti.nome, simile), ilike(clienti.email, simile))).limit(5)),
-    se("/preventivi", () => conn.select().from(preventivi).where(or(ilike(preventivi.codice, simile), ilike(preventivi.titolo, simile))).limit(5)),
-    se("/ordini", () => conn.select().from(ordini).where(and(miei, or(ilike(ordini.codice, simile), ilike(ordini.titolo, simile)))).limit(5)),
-    se("/inventario", () => conn.select().from(articoli).where(or(ilike(articoli.codice, simile), ilike(articoli.nome, simile))).limit(5)),
+    se("/clienti", () => conn.select().from(clienti).where(contiene(q, clienti.nome, clienti.email)).limit(5)),
+    se("/preventivi", () => conn.select().from(preventivi).where(contiene(q, preventivi.codice, preventivi.titolo)).limit(5)),
+    se("/ordini", () => conn.select().from(ordini).where(and(miei, contiene(q, ordini.codice, ordini.titolo))).limit(5)),
+    se("/inventario", () => conn.select().from(articoli).where(contiene(q, articoli.codice, articoli.nome)).limit(5)),
   ]);
   // l'archivio si cerca come il resto, ma si riconosce
   const nota = (archiviata: boolean) => (archiviata ? " (in archivio)" : "");
@@ -258,6 +258,6 @@ export async function cerca(domanda: string): Promise<Trovato[]> {
     ...c.map((x) => ({ tipo: "Cliente", testo: x.nome + nota(!!x.archiviatoIl), href: `/clienti/${x.codice}` })),
     ...p.map((x) => ({ tipo: "Preventivo", testo: `${x.codice} · ${x.titolo}${nota(!!x.archiviatoIl)}`, href: `/preventivi/${x.codice}` })),
     ...o.map((x) => ({ tipo: "Ordine", testo: `${x.codice} · ${x.titolo}`, href: `/ordini/${x.codice}` })),
-    ...a.map((x) => ({ tipo: "Articolo", testo: `${x.nome} · ${x.qty} pz${nota(!x.attivo)}`, href: x.attivo ? "/inventario" : `/inventario/${encodeURIComponent(x.codice)}` })),
+    ...a.map((x) => ({ tipo: "Articolo", testo: `${x.nome} · ${x.qty} pz${nota(!x.attivo)}`, href: `/inventario/${encodeURIComponent(x.codice)}` })),
   ].slice(0, 10);
 }

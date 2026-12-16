@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { type Colore, NOME_RUOLO, type Ruolo, coloreStato } from "@/lib/dominio";
 import { iniziali, istante } from "@/lib/formato";
+import { PER_PAGINA, type Pagina, indirizzo, numeriPagina, quanti } from "@/lib/pagine";
 import { Icona, type NomeIcona } from "./icona";
 
 export const Tag = ({ colore = "gry", children }: { colore?: Colore; children: ReactNode }) => <span className={`tag t-${colore}`}>{children}</span>;
@@ -134,3 +135,38 @@ export const Tabella = ({ colonne, children }: { colonne: (string | { testo: str
     </table>
   </div>
 );
+
+/** Pagine di un elenco (lib/pagine.ts); con una pagina sola non compare. `parametri` sono i filtri da non perdere. */
+export function Paginatore({ base, parametri = {}, nomi, elenco: { pagina, pagine, totale } }: { base: string; parametri?: Record<string, string | undefined>; nomi: readonly [string, string]; elenco: Omit<Pagina<unknown>, "righe"> }) {
+  if (pagine === 1) return null;
+  const vai = (n: number) => indirizzo(base, { ...parametri, pagina: n > 1 ? n : undefined });
+  const primo = (pagina - 1) * PER_PAGINA + 1;
+  return (
+    <nav className="pagine" aria-label="Pagine">
+      <span className="small mut">
+        {primo}–{Math.min(totale, primo + PER_PAGINA - 1)} di {quanti(totale, nomi)}
+      </span>
+      {pagina > 1 && (
+        <Link className="btn sm" href={vai(pagina - 1)} rel="prev">
+          ← Precedenti
+        </Link>
+      )}
+      {numeriPagina(pagina, pagine).map((n, i) =>
+        n === null ? (
+          <span key={`salto-${i}`} className="mut">
+            …
+          </span>
+        ) : (
+          <Link key={n} className={n === pagina ? "btn sm pri" : "btn sm"} href={vai(n)} aria-label={`Pagina ${n}`} aria-current={n === pagina ? "page" : undefined}>
+            {n}
+          </Link>
+        ),
+      )}
+      {pagina < pagine && (
+        <Link className="btn sm" href={vai(pagina + 1)} rel="next">
+          Successive →
+        </Link>
+      )}
+    </nav>
+  );
+}

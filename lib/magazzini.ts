@@ -34,3 +34,16 @@ export function statoMagazzino(qty: number, servono: number): StatoMagazzino {
   if (servono > 0) return { stato: "Impegnato", colore: "amb" };
   return qty > 0 ? { stato: "Disponibile", colore: "grn" } : { stato: "Esaurito", colore: "gry" };
 }
+
+/**
+ * Trasferimento da proporre per un articolo guardato in un magazzino: se lì mancano pezzi li porta da chi ne ha di più,
+ * altrimenti manda fuori quelli che ci sono. `null` se non c'è niente da spostare: nessun pezzo, o nessuno che possa dare
+ * quelli che mancano (mandare via i pochi rimasti peggiorerebbe le cose).
+ */
+export function trasferimentoProposto(giacenze: ReadonlyMap<CodiceMagazzino, number>, qui: CodiceMagazzino, mancano: number) {
+  const altri = MAGAZZINI.map((m) => m.codice).filter((m) => m !== qui);
+  const fornito = altri.reduce((a, b) => ((giacenze.get(b) ?? 0) > (giacenze.get(a) ?? 0) ? b : a));
+  const altrove = giacenze.get(fornito) ?? 0;
+  if (altrove > 0 && (mancano > 0 || (giacenze.get(qui) ?? 0) <= 0)) return { da: fornito, a: qui, qty: Math.min(Math.max(mancano, 1), altrove) };
+  return mancano <= 0 && (giacenze.get(qui) ?? 0) > 0 ? { da: qui, a: qui === CENTRALE ? altri[0] : CENTRALE, qty: 1 } : null;
+}

@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
+import type { Colore } from "@/lib/dominio";
 import { Archivia, Elimina, Ripristina } from "./archivio";
 import { Tabella, Tag } from "./ui";
 
-export type RigaLog = { id: number; quando: string; nome: string; ruolo: string; azione: string; eliminazione?: string; archiviazione?: string };
+export type RigaLog = { id: number; quando: string; nome: string; ruolo: string; azione: string; tipo: string; colore: Colore; eliminazione?: string; archiviazione?: string };
 
 /**
  * Attività del log con la scelta delle righe da archiviare, ripristinare o eliminare insieme.
@@ -34,20 +35,23 @@ export function TabellaLog({ righe, archiviate, decide }: { righe: RigaLog[]; ar
           </>
         )}
       </div>
-      <Tabella colonne={["", "Data e ora", "Dipendente", "Ruolo", "Attività"]}>
+      <Tabella colonne={["", "Data e ora", "Tipo", "Attività", "Dipendente"]}>
         {righe.map((r) => (
-          <tr key={r.id}>
+          <tr key={r.id} className={`riga c-${r.colore}`}>
             <td style={{ width: 34 }}>
               <input type="checkbox" aria-label={`Seleziona: ${r.azione}`} checked={!r.eliminazione && scelte.has(r.id)} disabled={!!r.eliminazione} onChange={() => cambia(r.id)} />
             </td>
             <td className="small">{r.quando}</td>
             <td>
-              <b>{r.nome}</b>
+              <Tag colore={r.colore}>{r.tipo}</Tag>
             </td>
-            <td className="small">{r.ruolo}</td>
             <td>
               {r.azione} {r.eliminazione && <Tag colore="red">{r.eliminazione}</Tag>}
               {r.archiviazione && <div className="small mut">Archiviata: {r.archiviazione}</div>}
+            </td>
+            <td>
+              <b>{r.nome}</b>
+              <div className="small mut">{r.ruolo}</div>
             </td>
           </tr>
         ))}

@@ -58,7 +58,7 @@ describe("articolo sotto scorta (#17)", () => {
     expect(comm.href).toBe("/preventivi");
     const [ceo] = await avvisiDi("ceo");
     expect(ceo.testo).toBe(comm.testo);
-    expect(ceo.href).toBe("/inventario");
+    expect(ceo.href).toBe("/inventario/GPU-4070S");
     expect(await avvisiDi("tec")).toHaveLength(0);
     expect(await avvisiDi("amm")).toHaveLength(0);
   });

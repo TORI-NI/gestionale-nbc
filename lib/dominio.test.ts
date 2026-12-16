@@ -47,6 +47,12 @@ describe("passoAcquisto", () => {
 
 describe("disponibilita (#29)", () => {
   const base = { servizio: false, segnalato: false, prelevato: false, qty: 2, giacenza: 5, inCodaPrima: 0 };
+  it("una voce personalizzata è fuori catalogo, anche dopo il prelievo; se segnalata, manca", () => {
+    const voce = { servizio: false, segnalato: false, prelevato: true, qty: 2, giacenza: 0, inCodaPrima: 0, fuoriCatalogo: true };
+    expect(disponibilita(voce).stato).toBe("Fuori catalogo");
+    expect(disponibilita({ ...voce, segnalato: true }).stato).toBe("Mancante");
+    expect(disponibilita({ ...voce, servizio: true }).stato).toBe("Servizio");
+  });
   it("dice se il pezzo è prelevato, disponibile, impegnato o mancante", () => {
     expect(disponibilita({ ...base, prelevato: true }).stato).toBe("Prelevato");
     expect(disponibilita(base).stato).toBe("Disponibile");

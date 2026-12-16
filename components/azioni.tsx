@@ -15,11 +15,11 @@ export function componi(dati: Dati = {}, modulo?: HTMLFormElement) {
   return fd;
 }
 
-/** Nomi dei campi del modulo con un valore diverso da quello mostrato all'apertura. */
+/** Nomi dei campi del modulo con un valore diverso da quello mostrato all'apertura; un campo nascosto lo dichiara in `data-prima`. */
 const campiCambiati = (modulo: HTMLFormElement) =>
   Array.from(modulo.elements).flatMap((el) => {
     const cambiato =
-      el instanceof HTMLInputElement && el.type === "radio" ? el.checked && !el.defaultChecked : el instanceof HTMLSelectElement ? Array.from(el.options).some((o) => o.selected !== o.defaultSelected) : (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value !== el.defaultValue;
+      el instanceof HTMLInputElement && el.type === "radio" ? el.checked && !el.defaultChecked : el instanceof HTMLSelectElement ? Array.from(el.options).some((o) => o.selected !== o.defaultSelected) : (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value !== (el.dataset.prima ?? el.defaultValue);
     return cambiato && "name" in el && el.name ? [el.name] : [];
   });
 

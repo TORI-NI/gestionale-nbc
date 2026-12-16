@@ -31,8 +31,9 @@ async function ordine(tx: Tx, io: Persona, id: number): Promise<Ordine> {
 async function preleva(tx: Tx, io: Persona, o: Ordine) {
   if (o.prelevatoIl) return;
   const righe = await tx
-    .select({ codice: ordineRighe.articoloCodice, nome: articoli.nome, qty: ordineRighe.qty })
+    .select({ codice: articoli.codice, nome: articoli.nome, qty: ordineRighe.qty })
     .from(ordineRighe)
+    // le voci personalizzate non hanno un articolo: qui restano fuori, perché il magazzino non le conta
     .innerJoin(articoli, eq(articoli.codice, ordineRighe.articoloCodice))
     .where(and(eq(ordineRighe.ordineId, o.id), sql`${articoli.tipo} <> 'Servizio'`))
     .orderBy(articoli.codice) // ordine fisso: due prelievi contemporanei non si bloccano a vicenda
@@ -172,8 +173,9 @@ export async function generaDdt(dati: FormData) {
     const righe = await tx
       .select({ descrizione: ordineRighe.descrizione, seriali: ordineRighe.seriali, qty: ordineRighe.qty })
       .from(ordineRighe)
-      .innerJoin(articoli, eq(articoli.codice, ordineRighe.articoloCodice))
-      .where(and(eq(ordineRighe.ordineId, o.id), sql`${articoli.tipo} <> 'Servizio'`)) // sul DDT viaggiano solo beni
+      .leftJoin(articoli, eq(articoli.codice, ordineRighe.articoloCodice))
+      // sul DDT viaggiano solo beni: lo dice il catalogo o, per le voci personalizzate, la riga stessa
+      .where(and(eq(ordineRighe.ordineId, o.id), sql`coalesce(${articoli.tipo} <> 'Servizio', not ${ordineRighe.servizio})`))
       .orderBy(ordineRighe.id);
     if (!righe.length) throw new Avviso("L'ordine contiene solo servizi: non serve un DDT.");
     await tx.insert(ddtRighe).values(righe.map((r) => ({ ddtId: d.id, descrizione: r.descrizione + (r.seriali ? ` (S/N: ${r.seriali})` : ""), qty: r.qty })));

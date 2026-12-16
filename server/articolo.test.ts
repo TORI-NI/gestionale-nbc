@@ -33,16 +33,16 @@ describe("scheda articolo (#28)", () => {
     const s = await schedaArticolo("GPU-4070S");
 
     expect(s?.articolo.nome).toBe("NVIDIA RTX 4070 Super");
-    expect(s?.movimenti.map((m) => m.causale)).toEqual(["Prelievo per OC-410", "Carico iniziale"]);
-    expect(s?.movimenti[0]).toMatchObject({ delta: -2, chi: "G. Russo", ordine: "OC-410" });
-    expect(s?.movimenti[1].ordine).toBeNull();
+    expect(s?.movimenti.righe.map((m) => m.causale)).toEqual(["Prelievo per OC-410", "Carico iniziale"]);
+    expect(s?.movimenti.righe[0]).toMatchObject({ delta: -2, chi: "G. Russo", ordine: "OC-410" });
+    expect(s?.movimenti.righe[1].ordine).toBeNull();
     expect(s?.entrate).toBe(5);
     expect(s?.uscite).toBe(2);
   });
 
   it("un articolo senza movimenti ha l'elenco vuoto e totali a zero", async () => {
     const s = await schedaArticolo("RAM-32");
-    expect(s).toMatchObject({ movimenti: [], entrate: 0, uscite: 0 });
+    expect(s).toMatchObject({ movimenti: { righe: [], totale: 0 }, entrate: 0, uscite: 0 });
   });
 
   it("un codice inesistente o un servizio non ha scheda", async () => {

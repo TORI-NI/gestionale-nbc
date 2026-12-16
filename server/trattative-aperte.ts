@@ -10,7 +10,7 @@ import type { Persona } from "@/lib/sessione";
  */
 export function trattativeAperte(io: Persona, clienteId?: number) {
   return db()
-    .select({ id: trattative.id, titolo: trattative.titolo, cliente: clienti.nome })
+    .select({ id: trattative.id, titolo: trattative.titolo, clienteId: trattative.clienteId })
     .from(trattative)
     .innerJoin(clienti, eq(clienti.id, trattative.clienteId))
     .where(
