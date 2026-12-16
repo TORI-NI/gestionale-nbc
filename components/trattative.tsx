@@ -1,54 +1,77 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { type MouseEvent, useOptimistic, useState, useTransition } from "react";
-import { FASI, transizioneTrattativaConsentita, type Ruolo } from "@/lib/dominio";
+import { FASI, NOME_RUOLO, transizioneTrattativaConsentita, type Ruolo } from "@/lib/dominio";
 import { euro, giorno } from "@/lib/formato";
 import { modificaTrattativa, spostaTrattativa } from "@/server/commerciale";
 import { Archivia, Elimina, EliminazioneInAttesa } from "./archivio";
 import { componi, FinestraModulo } from "./azioni";
 import { assegnaResponsabileTrattativa } from "@/server/responsabile-trattativa";
 import { mostra } from "./toast";
-import { Avatar, Campo, Scelta } from "./ui";
+import { Avatar, Campo, Scelta, Segmenti, Sezione } from "./ui";
 
 type ClienteScelto = { id: number; nome: string };
 type Scheda = { modificabile: boolean; inAttesa: boolean; responsabileId: number; aggiornatoIl: string; id: number; clienteId: number; cliente: string; titolo: string; valore: number; fase: string; prossimaAzione: string; entro: string | null; responsabile: { nome: string; ruolo: Ruolo } };
 
-/** Campi della trattativa, uguali per crearla e per modificarla. */
+/** Campi della trattativa, uguali per crearla e per modificarla: prima di cosa si tratta, poi cosa fare adesso. */
 export const CampiTrattativa = ({ clienti, valori: v }: { clienti: ClienteScelto[]; valori: { fase?: string; clienteId?: number; titolo?: string; valore: number; prossimaAzione: string; entro: string | null } }) => (
-  <div className="grid g2">
-    <Campo etichetta="Cliente">
-      <Scelta name="clienteId" required defaultValue={v.clienteId} voci={clienti.map((c) => ({ valore: c.id, testo: c.nome }))} />
-    </Campo>
-    <Campo etichetta="Oggetto *">
-      <input className="in" name="titolo" required defaultValue={v.titolo} placeholder="Es. 2 Workstation + Monitor" />
-    </Campo>
-    <Campo etichetta="Valore stimato €">
-      <input className="in" type="number" name="valore" min="0" step="0.01" defaultValue={v.valore} />
-    </Campo>
-    <Campo etichetta="Prossima azione">
-      <input className="in" name="prossimaAzione" defaultValue={v.prossimaAzione} />
-    </Campo>
-    <Campo etichetta="Entro il">
-      <input className="in" type="date" name="entro" defaultValue={v.entro ?? ""} />
-    </Campo>
+  <>
     {v.fase && (
-      <Campo etichetta="Fase" aiuto="Vinta e persa sono definitive: dopo non si sposta più">
-        <select className="in" name="fase" defaultValue={v.fase}>
-          {FASI.map((f) => (
-            <option key={f.id} value={f.id} disabled={!transizioneTrattativaConsentita(v.fase!, f.id)}>
-              {f.nome}
-            </option>
-          ))}
-        </select>
-      </Campo>
+      <div className="sez">
+        <Segmenti
+          etichetta="Fase"
+          name="fase"
+          valore={v.fase}
+          voci={FASI.map((f) => ({ valore: f.id, testo: f.nome, colore: f.id === "vinta" ? "grn" : f.id === "persa" ? "red" : undefined, disabled: !transizioneTrattativaConsentita(v.fase!, f.id) }))}
+        />
+        <p className="small mut" style={{ margin: "6px 0 0" }}>
+          {v.fase === "vinta" || v.fase === "persa" ? "Trattativa conclusa: la fase non si cambia più." : "Vinta e Persa sono definitive: una volta salvate, la fase non si cambia più."}
+        </p>
+      </div>
     )}
-  </div>
+    <Sezione titolo="Trattativa">
+      <Campo etichetta="Oggetto *" largo>
+        <input className="in forte" name="titolo" required defaultValue={v.titolo} placeholder="Es. 2 Workstation + Monitor" />
+      </Campo>
+      <Campo etichetta="Cliente *">
+        <Scelta name="clienteId" required defaultValue={v.clienteId} voci={clienti.map((c) => ({ valore: c.id, testo: c.nome }))} />
+      </Campo>
+      <Campo etichetta="Valore stimato €">
+        <input className="in" type="number" name="valore" min="0" step="0.01" defaultValue={v.valore} />
+      </Campo>
+    </Sezione>
+    <Sezione titolo="Prossimo passo">
+      <Campo etichetta="Cosa fare">
+        <input className="in" name="prossimaAzione" defaultValue={v.prossimaAzione} />
+      </Campo>
+      <Campo etichetta="Entro il">
+        <input className="in" type="date" name="entro" defaultValue={v.entro ?? ""} />
+      </Campo>
+    </Sezione>
+  </>
 );
 
-/** Un clic in qualsiasi punto della scheda vale come sul suo titolo; pulsanti e finestre aperte fanno il loro lavoro. */
+/** Un clic in qualsiasi punto della scheda vale come sul suo titolo; dentro la finestra aperta no. */
 const apri = (e: MouseEvent<HTMLElement>) => {
   if (!(e.target as Element).closest("button, dialog")) e.currentTarget.querySelector<HTMLButtonElement>("button.apri")?.click();
 };
+
+const CambiaResponsabile = ({ s, responsabili }: { s: Scheda; responsabili: { id: number; nome: string }[] }) => (
+  <FinestraModulo titolo="Cambia responsabile" sotto={s.titolo} bottone="Cambia responsabile" classe="btn sm" azione={assegnaResponsabileTrattativa} dati={{ id: s.id, aggiornatoIl: s.aggiornatoIl }} invia="Conferma assegnazione" aggiornaDopoSuccesso>
+    <Campo etichetta="Nuovo responsabile">
+      <select className="in" name="responsabileId" required defaultValue={responsabili.some((p) => p.id === s.responsabileId) ? String(s.responsabileId) : ""}>
+        <option value="" disabled>
+          Seleziona un responsabile
+        </option>
+        {responsabili.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.nome}
+          </option>
+        ))}
+      </select>
+    </Campo>
+  </FinestraModulo>
+);
 
 export function Kanban({ schede, clienti, responsabili, puoAssegnare, decide }: { schede: Scheda[]; clienti: ClienteScelto[]; responsabili: { id: number; nome: string }[]; puoAssegnare: boolean; decide: boolean }) {
   const [filtro, setFiltro] = useState("");
@@ -122,7 +145,35 @@ export function Kanban({ schede, clienti, responsabili, puoAssegnare, decide }: 
                 else e.dataTransfer.setData("text/plain", String(s.id));
               }}>
                 {s.modificabile ? (
-                  <FinestraModulo titolo="Modifica trattativa" bottone={s.cliente} nomeAccessibile={`Modifica la trattativa ${s.titolo} di ${s.cliente}`} classe="apri" azione={modificaTrattativa} dati={{ id: s.id, aggiornatoIl: s.aggiornatoIl }} invia="Salva modifiche" aggiornaDopoSuccesso>
+                  <FinestraModulo
+                    titolo={s.cliente}
+                    sotto={s.titolo}
+                    bottone={s.cliente}
+                    nomeAccessibile={`Apri la trattativa ${s.titolo} di ${s.cliente}`}
+                    classe="apri"
+                    azione={modificaTrattativa}
+                    dati={{ id: s.id, aggiornatoIl: s.aggiornatoIl }}
+                    invia="Salva modifiche"
+                    aggiornaDopoSuccesso
+                    coda={
+                      <div className="mdp">
+                        <Avatar persona={s.responsabile} />
+                        <div>
+                          <b>{s.responsabile.nome}</b>
+                          <div className="small mut">Responsabile · {NOME_RUOLO[s.responsabile.ruolo]}</div>
+                        </div>
+                        <span className="sp" />
+                        {puoAssegnare && <CambiaResponsabile s={s} responsabili={responsabili} />}
+                      </div>
+                    }
+                    azioni={
+                      <>
+                        <Archivia tipo="Trattativa" id={s.id} nome={`la trattativa «${s.titolo}»`} />
+                        {!s.inAttesa && <Elimina tipo="Trattativa" id={s.id} nome={`la trattativa «${s.titolo}»`} decide={decide} />}
+                      </>
+                    }
+                  >
+                    {s.inAttesa && <EliminazioneInAttesa style={{ marginBottom: 16 }} />}
                     {/* il cliente attuale resta tra le scelte anche se nel frattempo è stato disattivato */}
                     <CampiTrattativa clienti={clienti.some((c) => c.id === s.clienteId) ? clienti : [{ id: s.clienteId, nome: s.cliente }, ...clienti]} valori={s} />
                   </FinestraModulo>
@@ -136,17 +187,6 @@ export function Kanban({ schede, clienti, responsabili, puoAssegnare, decide }: 
                   <Avatar persona={s.responsabile} />
                 </div>
                 <div className="small" style={{ marginTop: 6 }}>Responsabile: {s.responsabile.nome}</div>
-                {puoAssegnare && (
-                  <FinestraModulo titolo="Assegna responsabile" bottone="Cambia responsabile" classe="btn" azione={assegnaResponsabileTrattativa} dati={{ id: s.id, aggiornatoIl: s.aggiornatoIl }} invia="Conferma assegnazione">
-                    <p>{s.titolo} — responsabile attuale: {s.responsabile.nome}</p>
-                    <label>Nuovo responsabile
-                      <select className="in" name="responsabileId" required defaultValue={responsabili.some((p) => p.id === s.responsabileId) ? String(s.responsabileId) : ""}>
-                        <option value="" disabled>Seleziona un responsabile</option>
-                        {responsabili.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-                      </select>
-                    </label>
-                  </FinestraModulo>
-                )}
                 {s.prossimaAzione && (
                   <div className="small mut" style={{ marginTop: 6 }}>
                     → {s.prossimaAzione}
@@ -155,12 +195,6 @@ export function Kanban({ schede, clienti, responsabili, puoAssegnare, decide }: 
                 )}
                 {!s.modificabile && <div className="small mut" style={{ marginTop: 6 }}>Sola consultazione</div>}
                 {s.inAttesa && <EliminazioneInAttesa style={{ marginTop: 8 }} />}
-                {s.modificabile && (
-                  <div className="row" style={{ marginTop: 8, gap: 6 }}>
-                    <Archivia tipo="Trattativa" id={s.id} nome={`la trattativa «${s.titolo}»`} classe="btn sm" />
-                    {!s.inAttesa && <Elimina tipo="Trattativa" id={s.id} nome={`la trattativa «${s.titolo}»`} classe="btn sm" decide={decide} />}
-                  </div>
-                )}
               </div>
             ))}
           </section>

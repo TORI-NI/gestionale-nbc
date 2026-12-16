@@ -2,15 +2,14 @@ import { asc } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NotaArchivio, TagEliminazione } from "@/components/archivio";
-import { FinestraModulo } from "@/components/azioni";
 import { StatoCliente } from "@/components/cliente";
-import { Campo, Scelta, Schede, Tabella, Tag, Testata } from "@/components/ui";
+import { NuovoCliente } from "@/components/nuovo-cliente";
+import { Schede, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { clienti } from "@/db/schema";
 import { datiMancanti, elencoMancanti, giorniDa, statoCliente } from "@/lib/cliente";
-import { CANALI_CLIENTE, type StatoCliente as Stato, TIPI_CLIENTE } from "@/lib/dominio";
+import type { StatoCliente as Stato } from "@/lib/dominio";
 import { richiediPersona } from "@/lib/sessione";
-import { creaCliente } from "@/server/commerciale";
 import { eliminazioniAperte } from "@/server/eliminazioni";
 
 export const metadata: Metadata = { title: "Clienti" };
@@ -43,49 +42,7 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
   return (
     <>
       <Testata briciole="Clienti" titolo="Anagrafica Clienti" accanto={<Tag>{tutti.length} clienti</Tag>}>
-        {(io.ruolo === "ceo" || io.ruolo === "comm") && (
-          <FinestraModulo titolo="Nuovo cliente" bottone="+ Nuovo cliente" classe="btn pri" azione={creaCliente} invia="Salva cliente">
-            <p className="small mut" style={{ marginTop: 0 }}>
-              Bastano i campi con * per registrare il contatto: i dati fiscali si possono completare dopo. Finché mancano, il cliente resta «Da completare».
-            </p>
-            <div className="grid g2">
-              <Campo etichetta="Tipo">
-                <Scelta name="tipo" voci={TIPI_CLIENTE} />
-              </Campo>
-              <Campo etichetta="Ragione sociale / Nome *">
-                <input className="in" name="nome" required placeholder="Es. TechDesign Srl" />
-              </Campo>
-              <Campo etichetta="Telefono *">
-                <input className="in" name="telefono" required placeholder="055 ..." />
-              </Campo>
-              <Campo etichetta="Email *">
-                <input className="in" type="email" name="email" required placeholder="info@..." />
-              </Campo>
-              <Campo etichetta="Canale di provenienza *">
-                <select className="in" name="canale" required defaultValue="">
-                  <option value="" disabled>
-                    Scegli…
-                  </option>
-                  {CANALI_CLIENTE.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </Campo>
-              <Campo etichetta="Indirizzo consegna">
-                <input className="in" name="indirizzo" />
-              </Campo>
-              <Campo etichetta="Partita IVA (aziende)">
-                <input className="in" name="piva" inputMode="numeric" placeholder="11 cifre" />
-              </Campo>
-              <Campo etichetta="Codice SDI / PEC (aziende)">
-                <input className="in" name="sdi" />
-              </Campo>
-              <Campo etichetta="Codice fiscale (privati)">
-                <input className="in" name="codiceFiscale" style={{ textTransform: "uppercase" }} placeholder="16 caratteri (persona) o 11 cifre" />
-              </Campo>
-            </div>
-          </FinestraModulo>
-        )}
+        {(io.ruolo === "ceo" || io.ruolo === "comm") && <NuovoCliente />}
       </Testata>
       <Schede
         base="/clienti"

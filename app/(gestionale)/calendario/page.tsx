@@ -1,17 +1,17 @@
 import { and, between, desc, eq, gte, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Archivia, AzioniArchivio, Elimina, EliminazioneInAttesa, NotaArchivio, TagEliminazione } from "@/components/archivio";
+import { AzioniArchivio, NotaArchivio, TagEliminazione } from "@/components/archivio";
 import { FinestraModulo } from "@/components/azioni";
+import { CampiEvento, EventoCalendario } from "@/components/evento";
 import { EtichetteScadenza } from "@/components/scadenza";
-import { Campo, Scelta, Schede, Tabella, Tag, Testata } from "@/components/ui";
+import { Schede, Tabella, Tag, Testata } from "@/components/ui";
 import { db } from "@/db";
 import { eventi, permessi, preventivi } from "@/db/schema";
-import { TIPI_EVENTO } from "@/lib/dominio";
 import { aggiungiGiorni, giorno, giornoSettimana, lunedi, oggi, periodo } from "@/lib/formato";
 import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
 import { richiediPersona } from "@/lib/sessione";
-import { creaEvento, modificaEvento } from "@/server/aziendale";
+import { creaEvento } from "@/server/aziendale";
 import { eliminazioniAperte } from "@/server/eliminazioni";
 
 export const metadata: Metadata = { title: "Calendario condiviso" };
@@ -35,26 +35,12 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   ]);
   const decide = decideEliminazioni(io.ruolo);
   const gestisce = (e: { staffId: number }) => puoArchiviare("Evento", io.ruolo, io.id, e.staffId);
-  const comune = (e: { id: number; titolo: string }) => ({ tipo: "Evento", id: e.id, nome: `l'evento «${e.titolo}»`, classe: "btn sm" }) as const;
 
   return (
     <>
       <Testata briciole="Calendario condiviso" titolo="Calendario condiviso" sotto="Appuntamenti, installazioni, scadenze dei preventivi e ferie/permessi approvati dall'Amministrazione">
         <FinestraModulo titolo="Nuovo evento" bottone="+ Nuovo evento" classe="btn pri" azione={creaEvento} invia="Salva">
-          <div className="grid g2">
-            <Campo etichetta="Titolo *">
-              <input className="in" name="titolo" required placeholder="Es. Consegna setup" />
-            </Campo>
-            <Campo etichetta="Tipo">
-              <Scelta name="tipo" voci={TIPI_EVENTO} />
-            </Campo>
-            <Campo etichetta="Data">
-              <input className="in" type="date" name="data" required defaultValue={oggi()} />
-            </Campo>
-            <Campo etichetta="Ora">
-              <input className="in" type="time" name="ora" required defaultValue="14:30" />
-            </Campo>
-          </div>
+          <CampiEvento valori={{ data: oggi(), ora: "14:30" }} />
         </FinestraModulo>
       </Testata>
       <Schede
@@ -87,7 +73,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
                 <NotaArchivio motivo={e.motivoArchivio} il={e.archiviatoIl} da={e.archiviatoDa?.nome} />
               </td>
               <td className="n">
-                {gestisce(e) && <AzioniArchivio {...comune(e)} decide={decide} eliminazione={eliminazioni.get(String(e.id))} />}
+                {gestisce(e) && <AzioniArchivio tipo="Evento" id={e.id} nome={`l'evento «${e.titolo}»`} decide={decide} eliminazione={eliminazioni.get(String(e.id))} />}
               </td>
             </tr>
           ))}
@@ -139,38 +125,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
                     </Link>
                   ))}
                   {qui.map((e) => (
-                    <div key={e.id} className="evento">
-                      <div className="small">
-                        <b>{e.ora.slice(0, 5)}</b> {e.titolo}
-                      </div>
-                      <div className="small mut">
-                        {e.persona.nome}
-                        {e.cliente && ` · ${e.cliente.nome}`}
-                      </div>
-                      <div className="row" style={{ gap: 4, marginTop: 4 }}>
-                        {e.staffId === io.id && (
-                          <FinestraModulo titolo="Modifica evento" bottone="Modifica" classe="btn sm" nomeAccessibile={`Modifica evento: ${e.titolo}`} azione={modificaEvento} dati={{ id: e.id }} invia="Salva modifiche">
-                            <div className="grid g2">
-                              <Campo etichetta="Titolo *">
-                                <input className="in" name="titolo" required defaultValue={e.titolo} />
-                              </Campo>
-                              <Campo etichetta="Tipo">
-                                <Scelta name="tipo" voci={TIPI_EVENTO} defaultValue={e.tipo} />
-                              </Campo>
-                              <Campo etichetta="Data">
-                                <input className="in" type="date" name="data" required defaultValue={e.data} />
-                              </Campo>
-                              <Campo etichetta="Ora">
-                                <input className="in" type="time" name="ora" required defaultValue={e.ora.slice(0, 5)} />
-                              </Campo>
-                            </div>
-                          </FinestraModulo>
-                        )}
-                        {gestisce(e) && <Archivia {...comune(e)} />}
-                        {gestisce(e) && !eliminazioni.has(String(e.id)) && <Elimina {...comune(e)} decide={decide} />}
-                      </div>
-                      {eliminazioni.has(String(e.id)) && <EliminazioneInAttesa style={{ marginTop: 6 }} />}
-                    </div>
+                    <EventoCalendario key={e.id} e={e} proprio={e.staffId === io.id} gestisce={gestisce(e)} decide={decide} inAttesa={eliminazioni.has(String(e.id))} />
                   ))}
                   {qui.length === 0 && assenti.length === 0 && inScadenza.length === 0 && <div className="small mut">Nessun impegno</div>}
                 </div>

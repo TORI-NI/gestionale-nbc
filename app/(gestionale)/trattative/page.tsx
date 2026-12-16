@@ -34,7 +34,7 @@ export default async function Trattative({ searchParams }: { searchParams: Promi
   return (
     <>
       <Testata briciole="Trattative" titolo="Trattative" accanto={<Tag colore="blu">Pipeline attiva: {euro(attive)}</Tag>} sotto={inArchivio ? "Fuori dalla pipeline finché non si ripristinano" : "Trascina una scheda per cambiare fase, cliccala per modificarla"}>
-        <FinestraModulo titolo="Nuova trattativa" bottone="+ Nuova trattativa" classe="btn pri" azione={creaTrattativa} invia="Crea trattativa" aggiornaDopoSuccesso>
+        <FinestraModulo titolo="Nuova trattativa" sotto="Parte da «Primo contatto» e ne sei responsabile" bottone="+ Nuova trattativa" classe="btn pri" azione={creaTrattativa} invia="Crea trattativa" aggiornaDopoSuccesso>
           <CampiTrattativa clienti={anagrafiche} valori={{ valore: 2500, prossimaAzione: "Preparare preventivo", entro: aggiungiGiorni(oggi(), 3) }} />
         </FinestraModulo>
       </Testata>
