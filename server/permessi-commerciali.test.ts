@@ -86,6 +86,25 @@ describe("preventivi di un altro commerciale (#61)", () => {
   });
 });
 
+describe("note nella cronologia del preventivo (#99)", () => {
+  it("anche B e il CEO annotano il preventivo di A, in qualunque stato; l'Amministrazione no, e la nota vuota no", async () => {
+    const p = await preventivoDiA();
+    await db.update(preventivi).set({ stato: "Accettato" });
+    come("b");
+    expect(await c.aggiungiNotaPreventivo(modulo({ id: p.id, nota: "Il cliente chiede la consegna a gennaio" }))).toMatchObject({ ok: true, messaggio: "Nota salvata" });
+    come("ceo");
+    expect(await c.aggiungiNotaPreventivo(modulo({ id: p.id, nota: "Ok per gennaio" }))).toMatchObject({ ok: true });
+    expect(await c.aggiungiNotaPreventivo(modulo({ id: p.id, nota: "  " }))).toMatchObject({ ok: false, messaggio: "Nota: campo obbligatorio" });
+    come("amm");
+    expect(await c.aggiungiNotaPreventivo(modulo({ id: p.id, nota: "Prova" }))).toMatchObject({ ok: false });
+    const note = await db.select().from(storico).where(eq(storico.preventivoId, p.id));
+    expect(note.filter((n) => n.testo.includes("gennaio")).map((n) => [n.testo, n.autore])).toEqual([
+      ["Il cliente chiede la consegna a gennaio", "S. Verdi"],
+      ["Ok per gennaio", "N. Bartoli"],
+    ]);
+  });
+});
+
 describe("scadenza dei preventivi (#61)", () => {
   const scadenza = async (p: { id: number }, giorni: number, extra: Record<string, string> = {}) => {
     const attuale = (await db.select().from(preventivi).where(eq(preventivi.id, p.id)))[0];

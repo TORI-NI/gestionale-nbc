@@ -25,7 +25,6 @@ export async function SalvataggiFermati({ io }: { io: Persona }) {
     .orderBy(sql`${salvataggiFermati.gestitoIl} is not null`, desc(salvataggiFermati.creatoIl))
     .limit(20);
   const amministrazione = io.ruolo === "ceo" ? await db().select().from(staff).where(and(eq(staff.ruolo, "amm"), eq(staff.attivo, true))).orderBy(staff.nome) : [];
-  if (!elenco.length && !amministrazione.length) return null;
   const rispondi = puoGestireSalvataggi(io);
 
   return (

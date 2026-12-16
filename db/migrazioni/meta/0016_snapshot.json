@@ -1,5 +1,5 @@
 {
-  "id": "633a5a19-2dce-4768-ad73-ee774f8dfcae",
+  "id": "ee31b388-1b8c-452c-aa72-a78bb7b44e1e",
   "prevId": "2fb9dc67-387f-45e8-9050-d1dc9b3717b7",
   "version": "7",
   "dialect": "postgresql",
@@ -104,38 +104,38 @@
         "articoli_aggiornato_da_id_staff_id_fk": {
           "name": "articoli_aggiornato_da_id_staff_id_fk",
           "tableFrom": "articoli",
-          "tableTo": "staff",
           "columnsFrom": [
             "aggiornato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "articoli_archiviato_da_id_staff_id_fk": {
           "name": "articoli_archiviato_da_id_staff_id_fk",
           "tableFrom": "articoli",
-          "tableTo": "staff",
           "columnsFrom": [
             "archiviato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "articoli_ean_unique": {
           "name": "articoli_ean_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "ean"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -215,15 +215,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "buste_paga_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "staff_id": {
@@ -281,24 +281,24 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "buste_paga_staff_id_staff_id_fk": {
           "name": "buste_paga_staff_id_staff_id_fk",
           "tableFrom": "buste_paga",
-          "tableTo": "staff",
           "columnsFrom": [
             "staff_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -317,15 +317,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "clienti_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "codice": {
@@ -473,10 +473,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"clienti\".\"piva\" <> ''",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"clienti\".\"piva\" <> ''",
+          "concurrently": false
         },
         "clienti_codice_fiscale_unico": {
           "name": "clienti_codice_fiscale_unico",
@@ -489,74 +489,74 @@
             }
           ],
           "isUnique": true,
-          "where": "\"clienti\".\"codice_fiscale\" <> ''",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"clienti\".\"codice_fiscale\" <> ''",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "clienti_responsabile_id_staff_id_fk": {
           "name": "clienti_responsabile_id_staff_id_fk",
           "tableFrom": "clienti",
-          "tableTo": "staff",
           "columnsFrom": [
             "responsabile_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "clienti_disattivato_da_id_staff_id_fk": {
           "name": "clienti_disattivato_da_id_staff_id_fk",
           "tableFrom": "clienti",
-          "tableTo": "staff",
           "columnsFrom": [
             "disattivato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "clienti_aggiornato_da_id_staff_id_fk": {
           "name": "clienti_aggiornato_da_id_staff_id_fk",
           "tableFrom": "clienti",
-          "tableTo": "staff",
           "columnsFrom": [
             "aggiornato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "clienti_archiviato_da_id_staff_id_fk": {
           "name": "clienti_archiviato_da_id_staff_id_fk",
           "tableFrom": "clienti",
-          "tableTo": "staff",
           "columnsFrom": [
             "archiviato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "clienti_codice_unique": {
           "name": "clienti_codice_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "codice"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -573,15 +573,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "commercialista_log_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "data": {
@@ -622,15 +622,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "comunicazioni_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "titolo": {
@@ -664,15 +664,15 @@
         "comunicazioni_autore_id_staff_id_fk": {
           "name": "comunicazioni_autore_id_staff_id_fk",
           "tableFrom": "comunicazioni",
-          "tableTo": "staff",
           "columnsFrom": [
             "autore_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -710,28 +710,28 @@
         "comunicazioni_letture_comunicazione_id_comunicazioni_id_fk": {
           "name": "comunicazioni_letture_comunicazione_id_comunicazioni_id_fk",
           "tableFrom": "comunicazioni_letture",
-          "tableTo": "comunicazioni",
           "columnsFrom": [
             "comunicazione_id"
           ],
+          "tableTo": "comunicazioni",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "comunicazioni_letture_staff_id_staff_id_fk": {
           "name": "comunicazioni_letture_staff_id_staff_id_fk",
           "tableFrom": "comunicazioni_letture",
-          "tableTo": "staff",
           "columnsFrom": [
             "staff_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -783,15 +783,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "ddt_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "numero": {
@@ -865,32 +865,32 @@
         "ddt_ordine_id_ordini_id_fk": {
           "name": "ddt_ordine_id_ordini_id_fk",
           "tableFrom": "ddt",
-          "tableTo": "ordini",
           "columnsFrom": [
             "ordine_id"
           ],
+          "tableTo": "ordini",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ddt_numero_unique": {
           "name": "ddt_numero_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "numero"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "ddt_ordine_id_unique": {
           "name": "ddt_ordine_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "ordine_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -907,15 +907,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "ddt_righe_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "ddt_id": {
@@ -942,15 +942,15 @@
         "ddt_righe_ddt_id_ddt_id_fk": {
           "name": "ddt_righe_ddt_id_ddt_id_fk",
           "tableFrom": "ddt_righe",
-          "tableTo": "ddt",
           "columnsFrom": [
             "ddt_id"
           ],
+          "tableTo": "ddt",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -969,15 +969,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "documenti_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "titolo": {
@@ -1017,15 +1017,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "eventi_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "data": {
@@ -1097,50 +1097,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "eventi_staff_id_staff_id_fk": {
           "name": "eventi_staff_id_staff_id_fk",
           "tableFrom": "eventi",
-          "tableTo": "staff",
           "columnsFrom": [
             "staff_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "eventi_cliente_id_clienti_id_fk": {
           "name": "eventi_cliente_id_clienti_id_fk",
           "tableFrom": "eventi",
-          "tableTo": "clienti",
           "columnsFrom": [
             "cliente_id"
           ],
+          "tableTo": "clienti",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "eventi_archiviato_da_id_staff_id_fk": {
           "name": "eventi_archiviato_da_id_staff_id_fk",
           "tableFrom": "eventi",
-          "tableTo": "staff",
           "columnsFrom": [
             "archiviato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1159,15 +1159,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "log_attivita_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "staff_id": {
@@ -1240,9 +1240,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "log_attivita_staff_id_creato_il_index": {
           "name": "log_attivita_staff_id_creato_il_index",
@@ -1261,37 +1261,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "log_attivita_staff_id_staff_id_fk": {
           "name": "log_attivita_staff_id_staff_id_fk",
           "tableFrom": "log_attivita",
-          "tableTo": "staff",
           "columnsFrom": [
             "staff_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "log_attivita_archiviato_da_id_staff_id_fk": {
           "name": "log_attivita_archiviato_da_id_staff_id_fk",
           "tableFrom": "log_attivita",
-          "tableTo": "staff",
           "columnsFrom": [
             "archiviato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1310,15 +1310,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "modelli_preventivo_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "nome": {
@@ -1353,25 +1353,25 @@
         "modelli_preventivo_creato_da_staff_id_fk": {
           "name": "modelli_preventivo_creato_da_staff_id_fk",
           "tableFrom": "modelli_preventivo",
-          "tableTo": "staff",
           "columnsFrom": [
             "creato_da"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "modelli_preventivo_nome_unique": {
           "name": "modelli_preventivo_nome_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "nome"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1388,15 +1388,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "modello_righe_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "modello_id": {
@@ -1471,37 +1471,37 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "modello_righe_modello_id_modelli_preventivo_id_fk": {
           "name": "modello_righe_modello_id_modelli_preventivo_id_fk",
           "tableFrom": "modello_righe",
-          "tableTo": "modelli_preventivo",
           "columnsFrom": [
             "modello_id"
           ],
+          "tableTo": "modelli_preventivo",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "modello_righe_articolo_codice_articoli_codice_fk": {
           "name": "modello_righe_articolo_codice_articoli_codice_fk",
           "tableFrom": "modello_righe",
-          "tableTo": "articoli",
           "columnsFrom": [
             "articolo_codice"
           ],
+          "tableTo": "articoli",
           "columnsTo": [
             "codice"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1529,15 +1529,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "modifiche_fiscali_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "cliente_id": {
@@ -1623,51 +1623,51 @@
             }
           ],
           "isUnique": true,
-          "where": "\"modifiche_fiscali\".\"stato\" = 'In attesa CEO'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"modifiche_fiscali\".\"stato\" = 'In attesa CEO'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "modifiche_fiscali_cliente_id_clienti_id_fk": {
           "name": "modifiche_fiscali_cliente_id_clienti_id_fk",
           "tableFrom": "modifiche_fiscali",
-          "tableTo": "clienti",
           "columnsFrom": [
             "cliente_id"
           ],
+          "tableTo": "clienti",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "modifiche_fiscali_richiedente_id_staff_id_fk": {
           "name": "modifiche_fiscali_richiedente_id_staff_id_fk",
           "tableFrom": "modifiche_fiscali",
-          "tableTo": "staff",
           "columnsFrom": [
             "richiedente_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "modifiche_fiscali_deciso_da_id_staff_id_fk": {
           "name": "modifiche_fiscali_deciso_da_id_staff_id_fk",
           "tableFrom": "modifiche_fiscali",
-          "tableTo": "staff",
           "columnsFrom": [
             "deciso_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1686,15 +1686,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "movimenti_magazzino_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "articolo_codice": {
@@ -1753,50 +1753,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "movimenti_magazzino_articolo_codice_articoli_codice_fk": {
           "name": "movimenti_magazzino_articolo_codice_articoli_codice_fk",
           "tableFrom": "movimenti_magazzino",
-          "tableTo": "articoli",
           "columnsFrom": [
             "articolo_codice"
           ],
+          "tableTo": "articoli",
           "columnsTo": [
             "codice"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "movimenti_magazzino_ordine_id_ordini_id_fk": {
           "name": "movimenti_magazzino_ordine_id_ordini_id_fk",
           "tableFrom": "movimenti_magazzino",
-          "tableTo": "ordini",
           "columnsFrom": [
             "ordine_id"
           ],
+          "tableTo": "ordini",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "movimenti_magazzino_staff_id_staff_id_fk": {
           "name": "movimenti_magazzino_staff_id_staff_id_fk",
           "tableFrom": "movimenti_magazzino",
-          "tableTo": "staff",
           "columnsFrom": [
             "staff_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1815,15 +1815,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "notifiche_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "staff_id": {
@@ -1876,24 +1876,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "notifiche_staff_id_staff_id_fk": {
           "name": "notifiche_staff_id_staff_id_fk",
           "tableFrom": "notifiche",
-          "tableTo": "staff",
           "columnsFrom": [
             "staff_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1912,15 +1912,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "ordine_righe_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "ordine_id": {
@@ -2032,63 +2032,63 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ordine_righe_ordine_id_ordini_id_fk": {
           "name": "ordine_righe_ordine_id_ordini_id_fk",
           "tableFrom": "ordine_righe",
-          "tableTo": "ordini",
           "columnsFrom": [
             "ordine_id"
           ],
+          "tableTo": "ordini",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "ordine_righe_articolo_codice_articoli_codice_fk": {
           "name": "ordine_righe_articolo_codice_articoli_codice_fk",
           "tableFrom": "ordine_righe",
-          "tableTo": "articoli",
           "columnsFrom": [
             "articolo_codice"
           ],
+          "tableTo": "articoli",
           "columnsTo": [
             "codice"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ordine_righe_mancante_da_id_staff_id_fk": {
           "name": "ordine_righe_mancante_da_id_staff_id_fk",
           "tableFrom": "ordine_righe",
-          "tableTo": "staff",
           "columnsFrom": [
             "mancante_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ordine_righe_aggiornato_da_id_staff_id_fk": {
           "name": "ordine_righe_aggiornato_da_id_staff_id_fk",
           "tableFrom": "ordine_righe",
-          "tableTo": "staff",
           "columnsFrom": [
             "aggiornato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2112,15 +2112,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "ordini_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "codice": {
@@ -2188,25 +2188,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "codice_pubblico": {
-          "name": "codice_pubblico",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "nota_cliente": {
-          "name": "nota_cliente",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "nota_cliente_il": {
-          "name": "nota_cliente_il",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "creato_il": {
           "name": "creato_il",
           "type": "timestamp with time zone",
@@ -2240,9 +2221,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "ordini_tecnico_id_index": {
           "name": "ordini_tecnico_id_index",
@@ -2255,9 +2236,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "ordini_stato_index": {
           "name": "ordini_stato_index",
@@ -2270,87 +2251,80 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ordini_preventivo_id_preventivi_id_fk": {
           "name": "ordini_preventivo_id_preventivi_id_fk",
           "tableFrom": "ordini",
-          "tableTo": "preventivi",
           "columnsFrom": [
             "preventivo_id"
           ],
+          "tableTo": "preventivi",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ordini_cliente_id_clienti_id_fk": {
           "name": "ordini_cliente_id_clienti_id_fk",
           "tableFrom": "ordini",
-          "tableTo": "clienti",
           "columnsFrom": [
             "cliente_id"
           ],
+          "tableTo": "clienti",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ordini_tecnico_id_staff_id_fk": {
           "name": "ordini_tecnico_id_staff_id_fk",
           "tableFrom": "ordini",
-          "tableTo": "staff",
           "columnsFrom": [
             "tecnico_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ordini_aggiornato_da_id_staff_id_fk": {
           "name": "ordini_aggiornato_da_id_staff_id_fk",
           "tableFrom": "ordini",
-          "tableTo": "staff",
           "columnsFrom": [
             "aggiornato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ordini_codice_unique": {
           "name": "ordini_codice_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "codice"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "ordini_preventivo_id_unique": {
           "name": "ordini_preventivo_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "preventivo_id"
-          ]
-        },
-        "ordini_codice_pubblico_unique": {
-          "name": "ordini_codice_pubblico_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "codice_pubblico"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2367,15 +2341,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "permessi_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "codice": {
@@ -2449,47 +2423,47 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "permessi_staff_id_staff_id_fk": {
           "name": "permessi_staff_id_staff_id_fk",
           "tableFrom": "permessi",
-          "tableTo": "staff",
           "columnsFrom": [
             "staff_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "permessi_deciso_da_id_staff_id_fk": {
           "name": "permessi_deciso_da_id_staff_id_fk",
           "tableFrom": "permessi",
-          "tableTo": "staff",
           "columnsFrom": [
             "deciso_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "permessi_codice_unique": {
           "name": "permessi_codice_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "codice"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2511,15 +2485,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "preventivi_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "codice": {
@@ -2661,9 +2635,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "preventivi_trattativa_id_index": {
           "name": "preventivi_trattativa_id_index",
@@ -2676,9 +2650,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "preventivi_stato_index": {
           "name": "preventivi_stato_index",
@@ -2691,86 +2665,86 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "preventivi_cliente_id_clienti_id_fk": {
           "name": "preventivi_cliente_id_clienti_id_fk",
           "tableFrom": "preventivi",
-          "tableTo": "clienti",
           "columnsFrom": [
             "cliente_id"
           ],
+          "tableTo": "clienti",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "preventivi_trattativa_id_trattative_id_fk": {
           "name": "preventivi_trattativa_id_trattative_id_fk",
           "tableFrom": "preventivi",
-          "tableTo": "trattative",
           "columnsFrom": [
             "trattativa_id"
           ],
+          "tableTo": "trattative",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "preventivi_responsabile_id_staff_id_fk": {
           "name": "preventivi_responsabile_id_staff_id_fk",
           "tableFrom": "preventivi",
-          "tableTo": "staff",
           "columnsFrom": [
             "responsabile_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "preventivi_aggiornato_da_id_staff_id_fk": {
           "name": "preventivi_aggiornato_da_id_staff_id_fk",
           "tableFrom": "preventivi",
-          "tableTo": "staff",
           "columnsFrom": [
             "aggiornato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "preventivi_archiviato_da_id_staff_id_fk": {
           "name": "preventivi_archiviato_da_id_staff_id_fk",
           "tableFrom": "preventivi",
-          "tableTo": "staff",
           "columnsFrom": [
             "archiviato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "preventivi_codice_unique": {
           "name": "preventivi_codice_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "codice"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2792,15 +2766,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "preventivo_righe_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "preventivo_id": {
@@ -2885,50 +2859,50 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "preventivo_righe_preventivo_id_preventivi_id_fk": {
           "name": "preventivo_righe_preventivo_id_preventivi_id_fk",
           "tableFrom": "preventivo_righe",
-          "tableTo": "preventivi",
           "columnsFrom": [
             "preventivo_id"
           ],
+          "tableTo": "preventivi",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "preventivo_righe_articolo_codice_articoli_codice_fk": {
           "name": "preventivo_righe_articolo_codice_articoli_codice_fk",
           "tableFrom": "preventivo_righe",
-          "tableTo": "articoli",
           "columnsFrom": [
             "articolo_codice"
           ],
+          "tableTo": "articoli",
           "columnsTo": [
             "codice"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "preventivo_righe_aggiornato_da_id_staff_id_fk": {
           "name": "preventivo_righe_aggiornato_da_id_staff_id_fk",
           "tableFrom": "preventivo_righe",
-          "tableTo": "staff",
           "columnsFrom": [
             "aggiornato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2956,15 +2930,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "registro_accessi_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "email": {
@@ -3026,9 +3000,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "registro_accessi_email_creato_il_index": {
           "name": "registro_accessi_email_creato_il_index",
@@ -3047,24 +3021,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "registro_accessi_staff_id_staff_id_fk": {
           "name": "registro_accessi_staff_id_staff_id_fk",
           "tableFrom": "registro_accessi",
-          "tableTo": "staff",
           "columnsFrom": [
             "staff_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3083,15 +3057,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "richieste_acquisto_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "codice": {
@@ -3179,60 +3153,60 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "richieste_acquisto_articolo_codice_articoli_codice_fk": {
           "name": "richieste_acquisto_articolo_codice_articoli_codice_fk",
           "tableFrom": "richieste_acquisto",
-          "tableTo": "articoli",
           "columnsFrom": [
             "articolo_codice"
           ],
+          "tableTo": "articoli",
           "columnsTo": [
             "codice"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "richieste_acquisto_richiedente_id_staff_id_fk": {
           "name": "richieste_acquisto_richiedente_id_staff_id_fk",
           "tableFrom": "richieste_acquisto",
-          "tableTo": "staff",
           "columnsFrom": [
             "richiedente_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "richieste_acquisto_deciso_da_id_staff_id_fk": {
           "name": "richieste_acquisto_deciso_da_id_staff_id_fk",
           "tableFrom": "richieste_acquisto",
-          "tableTo": "staff",
           "columnsFrom": [
             "deciso_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "richieste_acquisto_codice_unique": {
           "name": "richieste_acquisto_codice_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "codice"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3258,15 +3232,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "richieste_cliente_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "cliente_id": {
@@ -3341,51 +3315,51 @@
             }
           ],
           "isUnique": true,
-          "where": "\"richieste_cliente\".\"stato\" = 'In attesa CEO'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"richieste_cliente\".\"stato\" = 'In attesa CEO'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "richieste_cliente_cliente_id_clienti_id_fk": {
           "name": "richieste_cliente_cliente_id_clienti_id_fk",
           "tableFrom": "richieste_cliente",
-          "tableTo": "clienti",
           "columnsFrom": [
             "cliente_id"
           ],
+          "tableTo": "clienti",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "richieste_cliente_richiedente_id_staff_id_fk": {
           "name": "richieste_cliente_richiedente_id_staff_id_fk",
           "tableFrom": "richieste_cliente",
-          "tableTo": "staff",
           "columnsFrom": [
             "richiedente_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "richieste_cliente_deciso_da_id_staff_id_fk": {
           "name": "richieste_cliente_deciso_da_id_staff_id_fk",
           "tableFrom": "richieste_cliente",
-          "tableTo": "staff",
           "columnsFrom": [
             "deciso_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3404,15 +3378,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "richieste_eliminazione_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "tipo": {
@@ -3518,38 +3492,38 @@
             }
           ],
           "isUnique": true,
-          "where": "\"richieste_eliminazione\".\"stato\" in ('In attesa CEO', 'Programmata')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"richieste_eliminazione\".\"stato\" in ('In attesa CEO', 'Programmata')",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "richieste_eliminazione_richiedente_id_staff_id_fk": {
           "name": "richieste_eliminazione_richiedente_id_staff_id_fk",
           "tableFrom": "richieste_eliminazione",
-          "tableTo": "staff",
           "columnsFrom": [
             "richiedente_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "richieste_eliminazione_deciso_da_id_staff_id_fk": {
           "name": "richieste_eliminazione_deciso_da_id_staff_id_fk",
           "tableFrom": "richieste_eliminazione",
-          "tableTo": "staff",
           "columnsFrom": [
             "deciso_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3568,15 +3542,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "richieste_modifica_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "codice": {
@@ -3630,38 +3604,38 @@
         "richieste_modifica_ordine_id_ordini_id_fk": {
           "name": "richieste_modifica_ordine_id_ordini_id_fk",
           "tableFrom": "richieste_modifica",
-          "tableTo": "ordini",
           "columnsFrom": [
             "ordine_id"
           ],
+          "tableTo": "ordini",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "richieste_modifica_richiedente_id_staff_id_fk": {
           "name": "richieste_modifica_richiedente_id_staff_id_fk",
           "tableFrom": "richieste_modifica",
-          "tableTo": "staff",
           "columnsFrom": [
             "richiedente_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "richieste_modifica_codice_unique": {
           "name": "richieste_modifica_codice_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "codice"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -3678,15 +3652,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "richieste_proroga_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "preventivo_id": {
@@ -3767,51 +3741,51 @@
             }
           ],
           "isUnique": true,
-          "where": "\"richieste_proroga\".\"stato\" = 'In attesa CEO'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"richieste_proroga\".\"stato\" = 'In attesa CEO'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "richieste_proroga_preventivo_id_preventivi_id_fk": {
           "name": "richieste_proroga_preventivo_id_preventivi_id_fk",
           "tableFrom": "richieste_proroga",
-          "tableTo": "preventivi",
           "columnsFrom": [
             "preventivo_id"
           ],
+          "tableTo": "preventivi",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "richieste_proroga_richiedente_id_staff_id_fk": {
           "name": "richieste_proroga_richiedente_id_staff_id_fk",
           "tableFrom": "richieste_proroga",
-          "tableTo": "staff",
           "columnsFrom": [
             "richiedente_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "richieste_proroga_deciso_da_id_staff_id_fk": {
           "name": "richieste_proroga_deciso_da_id_staff_id_fk",
           "tableFrom": "richieste_proroga",
-          "tableTo": "staff",
           "columnsFrom": [
             "deciso_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3830,15 +3804,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "salvataggi_fermati_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "scheda": {
@@ -3917,50 +3891,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "salvataggi_fermati_primo_id_staff_id_fk": {
           "name": "salvataggi_fermati_primo_id_staff_id_fk",
           "tableFrom": "salvataggi_fermati",
-          "tableTo": "staff",
           "columnsFrom": [
             "primo_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "salvataggi_fermati_secondo_id_staff_id_fk": {
           "name": "salvataggi_fermati_secondo_id_staff_id_fk",
           "tableFrom": "salvataggi_fermati",
-          "tableTo": "staff",
           "columnsFrom": [
             "secondo_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "salvataggi_fermati_gestito_da_id_staff_id_fk": {
           "name": "salvataggi_fermati_gestito_da_id_staff_id_fk",
           "tableFrom": "salvataggi_fermati",
-          "tableTo": "staff",
           "columnsFrom": [
             "gestito_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3979,15 +3953,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "staff_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "auth_user_id": {
@@ -4069,17 +4043,17 @@
       "uniqueConstraints": {
         "staff_auth_user_id_unique": {
           "name": "staff_auth_user_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "auth_user_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "staff_email_unique": {
           "name": "staff_email_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -4096,15 +4070,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "storico_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "cliente_id": {
@@ -4157,9 +4131,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "storico_preventivo_id_index": {
           "name": "storico_preventivo_id_index",
@@ -4172,9 +4146,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "storico_ordine_id_index": {
           "name": "storico_ordine_id_index",
@@ -4187,50 +4161,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "storico_cliente_id_clienti_id_fk": {
           "name": "storico_cliente_id_clienti_id_fk",
           "tableFrom": "storico",
-          "tableTo": "clienti",
           "columnsFrom": [
             "cliente_id"
           ],
+          "tableTo": "clienti",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "storico_preventivo_id_preventivi_id_fk": {
           "name": "storico_preventivo_id_preventivi_id_fk",
           "tableFrom": "storico",
-          "tableTo": "preventivi",
           "columnsFrom": [
             "preventivo_id"
           ],
+          "tableTo": "preventivi",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "storico_ordine_id_ordini_id_fk": {
           "name": "storico_ordine_id_ordini_id_fk",
           "tableFrom": "storico",
-          "tableTo": "ordini",
           "columnsFrom": [
             "ordine_id"
           ],
+          "tableTo": "ordini",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4254,15 +4228,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "trattative_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "cliente_id": {
@@ -4363,63 +4337,63 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "trattative_cliente_id_clienti_id_fk": {
           "name": "trattative_cliente_id_clienti_id_fk",
           "tableFrom": "trattative",
-          "tableTo": "clienti",
           "columnsFrom": [
             "cliente_id"
           ],
+          "tableTo": "clienti",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "trattative_responsabile_id_staff_id_fk": {
           "name": "trattative_responsabile_id_staff_id_fk",
           "tableFrom": "trattative",
-          "tableTo": "staff",
           "columnsFrom": [
             "responsabile_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "trattative_aggiornato_da_id_staff_id_fk": {
           "name": "trattative_aggiornato_da_id_staff_id_fk",
           "tableFrom": "trattative",
-          "tableTo": "staff",
           "columnsFrom": [
             "aggiornato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "trattative_archiviato_da_id_staff_id_fk": {
           "name": "trattative_archiviato_da_id_staff_id_fk",
           "tableFrom": "trattative",
-          "tableTo": "staff",
           "columnsFrom": [
             "archiviato_da_id"
           ],
+          "tableTo": "staff",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4623,10 +4597,10 @@
     }
   },
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

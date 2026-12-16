@@ -29,7 +29,7 @@ const FILTRI: CampoFiltro[] = [
   { tipo: "data", nome: "a", etichetta: "Al" },
 ];
 
-/** Registro accessi (#63): consultabile da CEO e Amministrazione, come il log attività. */
+/** Registro accessi (#63): consultabile da CEO e Amministrazione, in HR (#96). */
 export async function RegistroAccessi({ filtri: p }: { filtri: Parametri }) {
   const q = testoFiltro(p.q);
   const esito = ESITI_ACCESSO.find((e) => e === p.esito);
@@ -48,7 +48,7 @@ export async function RegistroAccessi({ filtri: p }: { filtri: Parametri }) {
 
   return (
     <>
-      <Filtri base="/log" fissi={{ tab: "accessi" }} campi={FILTRI} valori={valori} riassunto={quanti(elenco.totale, EVENTI)} />
+      <Filtri base="/hr" fissi={{ tab: "registro" }} campi={FILTRI} valori={valori} riassunto={quanti(elenco.totale, EVENTI)} />
       <Tabella colonne={["Data e ora", "Email", "Dipendente", "Esito", "Dettagli", "Indirizzo IP"]}>
         {elenco.righe.map((r) => (
           <tr key={r.id} className={`riga c-${COLORE[r.esito] ?? "gry"}`}>
@@ -68,7 +68,7 @@ export async function RegistroAccessi({ filtri: p }: { filtri: Parametri }) {
           </tr>
         )}
       </Tabella>
-      <Paginatore base="/log" parametri={{ tab: "accessi", ...valori }} elenco={elenco} nomi={EVENTI} />
+      <Paginatore base="/hr" parametri={{ tab: "registro", ...valori }} elenco={elenco} nomi={EVENTI} />
       <p className="small mut" style={{ marginTop: 12 }}>
         Il registro non contiene mai password. Raccoglie gli accessi da quando è stato attivato.
       </p>

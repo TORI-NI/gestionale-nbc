@@ -133,7 +133,7 @@ export async function richiediSblocco(dati: FormData): Promise<Esito> {
         `${persona.nome} (${persona.email}) chiede di sbloccare il suo account del gestionale.`,
         `L'account è stato bloccato per troppi tentativi di accesso sbagliati. Richiesta inviata il ${istante(ora)}.`,
         "",
-        "Per sbloccarlo: HR, Buste paga & Permessi → Accessi bloccati → Sblocca.",
+        "Per sbloccarlo: HR & Permessi → Accessi bloccati → Sblocca.",
       ].join("\n"),
       rispondiA: persona.email,
     });

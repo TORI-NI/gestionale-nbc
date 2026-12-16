@@ -30,7 +30,6 @@ import {
   TIPI_CLIENTE,
   TIPI_EVENTO,
   TIPI_RICHIESTA_CLIENTE,
-  TIPI_SCHEDA,
   TUTTI_CANALI_CLIENTE,
 } from "../lib/dominio";
 import { ESITI_ACCESSO } from "../lib/accessi";
@@ -71,7 +70,8 @@ export const prioritaAlert = pgEnum("priorita_alert", PRIORITA_ALERT);
 export const corriere = pgEnum("corriere", CORRIERI);
 export const direzione = pgEnum("direzione", DIREZIONI_COMMERCIALISTA);
 export const esitoAccesso = pgEnum("esito_accesso", ESITI_ACCESSO);
-export const tipoScheda = pgEnum("tipo_scheda", TIPI_SCHEDA);
+// «Log» resta per le richieste di eliminazione già registrate: il log non si gestisce più dal gestionale (#96).
+export const tipoScheda = pgEnum("tipo_scheda", ["Cliente", "Trattativa", "Evento", "Preventivo", "Log", "Articolo", "Ordine"]);
 export const statoEliminazione = pgEnum("stato_eliminazione", STATI_ELIMINAZIONE);
 
 /* ---------- Persone ---------- */
@@ -144,6 +144,7 @@ export const clienti = pgTable(
     // #61: commerciale di riferimento: cura anagrafica e recapiti
     responsabileId: integer("responsabile_id").notNull().references(() => staff.id),
     // #64: disattivazione logica (RF17); un cliente con trattative, preventivi o ordini non si cancella mai
+    // #95: non più usate, i clienti disattivati sono passati in archivio (migrazione 0016). Da togliere dopo la verifica dei dati online.
     disattivatoIl: istante("disattivato_il"),
     disattivatoDaId: integer("disattivato_da_id").references(() => staff.id),
     motivoDisattivazione: text("motivo_disattivazione").notNull().default(""),
@@ -358,6 +359,7 @@ export const ordini = pgTable(
     notaClienteIl: istante("nota_cliente_il"),
     creatoIl: creatoIl(),
     ...ultimaModifica(),
+    ...archiviazione(),
   },
   (t) => [index().on(t.clienteId), index().on(t.tecnicoId), index().on(t.stato)],
 );
@@ -699,6 +701,7 @@ export const ordiniRel = relations(ordini, ({ one, many }) => ({
   cliente: one(clienti, { fields: [ordini.clienteId], references: [clienti.id] }),
   preventivo: one(preventivi, { fields: [ordini.preventivoId], references: [preventivi.id] }),
   tecnico: one(staff, { fields: [ordini.tecnicoId], references: [staff.id] }),
+  archiviatoDa: one(staff, { fields: [ordini.archiviatoDaId], references: [staff.id] }),
   ddt: one(ddt, { fields: [ordini.id], references: [ddt.ordineId] }),
   righe: many(ordineRighe),
   storico: many(storico),

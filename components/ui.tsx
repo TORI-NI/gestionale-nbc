@@ -1,12 +1,13 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { type Colore, NOME_RUOLO, type Ruolo, coloreStato } from "@/lib/dominio";
 import { iniziali, istante } from "@/lib/formato";
+import { MENU, coloreGruppo } from "@/lib/menu";
 import { PER_PAGINA, type Pagina, indirizzo, numeriPagina, quanti } from "@/lib/pagine";
 import { Icona, type NomeIcona } from "./icona";
 
 export const Tag = ({ colore = "gry", children }: { colore?: Colore; children: ReactNode }) => <span className={`tag t-${colore}`}>{children}</span>;
-export const Stato = ({ valore }: { valore: string }) => <Tag colore={coloreStato(valore)}>{valore}</Tag>;
+export const Stato = ({ valore, testo = valore }: { valore: string; testo?: string }) => <Tag colore={coloreStato(valore)}>{testo}</Tag>;
 
 const SFONDO: Record<Ruolo, string> = { ceo: "#1e3a5f", comm: "#2e809d", mag: "#c2702e", tec: "#7a4cc2", amm: "#2e9d5b" };
 export const Avatar = ({ persona }: { persona: { nome: string; ruolo: Ruolo } }) => (
@@ -15,10 +16,24 @@ export const Avatar = ({ persona }: { persona: { nome: string; ruolo: Ruolo } })
   </span>
 );
 
-export function Testata({ briciole, titolo, indietro, sotto, accanto, children }: { briciole: string; titolo: string; indietro?: string; sotto?: string; accanto?: ReactNode; children?: ReactNode }) {
+/**
+ * Percorso e titolo in cima alla pagina (#102): gruppo e voce del menu di `sezione`, poi le `briciole` di questa pagina.
+ * Ogni pezzo con un indirizzo è un link per tornare indietro.
+ */
+export function Testata({ sezione, briciole = [], titolo, indietro, sotto, accanto, children }: { sezione: string; briciole?: [testo: string, href?: string][]; titolo: string; indietro?: string; sotto?: string; accanto?: ReactNode; children?: ReactNode }) {
+  const [href, nome, , gruppo] = MENU.find(([h]) => h === sezione)!;
+  const pezzi: [string, string?][] = [...(gruppo ? [[gruppo] as [string]] : []), [nome, briciole.length ? href : undefined], ...briciole];
   return (
     <>
-      <div className="crumb">{briciole}</div>
+      {gruppo && <div className={`linea ${coloreGruppo(gruppo)}`} aria-hidden="true" />}
+      <nav className={`crumb ${coloreGruppo(gruppo)}`} aria-label="Percorso">
+        {pezzi.map(([testo, link], i) => (
+          <Fragment key={i}>
+            {i > 0 && <span aria-hidden="true"> › </span>}
+            {link ? <Link href={link}>{testo}</Link> : <span aria-current={i === pezzi.length - 1 ? "page" : undefined}>{testo}</span>}
+          </Fragment>
+        ))}
+      </nav>
       <div className="hrow">
         {indietro && (
           <Link className="btn sm" href={indietro} aria-label="Torna all'elenco">

@@ -2,8 +2,8 @@
 import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db";
-import { articoli, clienti, modificheFiscali, ordineRighe, ordini, preventivi, preventivoRighe, richiesteCliente, richiesteProroga, staff, trattative } from "@/db/schema";
-import { CANALE_NON_INDICATO, CANALI_CLIENTE, FASI, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, type TipoRichiestaCliente, TUTTI_CANALI_CLIENTE, bloccoFase, faseDopoPreventivo, totali, trattativaConclusa } from "@/lib/dominio";
+import { articoli, clienti, modificheFiscali, ordineRighe, ordini, preventivi, preventivoRighe, richiesteProroga, staff, trattative } from "@/db/schema";
+import { CANALE_NON_INDICATO, CANALI_CLIENTE, FASI, PREVENTIVI_IN_CORSO, SOGLIA_SCONTO, type StatoPreventivo, TIPI_CLIENTE, TUTTI_CANALI_CLIENTE, bloccoFase, faseDopoPreventivo, totali, trattativaConclusa } from "@/lib/dominio";
 import { cfValido, normalizzaCf, normalizzaPiva, pivaValida } from "@/lib/fiscale";
 import { datiMancanti, elencoMancanti } from "@/lib/cliente";
 import { aggiungiGiorni, giorno, isoData, oggi } from "@/lib/formato";
@@ -11,7 +11,6 @@ import { GIORNI_SCADENZA, PRIORITA_ALERT } from "@/lib/scadenze";
 import { puoModificareTrattativa } from "@/lib/permessi-trattative";
 import { duplicaPreventivo as duplica } from "./duplica";
 import { PREFISSO_MODELLO, eliminaModello as elimina, salvaComeModello, vociDaModello } from "./modelli";
-import { richiediSenzaPratiche } from "./pratiche";
 import {
   type CampoFiscale,
   DATI_FISCALI,
@@ -67,29 +66,35 @@ async function bloccaDoppioni(tx: Tx, { piva, codiceFiscale }: { piva: string; c
   });
 }
 
-/** #64: un cliente disattivato, o archiviato, non riceve nuove trattative o preventivi. */
+/** Un cliente archiviato non riceve nuove trattative o preventivi (#95: l'archivio sostituisce la disattivazione). */
 async function richiediClienteAttivo(tx: Tx, clienteId: number) {
   const [c] = await tx.select().from(clienti).where(eq(clienti.id, clienteId));
   if (!c) throw new Avviso("Cliente non trovato.");
-  if (c.disattivatoIl) throw new Avviso(`Il cliente ${c.nome} (${c.codice}) è disattivato: non si possono aprire nuove trattative o preventivi.`);
   if (c.archiviatoIl) throw new Avviso(`Il cliente ${c.nome} (${c.codice}) è archiviato: ripristinalo per aprire nuove trattative o preventivi.`);
   return c;
 }
 
-/** #40: un preventivo si emette solo per un cliente con l'anagrafica completa (e attivo, #64). */
-async function richiediClientePerEmissione(tx: Tx, clienteId: number) {
-  const c = await richiediClienteAttivo(tx, clienteId);
+/**
+ * #40: un'azienda riceve il preventivo solo con l'anagrafica completa.
+ * #100: un privato lo riceve anche se mancano dati; resta scritto nello storico e il responsabile viene avvisato.
+ */
+async function richiediClientePerEmissione(tx: Tx, io: Persona, p: typeof preventivi.$inferSelect, passo: string) {
+  const c = await richiediClienteAttivo(tx, p.clienteId);
   const mancanti = datiMancanti(c);
   if (!mancanti.length) return;
-  throw new Avviso(`Prima di emettere il preventivo completa l'anagrafica di ${c.nome}: ${elencoMancanti(mancanti)}.`, [], {
-    href: `/clienti/${c.codice}`,
-    testo: `Completa ${c.codice}`,
-  });
+  if (c.tipo === "Azienda") {
+    throw new Avviso(`Prima di emettere il preventivo completa l'anagrafica di ${c.nome}: ${elencoMancanti(mancanti)}.`, [], {
+      href: `/clienti/${c.codice}`,
+      testo: `Completa ${c.codice}`,
+    });
+  }
+  await annota(tx, io, { preventivoId: p.id }, `${passo} con anagrafica incompleta: ${elencoMancanti(mancanti)}`);
+  await avvisa(tx, io, { persone: [p.responsabileId] }, `Preventivo ${p.codice}: a ${c.nome} mancano dati fiscali (${elencoMancanti(mancanti)})`, `/clienti/${c.codice}`, { unaVolta: true });
 }
 
 /**
  * #64: registrazione veloce. Bastano nome, telefono, email e canale; i dati fiscali si completano dopo
- * e intanto il cliente resta «Da completare» (non si possono confermare né inviare preventivi, #40).
+ * e intanto il cliente resta «Da completare»: un'azienda non riceve preventivi finché non li ha (#40), un privato sì (#100).
  */
 export async function creaCliente(dati: FormData) {
   const schema = z.object({
@@ -236,130 +241,13 @@ export async function assegnaResponsabileCliente(dati: FormData) {
   });
 }
 
-/* ---------- Disattivazione dei clienti (#64, RF17) ---------- */
-
-async function clienteDaDisattivare(tx: Tx, id: number) {
-  const [c] = await tx.select().from(clienti).where(eq(clienti.id, id)).for("update");
-  if (!c) throw new Avviso("Cliente non trovato.");
-  if (c.disattivatoIl) throw new Avviso(`${c.nome} è già disattivato.`);
-  await richiediSenzaPratiche(tx, c, "disattivare");
-  return c;
-}
-
-async function disattiva(tx: Tx, io: Persona, c: typeof clienti.$inferSelect, motivo: string) {
-  await tx.update(clienti).set({ disattivatoIl: new Date(), disattivatoDaId: io.id, motivoDisattivazione: motivo }).where(eq(clienti.id, c.id));
-  await annota(tx, io, { clienteId: c.id }, `Cliente disattivato da ${io.nome}. Motivo: ${motivo}`);
-}
-
-const motivo = testo("Motivo", 500);
-
-/** Richiesta al CEO ancora in attesa per questo cliente, se c'è. */
-async function richiestaInAttesa(tx: Tx, clienteId: number) {
-  const [r] = await tx
-    .select()
-    .from(richiesteCliente)
-    .where(and(eq(richiesteCliente.clienteId, clienteId), eq(richiesteCliente.stato, "In attesa CEO")));
-  return r;
-}
-
-/** Il CEO ha agito direttamente: la richiesta in attesa si chiude e chi l'aveva fatta lo sa. */
-async function chiudiRichiesta(tx: Tx, io: Persona, c: typeof clienti.$inferSelect, tipo: TipoRichiestaCliente, commento: string) {
-  const chiuse = await tx
-    .update(richiesteCliente)
-    .set({ stato: "Approvata", decisoDaId: io.id, decisoIl: new Date(), commento })
-    .where(and(eq(richiesteCliente.clienteId, c.id), eq(richiesteCliente.tipo, tipo), eq(richiesteCliente.stato, "In attesa CEO")))
-    .returning();
-  const fatto = tipo === "Disattivazione" ? "disattivato" : "riattivato";
-  for (const r of chiuse) await avvisa(tx, io, { persone: [r.richiedenteId] }, `Il CEO ha ${fatto} il cliente ${c.nome} (${c.codice})`, `/clienti/${c.codice}`);
-}
-
-/** Solo il CEO disattiva in autonomia. Il cliente non si cancella: resta nello storico. */
-export async function disattivaCliente(dati: FormData) {
-  return esegui(["ceo"], z.object({ id: idRiga, motivo }), dati, async ({ tx, io, dati }) => {
-    const c = await clienteDaDisattivare(tx, dati.id);
-    await disattiva(tx, io, c, dati.motivo);
-    await chiudiRichiesta(tx, io, c, "Disattivazione", "Disattivato direttamente dal CEO");
-    return `Cliente ${c.codice} disattivato`;
-  });
-}
-
-/** L'Amministrazione chiede la disattivazione: decide il CEO in Approvazioni. */
-export async function chiediDisattivazione(dati: FormData) {
-  return esegui(["amm"], z.object({ id: idRiga, motivo }), dati, async ({ tx, io, dati }) => {
-    const c = await clienteDaDisattivare(tx, dati.id);
-    if (await richiestaInAttesa(tx, c.id)) throw new Avviso(`Per ${c.nome} c'è già una richiesta di disattivazione in attesa del CEO.`);
-    await tx.insert(richiesteCliente).values({ clienteId: c.id, tipo: "Disattivazione", richiedenteId: io.id, motivo: dati.motivo });
-    await annota(tx, io, { clienteId: c.id }, `Richiesta di disattivazione inviata al CEO. Motivo: ${dati.motivo}`);
-    await avvisa(tx, io, { ruoli: ["ceo"] }, `Richiesta di disattivazione del cliente ${c.nome} (${c.codice}) da ${io.nome}`, "/approvazioni");
-    return `Richiesta di disattivazione di ${c.codice} inviata al CEO`;
-  });
-}
-
-async function clienteDaRiattivare(tx: Tx, id: number) {
-  const [c] = await tx.select().from(clienti).where(eq(clienti.id, id)).for("update");
-  if (!c) throw new Avviso("Cliente non trovato.");
-  if (!c.disattivatoIl) throw new Avviso(`${c.nome} è già attivo.`);
-  return c;
-}
-
-async function riattiva(tx: Tx, io: Persona, c: typeof clienti.$inferSelect, motivo: string) {
-  await tx.update(clienti).set({ disattivatoIl: null, disattivatoDaId: null, motivoDisattivazione: "" }).where(eq(clienti.id, c.id));
-  await annota(tx, io, { clienteId: c.id }, `Cliente riattivato da ${io.nome}. Motivo: ${motivo}`);
-}
-
-/** Un commerciale chiede di riattivare un cliente disattivato: decide il CEO in Approvazioni. */
-export async function chiediRiattivazione(dati: FormData) {
-  return esegui(["comm"], z.object({ id: idRiga, motivo }), dati, async ({ tx, io, dati }) => {
-    const c = await clienteDaRiattivare(tx, dati.id);
-    if (await richiestaInAttesa(tx, c.id)) throw new Avviso(`Per ${c.nome} c'è già una richiesta di riattivazione in attesa del CEO.`);
-    await tx.insert(richiesteCliente).values({ clienteId: c.id, tipo: "Riattivazione", richiedenteId: io.id, motivo: dati.motivo });
-    await annota(tx, io, { clienteId: c.id }, `Richiesta di riattivazione inviata al CEO. Motivo: ${dati.motivo}`);
-    await avvisa(tx, io, { ruoli: ["ceo"] }, `Richiesta di riattivazione del cliente ${c.nome} (${c.codice}) da ${io.nome}`, "/approvazioni");
-    return `Richiesta di riattivazione di ${c.codice} inviata al CEO`;
-  });
-}
-
-/** Il CEO approva o rifiuta una richiesta di disattivazione o di riattivazione. */
-export async function decidiRichiestaCliente(dati: FormData) {
-  const schema = z.object({ id: idRiga, esito: z.enum(["Approvata", "Rifiutata"]), commento: facoltativo(500) });
-  return esegui(["ceo"], schema, dati, async ({ tx, io, dati }) => {
-    const [r] = await tx.select().from(richiesteCliente).where(eq(richiesteCliente.id, dati.id)).for("update");
-    if (!r) throw new Avviso("Richiesta non trovata.");
-    if (r.stato !== "In attesa CEO") throw new Avviso(`La richiesta è già «${r.stato}»: ricarica la pagina.`);
-    const si = dati.esito === "Approvata";
-    const nome = r.tipo.toLowerCase();
-    if (!si && !dati.commento) throw new Avviso(`Per rifiutare scrivi un commento per chi ha chiesto la ${nome}.`);
-    let c: typeof clienti.$inferSelect;
-    if (si && r.tipo === "Disattivazione") {
-      // i controlli si rifanno adesso: nel frattempo il cliente può avere aperto altre pratiche
-      c = await clienteDaDisattivare(tx, r.clienteId);
-      await disattiva(tx, io, c, r.motivo);
-    } else if (si) {
-      c = await clienteDaRiattivare(tx, r.clienteId);
-      await riattiva(tx, io, c, r.motivo);
-    } else {
-      [c] = await tx.select().from(clienti).where(eq(clienti.id, r.clienteId));
-      await annota(tx, io, { clienteId: c.id }, `Richiesta di ${nome} rifiutata dal CEO ${io.nome}: ${dati.commento}`);
-    }
-    await tx.update(richiesteCliente).set({ stato: dati.esito, decisoDaId: io.id, decisoIl: new Date(), commento: dati.commento }).where(eq(richiesteCliente.id, r.id));
-    await avvisa(
-      tx,
-      io,
-      { persone: [r.richiedenteId] },
-      si ? `${r.tipo} di ${c.nome} (${c.codice}) approvata dal CEO` : `${r.tipo} di ${c.nome} (${c.codice}) rifiutata dal CEO: ${dati.commento}`,
-      `/clienti/${c.codice}`,
-    );
-    return si ? `Cliente ${c.codice} ${r.tipo === "Disattivazione" ? "disattivato" : "riattivato"}` : `${r.tipo} di ${c.codice} rifiutata`;
-  });
-}
-
-/** Solo il CEO riattiva, con un motivo. */
-export async function riattivaCliente(dati: FormData) {
-  return esegui(["ceo"], z.object({ id: idRiga, motivo }), dati, async ({ tx, io, dati }) => {
-    const c = await clienteDaRiattivare(tx, dati.id);
-    await riattiva(tx, io, c, dati.motivo);
-    await chiudiRichiesta(tx, io, c, "Riattivazione", "Riattivato direttamente dal CEO");
-    return `Cliente ${c.codice} riattivato`;
+/** #99: nota a mano nella cronologia del preventivo, anche su quelli di altri commerciali e in qualunque stato. */
+export async function aggiungiNotaPreventivo(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga, nota: testo("Nota", 1000) }), dati, async ({ tx, io, dati }) => {
+    const [p] = await tx.select({ id: preventivi.id }).from(preventivi).where(eq(preventivi.id, dati.id));
+    if (!p) throw new Avviso("Preventivo non trovato.");
+    await annota(tx, io, { preventivoId: p.id }, dati.nota);
+    return "Nota salvata";
   });
 }
 
@@ -424,6 +312,11 @@ async function collega(tx: Tx, io: Persona, t: { id: number; titolo: string }, {
     await tx.update(preventivi).set({ trattativaId: null }).where(eq(preventivi.id, p.id));
     await annota(tx, io, { preventivoId: p.id }, `Scollegato dalla trattativa «${t.titolo}»`);
   }
+  // un preventivo già inviato o accettato porta subito la trattativa alla fase giusta, come se succedesse adesso
+  const accettato = nuovi.find((p) => p.stato === "Accettato");
+  const inviato = nuovi.find((p) => p.stato === "Inviato");
+  if (accettato) await aggiornaTrattativaCollegata(tx, io, { ...accettato, trattativaId: t.id }, "accettato");
+  else if (inviato) await aggiornaTrattativaCollegata(tx, io, { ...inviato, trattativaId: t.id }, "inviato");
 }
 
 const perControllo = (elenco: (typeof preventivi.$inferSelect)[]) => elenco.map((p) => ({ codice: p.codice, stato: p.stato, archiviato: !!p.archiviatoIl }));
@@ -480,10 +373,11 @@ async function trattativaPerPreventivo(tx: Tx, io: Persona, id: number, clienteI
 const nuovaVersione = (io: Persona) => ({ aggiornatoIl: sql`greatest(now(), ${trattative.aggiornatoIl} + interval '1 millisecond')`, aggiornatoDaId: io.id });
 
 /** Porta avanti la trattativa collegata dopo l'invio o l'accettazione del preventivo; le archiviate e le concluse restano ferme. */
-async function aggiornaTrattativaCollegata(tx: Tx, io: Persona, p: typeof preventivi.$inferSelect, passo: "inviato" | "accettato") {
+async function aggiornaTrattativaCollegata(tx: Tx, io: Persona, p: typeof preventivi.$inferSelect, passo: "inviato" | "accettato" | "rifiutato") {
   if (!p.trattativaId) return;
   const [t] = await tx.select().from(trattative).where(eq(trattative.id, p.trattativaId)).for("update");
-  const fase = t && !t.archiviatoIl ? faseDopoPreventivo(t.fase, passo) : null;
+  const altriInCorso = passo === "rifiutato" && (await tx.$count(preventivi, and(eq(preventivi.trattativaId, p.trattativaId), ne(preventivi.id, p.id), inArray(preventivi.stato, PREVENTIVI_IN_CORSO)))) > 0;
+  const fase = t && !t.archiviatoIl ? faseDopoPreventivo(t.fase, passo, altriInCorso) : null;
   if (!t || !fase) return;
   // nuova versione della scheda: chi l'aveva aperta prima non salva sopra questo cambio (#62)
   await tx
@@ -640,7 +534,7 @@ export async function confermaPreventivo(dati: FormData) {
     const p = await preventivo(tx, io, dati.id, MODIFICABILI);
     const righe = await tx.select().from(preventivoRighe).where(eq(preventivoRighe.preventivoId, p.id));
     if (!righe.length) throw new Avviso("Aggiungi almeno una voce.");
-    await richiediClientePerEmissione(tx, p.clienteId);
+    await richiediClientePerEmissione(tx, io, p, "Confermato");
     const versione = p.stato === "Rifiutato" ? p.versione + 1 : p.versione;
     const { scontoMassimo } = totali(righe);
 
@@ -670,7 +564,7 @@ export async function decidiPreventivo(dati: FormData) {
 export async function segnaInviato(dati: FormData) {
   return esegui(VENDITE, z.object({ id: idRiga }), dati, async ({ tx, io, dati }) => {
     const p = await preventivo(tx, io, dati.id, ["Approvato"]);
-    await richiediClientePerEmissione(tx, p.clienteId);
+    await richiediClientePerEmissione(tx, io, p, "Inviato");
     const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
     await cambiaStato(tx, io, p.id, { stato: "Inviato" }, `PDF inviato via email a ${c.email}`);
     await annota(tx, io, { clienteId: c.id }, `Inviato preventivo ${p.codice} via email`);
@@ -690,8 +584,22 @@ export async function accettaPreventivo(dati: FormData) {
     await annota(tx, io, { ordineId: o.id }, `Ordine creato da preventivo accettato ${p.codice}`);
     await cambiaStato(tx, io, p.id, { stato: "Accettato" }, `Cliente ha accettato · Generato ordine ${codice}`);
     await aggiornaTrattativaCollegata(tx, io, p, "accettato");
+    const [c] = await tx.select().from(clienti).where(eq(clienti.id, p.clienteId));
+    // #100: senza partita IVA o codice fiscale la riga del pacchetto per il commercialista resta vuota
+    if (!c.piva && !c.codiceFiscale) await avvisa(tx, io, { ruoli: ["amm"] }, `Preventivo ${p.codice} accettato: ${c.nome} non ha codice fiscale`, `/clienti/${c.codice}`);
     await avvisa(tx, io, { ruoli: ["mag"] }, `Nuovo ordine ${codice} da preparare e assegnare`, `/ordini/${codice}`);
     return { messaggio: `Ordine ${codice} inviato al Magazziniere`, vai: `/ordini/${codice}` };
+  });
+}
+
+/** #105: il cliente dice no. Il preventivo si chiude e, se non restano altri preventivi in corso, la trattativa è persa. */
+export async function clienteRifiuta(dati: FormData) {
+  return esegui(VENDITE, z.object({ id: idRiga, motivo: testo("Motivo", 500) }), dati, async ({ tx, io, dati }) => {
+    const p = await preventivo(tx, io, dati.id, ["Inviato"]);
+    await cambiaStato(tx, io, p.id, { stato: "Non accettato" }, `Il cliente non ha accettato. Motivo: ${dati.motivo}`);
+    await annota(tx, io, { clienteId: p.clienteId }, `Non ha accettato il preventivo ${p.codice}: ${dati.motivo}`);
+    await aggiornaTrattativaCollegata(tx, io, p, "rifiutato");
+    return `Preventivo ${p.codice} segnato come non accettato`;
   });
 }
 

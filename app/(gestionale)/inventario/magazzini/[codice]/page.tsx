@@ -40,7 +40,7 @@ export default async function Magazzino({ params, searchParams }: { params: Prom
   const base = `/inventario/magazzini/${m.codice}`;
   return (
     <>
-      <Testata briciole={`Inventario & DDT › Magazzini › ${m.nome}`} titolo={m.nome} indietro="/inventario?tab=magazzini" sotto={m.indirizzo} />
+      <Testata sezione="/inventario" briciole={[["Magazzini", "/inventario?tab=magazzini"], [m.nome]]} titolo={m.nome} indietro="/inventario?tab=magazzini" sotto={m.indirizzo} />
       <div className="grid g4" style={{ marginBottom: 16 }}>
         <Kpi etichetta="Articoli presenti" valore={r.articoli} icona="inventario" colore="blu" />
         <Kpi etichetta="Pezzi" valore={r.pezzi} icona="truck" colore="vio" />

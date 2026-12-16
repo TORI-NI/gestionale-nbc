@@ -12,7 +12,10 @@ export type PreventivoAnalisi = {
 };
 
 const ACCETTATO = "Accettato";
-const CHIUSI = new Set(["Accettato", "Rifiutato"]);
+// #105: «Non accettato» è il no del cliente. «Rifiutato» è il no del CEO: il preventivo torna
+// modificabile, quindi resta aperto e conta nel valore in trattativa.
+const PERSO = "Non accettato";
+const CHIUSI = new Set([ACCETTATO, PERSO]);
 const arrotonda = (n: number) => Math.round(n * 100) / 100;
 const percento = (parte: number, tutto: number) => (tutto ? Math.round((parte / tutto) * 1000) / 10 : 0);
 
@@ -21,7 +24,7 @@ export type Riepilogo = {
   accettati: number;
   rifiutati: number;
   aperti: number;
-  /** accettati su chiusi (accettati + rifiutati), in percentuale */
+  /** accettati su chiusi dal cliente (accettati + non accettati), in percentuale */
   conversione: number;
   venduto: number;
   margine: number;
@@ -34,7 +37,7 @@ function riepiloga(elenco: PreventivoAnalisi[]): Riepilogo {
   // totali().margine è una percentuale: il costo in euro si somma dalle righe
   const conTotali = elenco.map((p) => ({ ...p, t: totali(p.righe), costo: p.righe.reduce((s, r) => s + r.costo * r.qty, 0) }));
   const accettati = conTotali.filter((p) => p.stato === ACCETTATO);
-  const rifiutati = conTotali.filter((p) => p.stato === "Rifiutato").length;
+  const rifiutati = conTotali.filter((p) => p.stato === PERSO).length;
   const venduto = arrotonda(accettati.reduce((s, p) => s + p.t.netto, 0));
   const costo = accettati.reduce((s, p) => s + p.costo, 0);
   const margine = arrotonda(venduto - costo);

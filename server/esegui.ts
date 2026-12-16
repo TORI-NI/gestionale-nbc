@@ -4,7 +4,7 @@ import type { PgColumn, PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { type Db, type Tx, apriDb } from "@/db";
-import { contatori, logAttivita, notifiche, salvataggiFermati, staff, storico } from "@/db/schema";
+import { contatori, notifiche, salvataggiFermati, staff, storico } from "@/db/schema";
 import { RUOLI, type Ruolo } from "@/lib/dominio";
 import type { Esito } from "@/lib/esito";
 import { istante } from "@/lib/formato";
@@ -54,19 +54,6 @@ async function rispondi(lavoro: () => Promise<Riuscita>): Promise<Esito> {
   }
 }
 
-/** Scrive solo il riepilogo dell'operazione, mai i dati inviati o i segreti. */
-async function registraAttivita(tx: Tx, io: Persona, risultato: Riuscita) {
-  const azione = (typeof risultato === "string" ? risultato : risultato.messaggio)?.trim();
-  if (azione) {
-    await tx.insert(logAttivita).values({
-      staffId: io.id,
-      nome: io.nome,
-      ruolo: io.ruolo,
-      azione,
-    });
-  }
-}
-
 /** Azione su dati: verifica persona, ruolo e campi, poi esegue tutto in una transazione. */
 export const esegui = <S extends z.ZodType>(
   ruoli: readonly Ruolo[],
@@ -77,11 +64,7 @@ export const esegui = <S extends z.ZodType>(
   rispondi(async () => {
     const c = await prepara(ruoli, schema, dati);
     try {
-      return await c.conn.transaction(async (tx) => {
-        const risultato = await fn({ tx, io: c.io, dati: c.dati });
-        await registraAttivita(tx, c.io, risultato);
-        return risultato;
-      });
+      return await c.conn.transaction((tx) => fn({ tx, io: c.io, dati: c.dati }));
     } catch (e) {
       // La transazione è già annullata: le notifiche vanno scritte a parte.
       if (e instanceof Avviso) {
@@ -103,19 +86,7 @@ export const eseguiEsterno = <S extends z.ZodType>(
 ) =>
   rispondi(async () => {
     const c = await prepara(ruoli, schema, dati);
-    const risultato = await fn(c);
-    try {
-      await c.conn.insert(logAttivita).values({
-        staffId: c.io.id,
-        nome: c.io.nome,
-        ruolo: c.io.ruolo,
-        azione: (typeof risultato === "string" ? risultato : risultato.messaggio)?.trim() ?? "",
-      });
-    } catch (e) {
-      // Un errore del registro non deve annullare un'operazione esterna già completata.
-      console.error("Registrazione attività non riuscita", e);
-    }
-    return risultato;
+    return fn(c);
   });
 
 /* ---------- Campi dei moduli ---------- */
@@ -233,7 +204,7 @@ export async function salvaSeNonCambiato<T extends ConVersione>(
       .insert(salvataggiFermati)
       .values({ scheda: scheda.nome, href: scheda.href, primoId: ora.daId, primoIl: ora.il, secondoId: io.id, campi: letta.cambiati })
       .returning({ id: salvataggiFermati.id });
-    await avvisa(conn, io, { ruoli: AMMINISTRATORI }, testo, `/log#salvataggio-${f.id}`);
+    await avvisa(conn, io, { ruoli: AMMINISTRATORI }, testo, `/hr?tab=salvataggi#salvataggio-${f.id}`);
   };
   throw new Avviso(SCHEDA_CAMBIATA, [], { href: scheda.href, testo: "Ricarica" }, registra);
 }

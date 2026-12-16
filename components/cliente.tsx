@@ -14,7 +14,15 @@ export function AnagraficaIncompleta({ cliente }: { cliente: Cliente }) {
   if (!mancanti.length) return null;
   return (
     <div className="alert a-amb" role="status">
-      <b>Anagrafica incompleta:</b> {elencoMancanti(mancanti)}. Il preventivo si può preparare, ma per confermarlo e inviarlo <Link href={`/clienti/${cliente.codice}`}>completa la scheda di {cliente.nome}</Link>.
+      {cliente.tipo === "Azienda" ? (
+        <>
+          <b>Anagrafica incompleta:</b> {elencoMancanti(mancanti)}. Il preventivo si può preparare, ma per confermarlo e inviarlo <Link href={`/clienti/${cliente.codice}`}>completa la scheda di {cliente.nome}</Link>.
+        </>
+      ) : (
+        <>
+          <b>Dati fiscali mancanti:</b> {elencoMancanti(mancanti)}. Il preventivo va avanti lo stesso, ma per la fattura <Link href={`/clienti/${cliente.codice}`}>completa la scheda di {cliente.nome}</Link>.
+        </>
+      )}
     </div>
   );
 }
@@ -25,7 +33,7 @@ export const StatoCliente = ({ cliente }: { cliente: Cliente }) => <Stato valore
 /** #64: barra con i soli dati obbligatori che mancano; sparisce quando il cliente è completo. */
 export function BarraCompletezza({ cliente }: { cliente: Cliente }) {
   const mancanti = datiMancanti(cliente);
-  if (!mancanti.length || cliente.disattivatoIl) return null;
+  if (!mancanti.length || cliente.archiviatoIl) return null;
   const percentuale = completezza(cliente);
   return (
     <div className="alert a-amb" role="status" style={{ display: "block" }}>

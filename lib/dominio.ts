@@ -19,7 +19,7 @@ export const CANALE_NON_INDICATO = "Non indicato";
 export const TUTTI_CANALI_CLIENTE = [...CANALI_CLIENTE, CANALE_NON_INDICATO] as const;
 
 /** Stato del cliente (#64): si calcola dai dati, non si salva. */
-export const STATI_CLIENTE = ["Da completare", "Attivo", "Disattivato"] as const;
+export const STATI_CLIENTE = ["Da completare", "Attivo"] as const;
 export type StatoCliente = (typeof STATI_CLIENTE)[number];
 
 /** Richieste al CEO sullo stato del cliente (#64): l'Amministrazione chiede di disattivare, un commerciale di riattivare. */
@@ -68,9 +68,11 @@ export const trattativaConclusa = (fase: string) => fase === "vinta" || fase ===
  * Fase della trattativa collegata dopo un passo del suo preventivo, o null se resta com'è:
  * l'invio la porta a «Preventivo inviato» (mai indietro), l'accettazione la chiude come «Vinta».
  */
-export function faseDopoPreventivo(fase: string, passo: "inviato" | "accettato"): string | null {
+export function faseDopoPreventivo(fase: string, passo: "inviato" | "accettato" | "rifiutato", altriInCorso = false): string | null {
   if (trattativaConclusa(fase)) return null;
   if (passo === "accettato") return "vinta";
+  // #105: il no del cliente chiude la trattativa solo se non le resta un altro preventivo da giocare
+  if (passo === "rifiutato") return altriInCorso ? null : "persa";
   return fase === "contatto" || fase === "valutazione" ? "preventivo" : null;
 }
 
@@ -92,7 +94,11 @@ export function bloccoFase(da: string, a: string, collegati: readonly { codice: 
   return null;
 }
 
-export const STATI_PREVENTIVO = ["Bozza", "In approvazione CEO", "Approvato", "Inviato", "Accettato", "Rifiutato"] as const;
+/** «Rifiutato» è il no del CEO (il preventivo torna modificabile); «Non accettato» è il no del cliente (#105). */
+export const STATI_PREVENTIVO = ["Bozza", "In approvazione CEO", "Approvato", "Inviato", "Accettato", "Rifiutato", "Non accettato"] as const;
+export const PREVENTIVI_IN_CORSO: StatoPreventivo[] = ["Bozza", "In approvazione CEO", "Approvato", "Inviato"];
+/** Come si legge lo stato nelle pagine: il no del CEO non si confonde con quello del cliente. */
+export const nomeStatoPreventivo = (stato: string) => (stato === "Rifiutato" ? "Respinto dal CEO" : stato);
 export type StatoPreventivo = (typeof STATI_PREVENTIVO)[number];
 
 export const STATI_ORDINE = ["Da preparare", "Assegnato al tecnico", "In assemblaggio", "Test & collaudo", "Pronto / Spedito"] as const;
@@ -104,7 +110,7 @@ export const DECISIONI_MODIFICA = ["In attesa CEO", "Approvata", "Rifiutata"] as
 /* ---------- Archivio ed eliminazioni ---------- */
 
 /** Schede che si possono archiviare ed eliminare; l'eliminazione passa sempre dal CEO (server/archivio.ts). */
-export const TIPI_SCHEDA = ["Cliente", "Trattativa", "Evento", "Preventivo", "Log", "Articolo"] as const;
+export const TIPI_SCHEDA = ["Cliente", "Trattativa", "Evento", "Preventivo", "Articolo", "Ordine"] as const;
 export type TipoScheda = (typeof TIPI_SCHEDA)[number];
 
 /** «Programmata» = approvata dal CEO, che fino alla data prevista può ancora annullarla. */
@@ -121,8 +127,8 @@ export const MOTIVI_ARCHIVIO: Record<TipoScheda, readonly string[]> = {
   Trattativa: ["Il cliente non risponde", "Progetto rimandato", "Conclusa, non serve più in elenco", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
   Evento: ["Già svolto", "Annullato", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
   Preventivo: ["Sostituito da un nuovo preventivo", "Il cliente ha rinunciato", "Scaduto", "Concluso, non serve più in elenco", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
-  Log: ["Periodo già controllato", "Attività non rilevanti", "Operazioni di prova", ALTRO_MOTIVO],
   Articolo: ["Fuori produzione", "Non lo vendiamo più", "Sostituito da un altro articolo", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
+  Ordine: ["Spedito e chiuso", "Ritirato dal cliente", "Doppione", "Dati errati o di prova", ALTRO_MOTIVO],
 };
 
 /* ---------- Richieste di acquisto ---------- */
@@ -204,7 +210,6 @@ export const SEZIONI = {
   "/hr": ["ceo", "amm"],
   "/commercialista": ["ceo", "amm"],
   "/spazio": RUOLI,
-  "/log": ["ceo", "amm"],
 } as const satisfies Record<string, readonly Ruolo[]>;
 export type Sezione = keyof typeof SEZIONI;
 
@@ -247,6 +252,7 @@ const COLORE_STATO: Record<string, Colore> = {
   Inviato: "vio",
   Accettato: "grn",
   Rifiutato: "red",
+  "Non accettato": "red",
   "Da preparare": "amb",
   "Assegnato al tecnico": "blu",
   "In assemblaggio": "vio",
@@ -260,6 +266,5 @@ const COLORE_STATO: Record<string, Colore> = {
   "In attesa pezzo": "amb",
   "Da completare": "amb",
   Attivo: "grn",
-  Disattivato: "red",
 };
 export const coloreStato = (stato: string): Colore => COLORE_STATO[stato] ?? "gry";

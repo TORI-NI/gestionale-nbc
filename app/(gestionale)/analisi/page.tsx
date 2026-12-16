@@ -22,7 +22,7 @@ export default async function Pagina() {
 
   return (
     <>
-      <Testata briciole="Commerciale" titolo="Analisi vendite" sotto="Imponibile dei preventivi accettati, alla data dell'ordine">
+      <Testata sezione="/analisi" titolo="Analisi vendite" sotto="Imponibile dei preventivi accettati, alla data dell'ordine">
         <Esporta tipo="vendite" testo="Esporta vendite" />
         <Esporta tipo="valutazione" testo="Esporta valutazione clienti" />
       </Testata>
@@ -30,7 +30,7 @@ export default async function Pagina() {
       <div className="grid g4" style={{ marginBottom: 14 }}>
         <Kpi etichetta="Venduto" valore={euro(totale.venduto)} sotto={`${totale.accettati} preventivi accettati`} icona="euro" colore="grn" />
         <Kpi etichetta="Margine" valore={euro(totale.margine)} sotto={`${pct(totale.marginePercento)} sul venduto`} icona="check" colore="blu" />
-        <Kpi etichetta="Conversione" valore={pct(totale.conversione)} sotto={`${totale.accettati} accettati · ${totale.rifiutati} rifiutati`} icona="trattative" colore="vio" />
+        <Kpi etichetta="Conversione" valore={pct(totale.conversione)} sotto={`${totale.accettati} accettati · ${totale.rifiutati} non accettati`} icona="trattative" colore="vio" />
         <Kpi etichetta="In trattativa" valore={euro(totale.inTrattativa)} sotto={`${totale.aperti} preventivi aperti`} icona="preventivi" colore="amb" />
       </div>
 

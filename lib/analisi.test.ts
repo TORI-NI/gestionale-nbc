@@ -13,7 +13,7 @@ const prev = (codice: string, cliente: string, stato: string, data: string, prez
 const elenco = [
   prev("P1", "C1", "Accettato", "2026-11-10", 1000, 600),
   prev("P2", "C1", "Accettato", "2026-12-01", 2000, 1200, "Sara"),
-  prev("P3", "C2", "Rifiutato", "2026-12-02", 500, 300),
+  prev("P3", "C2", "Non accettato", "2026-12-02", 500, 300),
   prev("P4", "C2", "Accettato", "2025-01-15", 400, 360),
   prev("P5", "C3", "Bozza", "2026-12-05", 800, 500),
 ];
@@ -33,6 +33,12 @@ describe("analisi vendite", () => {
     const { perMese, perCommerciale } = analizzaVendite(elenco);
     expect(perMese.map((m) => m.chiave)).toEqual(["2025-01", "2026-11", "2026-12"]);
     expect(perCommerciale[0].chiave).toBe("Sara");
+  });
+  it("un preventivo respinto dal CEO resta aperto e non abbassa la conversione", () => {
+    const { totale } = analizzaVendite([...elenco, prev("P6", "C3", "Rifiutato", "2026-12-06", 200, 100)]);
+    expect(totale.conversione).toBe(75);
+    expect(totale.aperti).toBe(2);
+    expect(totale.inTrattativa).toBe(1000);
   });
   it("senza preventivi non divide per zero", () => {
     expect(analizzaVendite([]).totale).toMatchObject({ venduto: 0, conversione: 0, marginePercento: 0, valoreMedio: 0 });

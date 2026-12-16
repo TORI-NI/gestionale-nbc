@@ -2,6 +2,7 @@ import type { articoli } from "@/db/schema";
 import { CATEGORIE_MAGAZZINO } from "@/lib/dominio";
 import { creaArticolo, modificaArticolo } from "@/server/operativo";
 import { FinestraModulo } from "./azioni";
+import { ScansioneFotocamera } from "./fotocamera";
 import { Campo, Scelta, Sezione } from "./ui";
 
 type Articolo = typeof articoli.$inferSelect;
@@ -45,8 +46,8 @@ const CampiArticolo = ({ a, ean = "" }: { a?: Articolo; ean?: string }) => (
 );
 
 /** Correzione dei dati di un articolo: il codice e la giacenza non si cambiano da qui. */
-export const ModificaArticolo = ({ a }: { a: Articolo }) => (
-  <FinestraModulo titolo="Modifica articolo" sotto={`${a.codice} · ${a.nome}`} bottone="Modifica" nomeAccessibile={`Modifica ${a.nome}`} azione={modificaArticolo} dati={{ codice: a.codice, aggiornatoIl: a.aggiornatoIl.toISOString() }} invia="Salva modifiche">
+export const ModificaArticolo = ({ a, classe }: { a: Articolo; classe?: string }) => (
+  <FinestraModulo titolo="Modifica articolo" sotto={`${a.codice} · ${a.nome}`} bottone="Modifica" nomeAccessibile={`Modifica ${a.nome}`} classe={classe} azione={modificaArticolo} dati={{ codice: a.codice, aggiornatoIl: a.aggiornatoIl.toISOString() }} invia="Salva modifiche">
     <CampiArticolo a={a} />
   </FinestraModulo>
 );
@@ -58,12 +59,13 @@ export const NuovoArticolo = ({ ean = "", bottone = "+ Nuovo articolo" }: { ean?
   </FinestraModulo>
 );
 
-/** Campo per il lettore USB di codici a barre: scrive il codice e preme Invio, come una tastiera. */
+/** Campo per il lettore USB di codici a barre: scrive il codice e preme Invio, come una tastiera. Dal telefono c'è anche la fotocamera (#101). */
 export const Scansiona = () => (
   <form method="get" action="/inventario/scansiona" role="search" aria-label="Scansiona un codice a barre" className="row" style={{ gap: 6 }}>
     <input className="in" name="ean" autoFocus autoComplete="off" maxLength={40} placeholder="Scansiona codice a barre…" aria-label="Codice a barre o codice articolo" style={{ width: 230 }} />
     <button type="submit" className="btn">
       Apri
     </button>
+    <ScansioneFotocamera />
   </form>
 );

@@ -11,12 +11,12 @@ import { Campo, Cronologia, Scelta, Stato, Tag, Testata } from "@/components/ui"
 import { VocePersonalizzata } from "@/components/voce";
 import { db } from "@/db";
 import { articoli, clienti, preventivi, preventivoRighe, richiesteProroga, staff, storico } from "@/db/schema";
-import { FASI, SOGLIA_SCONTO, puoVedere, subtotale, totali } from "@/lib/dominio";
+import { FASI, SOGLIA_SCONTO, nomeStatoPreventivo, puoVedere, subtotale, totali } from "@/lib/dominio";
 import { euro, giorno, oggi } from "@/lib/formato";
 import { decideEliminazioni, puoArchiviare } from "@/lib/permessi-archivio";
 import { SOLO_CONSULTAZIONE, puoModificarePreventivo, scaduto } from "@/lib/permessi-commerciali";
 import { richiediPersona } from "@/lib/sessione";
-import { accettaPreventivo, aggiungiVoce, assegnaResponsabilePreventivo, confermaPreventivo, decidiPreventivo, duplicaPreventivo, rimuoviVoce, salvaModello, salvaVoce, segnaInviato } from "@/server/commerciale";
+import { accettaPreventivo, aggiungiNotaPreventivo, clienteRifiuta, aggiungiVoce, assegnaResponsabilePreventivo, confermaPreventivo, decidiPreventivo, duplicaPreventivo, rimuoviVoce, salvaModello, salvaVoce, segnaInviato } from "@/server/commerciale";
 import { eliminazioniAperte } from "@/server/eliminazioni";
 
 export const metadata: Metadata = { title: "Preventivo" };
@@ -45,7 +45,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
   ]);
   const daEliminare = eliminazioni.get(String(p.id));
   const decide = decideEliminazioni(io.ruolo);
-  const elencoClienti = vende ? await db().select({ id: clienti.id, nome: clienti.nome, chiuso: sql<boolean>`${clienti.disattivatoIl} is not null or ${clienti.archiviatoIl} is not null` }).from(clienti).orderBy(asc(clienti.nome)) : [];
+  const elencoClienti = vende ? await db().select({ id: clienti.id, nome: clienti.nome, chiuso: sql<boolean>`${clienti.archiviatoIl} is not null` }).from(clienti).orderBy(asc(clienti.nome)) : [];
   const catalogo = modificabile ? await db().select().from(articoli).where(eq(articoli.attivo, true)).orderBy(asc(articoli.tipo), asc(articoli.nome)) : [];
   const t = totali(p.righe);
   const oltre = t.scontoMassimo > SOGLIA_SCONTO;
@@ -53,12 +53,13 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
   return (
     <>
       <Testata
-        briciole={`Preventivi › ${p.codice}`}
+        sezione="/preventivi"
+        briciole={[[p.codice]]}
         titolo={`${p.codice} · ${p.cliente.nome}`}
         indietro="/preventivi"
         accanto={
           <>
-            <Stato valore={p.stato} />
+            <Stato valore={p.stato} testo={nomeStatoPreventivo(p.stato)} />
             <Tag>v{p.versione}</Tag>
             {p.archiviatoIl && <Tag>Archiviato</Tag>}
           </>
@@ -89,6 +90,14 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
             Cliente ha accettato → Crea Ordine
           </Pulsante>
         )}
+        {p.stato === "Inviato" && suo && (
+          <FinestraModulo titolo={`Il cliente non accetta ${p.codice}`} bottone="Il cliente rifiuta" classe="btn dang" azione={clienteRifiuta} dati={{ id: p.id }} invia="Segna come non accettato">
+            <p className="small mut nota">Il preventivo si chiude e non si modifica più. Se la trattativa collegata non ha altri preventivi in corso, passa a «Persa».</p>
+            <Campo etichetta="Motivo *">
+              <input className="in" name="motivo" required maxLength={500} placeholder="Es. Ha scelto un fornitore più economico" />
+            </Campo>
+          </FinestraModulo>
+        )}
         <a className="btn" href={`/stampa/preventivi/${p.codice}`} target="_blank">
           <Icona nome="print" /> Stampa / PDF
         </a>
@@ -99,7 +108,7 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
         </AvvisoArchivio>
       )}
       <AvvisoEliminazione eliminazione={daEliminare} nome={p.codice} decide={decide} />
-      {(modificabile || p.stato === "Approvato") && <AnagraficaIncompleta cliente={p.cliente} />}
+      {(modificabile || p.stato === "Approvato" || (p.cliente.tipo === "Privato" && !p.archiviatoIl)) && <AnagraficaIncompleta cliente={p.cliente} />}
       {io.ruolo === "comm" && !affidato && <div className="alert a-amb">{SOLO_CONSULTAZIONE}</div>}
       {scadutoOra && (
         <div className="alert a-red" role="status">
@@ -327,6 +336,14 @@ export default async function Preventivo({ params }: { params: Promise<{ codice:
 
         <section className="card storico">
           <h2>Storico &amp; richieste modifica</h2>
+          {vende && (
+            <Modulo azione={aggiungiNotaPreventivo} dati={{ id: p.id }} svuota className="row nota">
+              <input className="in" name="nota" aria-label="Nuova nota" required maxLength={1000} placeholder="Es. Il cliente chiede di aspettare fine mese..." style={{ flex: 1 }} />
+              <button type="submit" className="btn pri">
+                Salva nota
+              </button>
+            </Modulo>
+          )}
           <Cronologia voci={p.storico} />
         </section>
       </div>
