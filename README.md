@@ -142,7 +142,7 @@ Le credenziali demo non sono nel repository: `npm run db:account` crea gli accou
 
 | Comando | Descrizione |
 | --- | --- |
-| `npm run typecheck` | Controlla i tipi TypeScript. |
+| `npm run typecheck` | Controlla i tipi TypeScript. Gira anche in GitHub Actions su ogni pull request, insieme a `npm test` (`.github/workflows/controlli.yml`). |
 | `npm test` | Esegue i test presenti per regole di dominio, articoli, acquisti e scorta. |
 | `npm run db:generate` | Genera una migrazione a partire dalle differenze in `db/schema.ts`. |
 | `npm run db:migrate` | Applica le migrazioni al branch configurato. |
